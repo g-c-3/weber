@@ -858,12 +858,12 @@ class MainActivity : Activity() {
             PageError.OFFLINE -> "You're offline" to "Ardour can't reach the internet. Check your connection, then try again."
             PageError.NOT_FOUND -> "We couldn't find that site" to "Check the address for typing mistakes, or search for it instead."
             PageError.UNREACHABLE -> "That page isn't answering" to "The site may be down, or your connection may be weak."
-            PageError.SECURITY -> "This connection isn't safe" to "Ardour stopped the page because its security certificate can't be trusted."
+            PageError.SECURITY, PageError.UNAVAILABLE -> "Web page not available" to "The web page could not be loaded because:"
             PageError.NOT_SECURE -> "Ardour won't open this page" to "The address uses an unencrypted connection (http)."
             PageError.OTHER -> "This page didn't load" to "The site sent back something Ardour couldn't use. Try again in a moment."
         }
         errorArt.kind = kind
-        errorDetail.text = if (kind == PageError.OTHER || kind == PageError.UNREACHABLE) EngineAdapter.lastErrorDetail else ""
+        errorDetail.text = if (kind == PageError.OTHER || kind == PageError.UNREACHABLE || kind == PageError.SECURITY || kind == PageError.UNAVAILABLE) EngineAdapter.lastErrorDetail else ""
         errorDetail.visibility = if (errorDetail.text.isEmpty()) View.GONE else View.VISIBLE
         errorShownAt = SystemClock.uptimeMillis()
         errorTitle.text = title

@@ -112,7 +112,7 @@ class ErrorArt(context: Context) : View(context) {
             PageError.NOT_FOUND -> magnifier(canvas, cx, cy)
             PageError.UNREACHABLE -> plug(canvas, cx, cy)
             PageError.SECURITY, PageError.NOT_SECURE -> shield(canvas, cx, cy)
-            PageError.OTHER -> page(canvas, cx, cy)
+            PageError.UNAVAILABLE, PageError.OTHER -> page(canvas, cx, cy)
         }
     }
 

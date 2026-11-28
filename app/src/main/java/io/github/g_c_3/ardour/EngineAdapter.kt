@@ -39,7 +39,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
-enum class PageError { OFFLINE, NOT_FOUND, UNREACHABLE, SECURITY, NOT_SECURE, OTHER }
+enum class PageError { OFFLINE, NOT_FOUND, UNREACHABLE, SECURITY, UNAVAILABLE, NOT_SECURE, OTHER }
 
 // What the browser screen needs to hear from the engine.
 interface PageListener {
@@ -769,7 +769,8 @@ object EngineAdapter {
                     "NAME_NOT_RESOLVED" in text -> PageError.NOT_FOUND
                     "INTERNET_DISCONNECTED" in text -> PageError.OFFLINE
                     error.errorCode in OFFLINE_CODES -> PageError.UNREACHABLE
-                    error.errorCode == ERROR_FAILED_SSL_HANDSHAKE -> PageError.SECURITY
+                    // A handshake failure is a certificate problem only when the engine names one; else it is the engine's own "not available" (DECISIONS.md 188).
+                    error.errorCode == ERROR_FAILED_SSL_HANDSHAKE -> if ("ERR_CERT" in text) PageError.SECURITY else PageError.UNAVAILABLE
                     else -> PageError.OTHER
                 }
                 lastErrorDetail = text.removePrefix("net::")
@@ -784,6 +785,14 @@ object EngineAdapter {
                 val main = host == null || host in pageHosts
                 Trace.log("SSLERR", "main=$main primary=${error.primaryError} ${Trace.safe(error.url)}")
                 handler.cancel()
+                lastErrorDetail = "Certificate error: " + when (error.primaryError) {
+                    SslError.SSL_UNTRUSTED -> "issuer not trusted"
+                    SslError.SSL_IDMISMATCH -> "name does not match"
+                    SslError.SSL_EXPIRED -> "expired"
+                    SslError.SSL_NOTYETVALID -> "not yet valid"
+                    SslError.SSL_DATE_INVALID -> "date invalid"
+                    else -> "invalid"
+                }
                 if (main && view === webView) listener.onError(error.url, PageError.SECURITY)
             }
 

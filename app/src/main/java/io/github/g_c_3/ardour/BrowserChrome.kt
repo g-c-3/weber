@@ -685,9 +685,13 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         return super.performClick()
     }
 
-    // Cursor after the site name, set when the editor opens; no touch of the text follows it.
+    // Cursor after the site name, set when the editor opens; no touch of the text follows it. The text starts at the left
+    // (the scroll is reset after the cursor is placed: moving the cursor only scrolls far enough to show it, DECISIONS.md 188).
     private fun placeCursor() {
-        val at = { input.setSelection(UrlInput.nameEnd(input.text.toString()).coerceIn(0, input.text.length)) }
+        val at = {
+            input.setSelection(UrlInput.nameEnd(input.text.toString()).coerceIn(0, input.text.length))
+            input.scrollTo(0, 0)
+        }
         at()
         input.post { at() }
     }
