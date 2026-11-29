@@ -199,26 +199,15 @@ class SettingsActivity : Activity() {
         setOnClickListener { onTap() }
     }
 
-    // Title and info button as one group in the middle of the button, a chevron at its right end (DECISIONS.md 180).
+    // The title centred in the button, a chevron at its right end (DECISIONS.md 180, 193).
     private fun diagnosticsButton(): View {
         val ctx = this
-        val group = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(ctx).apply {
-                text = "Diagnostics"
-                textSize = 13f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(Ui.INK)
-                includeFontPadding = false
-            })
-            addView(InfoButton(ctx).apply {
-                contentDescription = "About Diagnostics"
-                translationY = Ui.dp(ctx, 1.5f)
-                setOnClickListener {
-                    infoSheet.showInfo("Diagnostics", "Page load trace and crash log.\n\nFiles that show what happened when a page stalled or the app stopped. They stay on your phone and are written to Downloads only when you tap Save. Nothing is sent anywhere.")
-                }
-            }, LinearLayout.LayoutParams(Ui.dp(ctx, 26), Ui.dp(ctx, 30)).apply { marginStart = -Ui.dp(ctx, 3) })
+        val group = TextView(ctx).apply {
+            text = "Diagnostics"
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Ui.INK)
+            includeFontPadding = false
         }
         return FrameLayout(ctx).apply {
             minimumHeight = Ui.dp(ctx, 36)
@@ -285,6 +274,9 @@ class SettingsActivity : Activity() {
 
     private fun showInfo(title: String, info: String) = infoSheet.showInfo(title, info)
 
+    // The Theme and App icon buttons share one width, the width of "System" (DECISIONS.md 193).
+    private fun themeButtonWidth() = PickerRow.width(this, listOf("System", "Light", "Dark"))
+
     // Appearance (DECISIONS.md 153, 192): the button reads the theme; the dashboard offers System, Light and Dark. System follows
     // the phone; Light and Dark are fixed. The screen is built again at once.
     private fun themeChoiceRow(): View = PickerRow.build(
@@ -298,6 +290,7 @@ class SettingsActivity : Activity() {
         ),
         Prefs.getString(this, Prefs.THEME, Prefs.THEME_SYSTEM),
         ::showInfo,
+        buttonWidth = themeButtonWidth(),
     ) { key ->
         Prefs.setString(this, Prefs.THEME, key)
         recreate()
@@ -317,6 +310,7 @@ class SettingsActivity : Activity() {
             notes.map { (key, name, note) -> PickOption(key, name, note) },
             Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP),
             ::showInfo,
+            buttonWidth = PickerRow.width(this, notes.map { it.second }),
         ) { Prefs.setString(this, Prefs.PRIVATE_LEAVE, it) }
     }
 
@@ -332,6 +326,7 @@ class SettingsActivity : Activity() {
         ),
         if (Prefs.get(this, Prefs.ICON_DARK, true)) "dark" else "light",
         ::showInfo,
+        buttonWidth = themeButtonWidth(),
         gate = { _, proceed ->
             infoSheet.show(
                 "Change the app icon?",

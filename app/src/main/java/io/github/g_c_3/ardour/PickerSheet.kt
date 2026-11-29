@@ -1,12 +1,8 @@
 package io.github.g_c_3.ardour
 
-import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
 import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -14,7 +10,6 @@ import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -25,7 +20,7 @@ import android.window.OnBackInvokedDispatcher
 // One choice in a dashboard: the value that is stored, its name, one line under it, and the shorter text for the button.
 class PickOption(val value: String, val label: String, val detail: String, val short: String = label)
 
-// The choice dashboard (DECISIONS.md 192): a card that rises over the page with one tile per option, the chosen one
+// The choice dashboard (DECISIONS.md 192, 193): a card that rises over the page with one tile per option, the chosen one
 // outlined in ember. A tap on a tile picks it and the card closes; a tap outside, or Back, closes it unchanged. Drawn by
 // Ardour (DECISIONS.md 38). From Android 13 the sheet registers its own back callback; below that the screen's
 // onBackPressed asks `showing` and `dismiss`.
@@ -139,9 +134,9 @@ private class CappedScroll(context: Context, private val cap: Int) : ScrollView(
     }
 }
 
-// One option: a round marker, its name and one line under it. The chosen tile has an ember outline and a faint ember wash.
+// One option: a static chevron, its name and one line under it. The chosen tile has an ember outline and a faint ember wash;
+// the chevron is the same on every tile.
 private class PickTile(context: Context, val option: PickOption, selected: Boolean) : LinearLayout(context) {
-    private val marker = RadioMark(context, selected)
     private val name = TextView(context)
 
     init {
@@ -167,16 +162,13 @@ private class PickTile(context: Context, val option: PickOption, selected: Boole
                 },
             )
         }
-        addView(marker, LayoutParams(Ui.dp(context, 22), Ui.dp(context, 22)).apply { marginEnd = Ui.dp(context, 14) })
+        addView(ChevronView(context), LayoutParams(Ui.dp(context, 22), Ui.dp(context, 22)).apply { marginEnd = Ui.dp(context, 14) })
         addView(texts, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         look(selected)
         Ui.springPress(this)
     }
 
-    fun select(on: Boolean) {
-        look(on)
-        marker.set(on)
-    }
+    fun select(on: Boolean) = look(on)
 
     // The background is set first and the padding after it (NOTES.md 17).
     private fun look(on: Boolean) {
@@ -195,43 +187,6 @@ private class PickTile(context: Context, val option: PickOption, selected: Boole
     }
 }
 
-// A ring that fills with an ember dot when its tile is the chosen one.
-private class RadioMark(context: Context, start: Boolean) : View(context) {
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = Ui.dp(context, 2f)
-    }
-    private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.EMBER }
-    private var progress = if (start) 1f else 0f
-    private var animator: ValueAnimator? = null
-
-    fun set(on: Boolean) {
-        animator?.cancel()
-        animator = ValueAnimator.ofFloat(progress, if (on) 1f else 0f).apply {
-            duration = 220
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                progress = it.animatedValue as Float
-                invalidate()
-            }
-            start()
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        animator?.cancel()
-        super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val c = width / 2f
-        val r = c - ring.strokeWidth / 2f
-        ring.color = ArgbEvaluator().evaluate(progress, Ui.MUTED, Ui.EMBER) as Int
-        canvas.drawCircle(c, c, r, ring)
-        if (progress > 0f) canvas.drawCircle(c, c, (r - Ui.dp(context, 3.5f)) * progress, core)
-    }
-}
-
 // A setting row: its title and info button on the left, and on the right one button that reads the choice in force. A tap
 // on the button, or on the row, opens the dashboard (DECISIONS.md 192).
 object PickerRow {
@@ -244,7 +199,7 @@ object PickerRow {
         labels.maxOf { paint.measureText(it) }.toInt() + Ui.dp(ctx, 32)
     }
 
-    private fun titleLine(ctx: Context, label: String, info: String, showInfo: (String, String) -> Unit): View = LinearLayout(ctx).apply {
+    fun titleLine(ctx: Context, label: String, info: String, showInfo: (String, String) -> Unit): View = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(

@@ -2,10 +2,12 @@ package io.github.g_c_3.ardour
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.TextView
 
 // The rows of the site settings (DECISIONS.md 189, 190, 192), shared by Settings (the defaults) and the site screen (a site's
 // own choices). Every row is a button that reads the choice in force and opens a dashboard of options.
@@ -63,25 +65,45 @@ object SiteSettingsUi {
         }
     }
 
-    // The defaults for every site: a button for each permission and each kind of blocking, and a way into the sites that
+    // "Sites with their own choices" as a row like the others: title, info button and, at the end, the count in a box that is
+    // three digits wide, with one or two digits centred in it. The box and the row open the list (DECISIONS.md 193).
+    private fun sitesRow(ctx: Context, showInfo: (String, String) -> Unit): View {
+        val box = TextView(ctx).apply {
+            text = SiteRules.sitesWithRules(ctx).size.toString()
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            minWidth = PickerRow.width(ctx, listOf("000"))
+            isClickable = true
+            isFocusable = true
+        }
+        Ui.choiceLook(ctx, box, true)
+        box.setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 8), Ui.dp(ctx, 14), Ui.dp(ctx, 8))
+        Ui.springPress(box)
+        val open = { ctx.startActivity(Intent(ctx, SiteSettingsActivity::class.java)) }
+        box.setOnClickListener { open() }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { open() }
+            addView(
+                PickerRow.titleLine(ctx, "Sites with their own choices", "Sites where you chose a permission or a kind of blocking of their own. Tap the number to see them.", showInfo),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(ctx, 10) })
+        }
+    }
+
+    // The defaults for every site: a button for each permission and each kind of blocking, and the row into the sites that
     // hold choices of their own.
     fun globalCard(ctx: Context, sheet: PickerSheet, showInfo: (String, String) -> Unit): View = Ui.card(ctx).apply {
         addPermissionRows(ctx, sheet, this, null, false, showInfo)
         addBlockerRows(ctx, sheet, this, null, false, true, showInfo)
         addView(Ui.divider(ctx))
-        val count = SiteRules.sitesWithRules(ctx).size
-        // A white-text pill that fits its words, centred in the card (DECISIONS.md 192).
-        addView(
-            Ui.pillButton(ctx, if (count == 0) "Sites with their own choices" else "Sites with their own choices ($count)").apply {
-                textSize = 15f
-                setPadding(Ui.dp(ctx, 22), Ui.dp(ctx, 11), Ui.dp(ctx, 22), Ui.dp(ctx, 11))
-                setOnClickListener { ctx.startActivity(Intent(ctx, SiteSettingsActivity::class.java)) }
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = Ui.dp(ctx, 14)
-                bottomMargin = Ui.dp(ctx, 10)
-            },
-        )
+        addView(sitesRow(ctx, showInfo))
     }
 }

@@ -1,17 +1,23 @@
 package io.github.g_c_3.ardour
 
+import android.annotation.TargetApi
 import android.app.Activity
+import android.os.Build
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 
 // Site settings (DECISIONS.md 189). With a host: that site's own choice for each permission and each kind of blocking, or
-// Default. Without: the list of sites that hold choices of their own. The defaults themselves are in Settings.
+// Default. Without: the list of sites that hold choices of their own, with a search button and an info button for the filter
+// lists' credit in the header (DECISIONS.md 193). The defaults themselves are in Settings.
 class SiteSettingsActivity : Activity() {
     companion object {
         const val HOST = "host"
@@ -20,8 +26,13 @@ class SiteSettingsActivity : Activity() {
         const val SHIELD = "shield"
     }
 
-    private val infoSheet = ConfirmSheet(this) { }
+    private val infoSheet = ConfirmSheet(this) { refreshBack() }
     private val picker = PickerSheet(this)
+    private var backCallback: Any? = null
+    private var searchField: SearchField? = null
+    private var siteCard: LinearLayout? = null
+    private var nothingFound: TextView? = null
+    private var allHosts: List<String> = emptyList()
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,18 +46,20 @@ class SiteSettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad * 2)
         }
+        val header = PageHeader(this, host ?: "Site settings") { finish() }
+        if (host == null) {
+            header.addInfo {
+                infoSheet.showInfo("Ad and tracker lists", "EasyList and EasyPrivacy by The EasyList authors, CC BY-SA 3.0.")
+            }
+            val field = SearchField(this, { renderSites(it) }, { header.foldTitle(it) }, { refreshBack() }, "Search sites")
+            searchField = field
+            header.attach(field)
+        }
         column.addView(
-            PageHeader(this, host ?: "Site settings") { finish() },
+            header,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)).apply { bottomMargin = Ui.dp(this@SiteSettingsActivity, 4) },
         )
         if (host != null) siteBody(column, host) else listBody(column)
-        column.addView(
-            Ui.body(this, "Ad and tracker lists: EasyList and EasyPrivacy by The EasyList authors, CC BY-SA 3.0.").apply {
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setPadding(0, Ui.dp(this@SiteSettingsActivity, 24), 0, 0)
-            },
-        )
         val scroll = ScrollView(this).apply {
             id = 0x00A4D002
             isVerticalScrollBarEnabled = false
@@ -67,11 +80,47 @@ class SiteSettingsActivity : Activity() {
         if (intent.getStringExtra(HOST) == null) recreate()
     }
 
-    // Below Android 13 Back asks the screen; newer versions use the dashboard's own back callback (DECISIONS.md 192).
+    // Back closes an open dashboard first (its own callback from Android 13), then an explanation card, then an unfolded search.
+    // From Android 13 a registered callback is needed for the last two (DECISIONS.md 193).
+    private fun refreshBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val needed = infoSheet.showing || searchField?.isOpen == true
+        if (needed && backCallback == null) registerBack() else if (!needed && backCallback != null) unregisterBack()
+    }
+
+    private fun handleBack(): Boolean {
+        if (picker.showing) {
+            picker.dismiss()
+            return true
+        }
+        if (infoSheet.showing) {
+            infoSheet.dismiss()
+            return true
+        }
+        if (searchField?.isOpen == true) {
+            searchField?.fold()
+            return true
+        }
+        return false
+    }
+
+    @TargetApi(33)
+    private fun registerBack() {
+        val callback = OnBackInvokedCallback { handleBack() }
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+        backCallback = callback
+    }
+
+    @TargetApi(33)
+    private fun unregisterBack() {
+        (backCallback as? OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        backCallback = null
+    }
+
     @Suppress("DEPRECATION")
-    @Deprecated("Used below API 33; newer versions use the back callback of the sheet.")
+    @Deprecated("Used below API 33; newer versions use the back callback above.")
     override fun onBackPressed() {
-        if (picker.showing) picker.dismiss() else if (infoSheet.showing) infoSheet.dismiss() else super.onBackPressed()
+        if (!handleBack()) super.onBackPressed()
     }
 
     private fun siteBody(column: LinearLayout, host: String) {
@@ -121,9 +170,9 @@ class SiteSettingsActivity : Activity() {
     }
 
     private fun listBody(column: LinearLayout) {
-        val hosts = SiteRules.sitesWithRules(this)
+        allHosts = SiteRules.sitesWithRules(this)
         column.addView(Ui.sectionLabel(this, "Sites with their own choices"))
-        if (hosts.isEmpty()) {
+        if (allHosts.isEmpty()) {
             column.addView(
                 Ui.body(this, "No site has its own choices yet. Open a page and choose Site settings in the menu, or swipe up on the address bar.").apply {
                     setPadding(Ui.dp(this@SiteSettingsActivity, 4), Ui.dp(this@SiteSettingsActivity, 8), Ui.dp(this@SiteSettingsActivity, 4), 0)
@@ -131,25 +180,40 @@ class SiteSettingsActivity : Activity() {
             )
             return
         }
-        column.addView(
-            Ui.card(this).apply {
-                hosts.forEachIndexed { i, h ->
-                    if (i > 0) addView(Ui.divider(this@SiteSettingsActivity))
-                    addView(
-                        TextView(this@SiteSettingsActivity).apply {
-                            text = h
-                            textSize = 16f
-                            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                            setTextColor(Ui.INK)
-                            setPadding(0, Ui.dp(this@SiteSettingsActivity, 12), 0, Ui.dp(this@SiteSettingsActivity, 12))
-                            isClickable = true
-                            isFocusable = true
-                            setOnClickListener { startActivity(android.content.Intent(this@SiteSettingsActivity, SiteSettingsActivity::class.java).putExtra(HOST, h)) }
-                        },
-                    )
-                }
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
+        val card = Ui.card(this)
+        siteCard = card
+        column.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        nothingFound = Ui.body(this, "Nothing found.").apply {
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(0, Ui.dp(this@SiteSettingsActivity, 24), 0, 0)
+        }
+        column.addView(nothingFound, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        renderSites("")
+    }
+
+    // The sites whose name holds every word typed; all of them when the search is empty.
+    private fun renderSites(raw: String) {
+        val card = siteCard ?: return
+        val words = raw.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val shown = allHosts.filter { h -> words.all { it in h.lowercase() } }
+        card.removeAllViews()
+        shown.forEachIndexed { i, h ->
+            if (i > 0) card.addView(Ui.divider(this))
+            card.addView(
+                TextView(this).apply {
+                    text = h
+                    textSize = 16f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(Ui.INK)
+                    setPadding(0, Ui.dp(this@SiteSettingsActivity, 12), 0, Ui.dp(this@SiteSettingsActivity, 12))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { startActivity(android.content.Intent(this@SiteSettingsActivity, SiteSettingsActivity::class.java).putExtra(HOST, h)) }
+                },
+            )
+        }
+        card.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+        nothingFound?.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
     }
 }

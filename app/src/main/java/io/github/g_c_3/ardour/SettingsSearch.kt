@@ -30,6 +30,7 @@ class SearchField(
     private val onQuery: (String) -> Unit,
     private val onFold: (Float) -> Unit,
     private val onState: () -> Unit,
+    private val hintText: String = "Search settings",
 ) : FrameLayout(context) {
     private val input = EditText(context)
     private val cross = CrossView(context)
@@ -53,7 +54,7 @@ class SearchField(
     init {
         background = rim
         foreground = emberRim
-        contentDescription = "Search settings"
+        contentDescription = hintText
         isClickable = true
         setOnClickListener { if (!isOpen) unfold() }
         addView(MagnifierView(context), FrameLayout.LayoutParams(Ui.dp(context, 20), Ui.dp(context, 20), Gravity.START or Gravity.CENTER_VERTICAL).apply {
@@ -61,7 +62,7 @@ class SearchField(
         })
         input.apply {
             background = null
-            hint = "Search settings"
+            hint = hintText
             setHintTextColor(0xFF9A9CA6.toInt())
             setTextColor(Ui.INK)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, 15.5f))
