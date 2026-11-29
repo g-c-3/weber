@@ -373,8 +373,15 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
     var onSwipeRight: (() -> Unit)? = null
     var onHold: (() -> Unit)? = null
 
-    // The address the bar stands for, or null on a fresh page.
-    val shownUrl: String? get() = url
+    // Text typed on a fresh page and not sent stays in the bar, as it does in the middle box, until an address replaces it
+    // (DECISIONS.md 196).
+    private var draft = ""
+
+    // What the bar holds: the address, or on a fresh page the text typed in it; null when it holds nothing.
+    val shownUrl: String? get() = url?.takeIf { it.isNotEmpty() } ?: draft.takeIf { it.isNotEmpty() }
+
+    // True when the bar holds an address, not only typed text.
+    val hasAddress: Boolean get() = !url.isNullOrEmpty()
 
     // Three small dots at the top edge of the pill: the grip for the swipe up; they fade out while the bar is edited.
     private val grip = GripDots(context)
@@ -455,10 +462,11 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
                 align.reset()
                 filling = true
                 if (focused) {
-                    setText(url ?: "")
+                    setText(if (url.isNullOrEmpty()) draft else url)
                     placeCursor()
                 } else {
-                    setText(url?.let { UrlInput.display(it) } ?: "")
+                    if (url.isNullOrEmpty()) draft = text.toString()
+                    setText(url?.takeIf { it.isNotEmpty() }?.let { UrlInput.display(it) } ?: draft)
                     refreshLabel()
                 }
                 filling = false
@@ -508,8 +516,8 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
     // Host, or the full address when the Settings switch is on (or the hint), shown while idle.
     private fun refreshLabel() {
         val full = Prefs.get(context, Prefs.FULL_URL)
-        val shown = url?.let { if (full) UrlInput.displayFull(it) else UrlInput.display(it) }
-        if (shown.isNullOrEmpty()) {
+        val shown = url?.takeIf { it.isNotEmpty() }?.let { if (full) UrlInput.displayFull(it) else UrlInput.display(it) } ?: draft
+        if (shown.isEmpty()) {
             label.text = SearchEngines.searchHint
             label.setTextColor(0xFF9A9CA6.toInt())
         } else {
@@ -713,11 +721,11 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         return super.performClick()
     }
 
-    // Set when the editor opens; no touch of the text follows it. Edit (the default): the cursor goes after the site name.
-    // Select: the whole address is selected, so typing replaces it (DECISIONS.md 194). The text starts at the left either way
+    // Set when the editor opens; no touch of the text follows it. Select (the default): the whole address is selected, so typing
+    // replaces it. Edit: the cursor goes after the site name (DECISIONS.md 194, 196). The text starts at the left either way
     // (the scroll is reset after the cursor is placed: moving the cursor only scrolls far enough to show it, DECISIONS.md 188).
     private fun placeCursor() {
-        val select = Prefs.getString(context, Prefs.ADDRESS_MODE, Prefs.ADDRESS_EDIT) == Prefs.ADDRESS_SELECT
+        val select = Prefs.getString(context, Prefs.ADDRESS_MODE, Prefs.ADDRESS_DEFAULT) == Prefs.ADDRESS_SELECT
         val at = {
             if (select) {
                 input.setSelection(0, input.text.length)
@@ -743,10 +751,11 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
     }
 
     fun showUrl(value: String) {
+        if (value != url) draft = ""
         url = value
         refreshGrip()
         if (!input.hasFocus()) {
-            input.setText(UrlInput.display(value))
+            input.setText(if (value.isEmpty()) draft else UrlInput.display(value))
             refreshLabel()
         }
     }

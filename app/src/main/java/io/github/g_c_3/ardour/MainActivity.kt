@@ -433,8 +433,8 @@ class MainActivity : Activity() {
         address = AddressField(this, ::submit, ::onAddressFocus).also { bar ->
             // A page open: its site settings (not in a Shield tab). The start page: Settings, where the defaults are.
             // Swipe left copies the address, swipe right shares it, a long press pastes the clipboard and goes (DECISIONS.md 195).
-            bar.onSwipeLeft = { bar.shownUrl?.takeIf { it.isNotEmpty() }?.let { copyText(it, "Address copied") } }
-            bar.onSwipeRight = { bar.shownUrl?.takeIf { it.isNotEmpty() }?.let { shareText(it) } }
+            bar.onSwipeLeft = { bar.shownUrl?.let { copyText(it, if (bar.hasAddress) "Address copied" else "Copied") } }
+            bar.onSwipeRight = { bar.shownUrl?.let { shareText(it) } }
             bar.onHold = { pasteAndGo() }
             bar.onSwipeUp = {
                 if (EngineAdapter.currentUrl() != null && siteHost() != null) {
@@ -581,7 +581,7 @@ class MainActivity : Activity() {
     private var noticeView: TextView? = null
 
     // A short pill at the bottom of the page, for example when a link has no app to open it.
-    private fun showNotice(text: String, fadeOnly: Boolean = false) {
+    private fun showNotice(text: String) {
         val v = noticeView ?: TextView(this).apply {
             textSize = 14f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -603,14 +603,6 @@ class MainActivity : Activity() {
         v.removeCallbacks(hideNotice)
         v.visibility = View.VISIBLE
         v.alpha = 0f
-        if (fadeOnly) {
-            // Only a fade in and a fade out, no movement.
-            v.translationY = 0f
-            v.animate().alpha(1f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction {
-                v.postDelayed(hideNotice, 1400)
-            }.start()
-            return
-        }
         v.translationY = px(12).toFloat()
         v.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(SpringInterpolator()).withEndAction {
             v.postDelayed(hideNotice, 1800)
@@ -1344,11 +1336,11 @@ class MainActivity : Activity() {
     }
 
     // A long press on a bar (DECISIONS.md 195): the clipboard text is read once, here, on that press, and opened as an
-    // address or searched, as if typed and sent. Nothing is stored. An empty clipboard says so with a fading notice.
+    // address or searched, as if typed and sent. Nothing is stored. An empty clipboard says so in the notice at the top.
     private fun pasteAndGo() {
         val text = Clipboard.text(this).trim()
         if (text.isEmpty()) {
-            showNotice("No content available", fadeOnly = true)
+            showTopNotice("No content to paste")
             return
         }
         Trace.log("ACTION", "paste and go ${text.length} characters")

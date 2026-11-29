@@ -282,7 +282,7 @@ class SettingsActivity : Activity() {
             PickOption(Prefs.ADDRESS_SELECT, "Select", "Shows the whole address from its start, all selected. Type to replace it, or copy it."),
             PickOption(Prefs.ADDRESS_EDIT, "Edit", "Puts the cursor after the site name, ready to change the address."),
         ),
-        Prefs.getString(this, Prefs.ADDRESS_MODE, Prefs.ADDRESS_EDIT),
+        Prefs.getString(this, Prefs.ADDRESS_MODE, Prefs.ADDRESS_DEFAULT),
         ::showInfo,
         buttonWidth = SiteSettingsUi.buttonWidth(this),
     ) { Prefs.setString(this, Prefs.ADDRESS_MODE, it) }
