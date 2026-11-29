@@ -17,6 +17,7 @@ class SiteSettingsActivity : Activity() {
         const val HOST = "host"
         const val ADS_STOPPED = "ads_stopped"
         const val TRACKERS_STOPPED = "trackers_stopped"
+        const val SHIELD = "shield"
     }
 
     private val infoSheet = ConfirmSheet(this) { }
@@ -67,6 +68,16 @@ class SiteSettingsActivity : Activity() {
 
     private fun siteBody(column: LinearLayout, host: String) {
         val show = { title: String, info: String -> infoSheet.showInfo(title, info) }
+        // In a Shield tab every change stays in memory for the Shield session (DECISIONS.md 191).
+        val session = intent.getBooleanExtra(SHIELD, false)
+        if (session) {
+            column.addView(
+                Ui.body(this, "Shield Mode: changes here last only while Shield Mode lasts. Nothing is saved.").apply {
+                    setTextColor(Ui.EMBER)
+                    setPadding(Ui.dp(this@SiteSettingsActivity, 4), 0, Ui.dp(this@SiteSettingsActivity, 4), Ui.dp(this@SiteSettingsActivity, 8))
+                },
+            )
+        }
         val wide = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         val levelOptions = listOf("" to "Default") + SiteRules.LEVEL_VALUES.map { it to SiteRules.levelLabel(it) }
         val blockOptions = listOf("" to "Default", SiteRules.ON to "On", SiteRules.OFF to "Off")
@@ -77,7 +88,7 @@ class SiteSettingsActivity : Activity() {
                     this@SiteSettingsActivity, this, SiteRules.PERMISSIONS,
                     listOf("", SiteRules.ASK, SiteRules.ALLOW, SiteRules.BLOCK), listOf("Default", "Ask", "Allow", "Block"),
                     { SiteRules.siteChoice(this@SiteSettingsActivity, host, it) ?: "" }, show,
-                ) { name, value -> SiteRules.setSite(this@SiteSettingsActivity, host, name, value.ifEmpty { null }) }
+                ) { name, value -> SiteRules.setSite(this@SiteSettingsActivity, host, name, value.ifEmpty { null }, session) }
             },
             wide,
         )
@@ -94,7 +105,7 @@ class SiteSettingsActivity : Activity() {
                             if (name in SiteRules.LEVELS) levelOptions else blockOptions,
                             SiteRules.siteChoice(this@SiteSettingsActivity, host, name) ?: "",
                             show,
-                        ) { SiteRules.setSite(this@SiteSettingsActivity, host, name, it.ifEmpty { null }) },
+                        ) { SiteRules.setSite(this@SiteSettingsActivity, host, name, it.ifEmpty { null }, session) },
                     )
                 }
             },
@@ -112,7 +123,7 @@ class SiteSettingsActivity : Activity() {
         column.addView(
             Ui.pillButton(this, "Use defaults for this site").apply {
                 setOnClickListener {
-                    SiteRules.clearSite(this@SiteSettingsActivity, host)
+                    SiteRules.clearSite(this@SiteSettingsActivity, host, session)
                     recreate()
                 }
             },

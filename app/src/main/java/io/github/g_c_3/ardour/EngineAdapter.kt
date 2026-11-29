@@ -1224,7 +1224,10 @@ object EngineAdapter {
         }
         tab.shield = false
         tab.hosts.clear()
-        if (tabList.none { it.shield }) privateSites = null
+        if (tabList.none { it.shield }) {
+            privateSites = null
+            SiteRules.clearSession()
+        }
         Trace.log("ACTION", "shield off delete=$delete")
         persistPrivate()
     }

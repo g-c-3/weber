@@ -434,7 +434,7 @@ class MainActivity : Activity() {
             // A page open: its site settings (not in a Shield tab). The start page: Settings, where the defaults are.
             bar.onSwipeUp = {
                 if (EngineAdapter.currentUrl() != null && siteHost() != null) {
-                    if (!EngineAdapter.activeShield()) openSiteSettings()
+                    openSiteSettings()
                 } else {
                     startActivity(Intent(this, SettingsActivity::class.java))
                 }
@@ -1171,7 +1171,7 @@ class MainActivity : Activity() {
                 },
                 *resetItems(),
                 MenuItem("Clear site data", enabled = hasPage && siteHost() != null, dividerBefore = true) { confirmClearSite() },
-                MenuItem("Site settings", enabled = hasPage && siteHost() != null && !EngineAdapter.activeShield()) { openSiteSettings() },
+                MenuItem("Site settings", enabled = hasPage && siteHost() != null) { openSiteSettings() },
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
         )
@@ -1180,13 +1180,14 @@ class MainActivity : Activity() {
     private val sheet = ConfirmSheet(this) { refreshBack() }
 
     // The open page's host when it is a web address, else null.
-    // The open site's own choices for permissions and blocking (DECISIONS.md 189); not offered in a Shield tab, which keeps no site list.
+    // The open site's own choices for permissions and blocking (DECISIONS.md 189); in a Shield tab they stay in memory (191).
     private fun openSiteSettings() {
         val host = siteHost() ?: return
         val (ads, trackers) = EngineAdapter.stoppedOnPage()
         startActivity(
             Intent(this, SiteSettingsActivity::class.java)
                 .putExtra(SiteSettingsActivity.HOST, host)
+                .putExtra(SiteSettingsActivity.SHIELD, EngineAdapter.activeShield())
                 .putExtra(SiteSettingsActivity.ADS_STOPPED, ads)
                 .putExtra(SiteSettingsActivity.TRACKERS_STOPPED, trackers),
         )

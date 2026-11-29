@@ -4,7 +4,7 @@ import android.content.Context
 
 // What a site may do and what Ardour blocks on it (DECISIONS.md 189). Each of the five permissions is Ask, Allow or Block;
 // ad blocking and tracker blocking are On or Off. The defaults live in Prefs (Settings > Site settings); a site may hold its
-// own choice, kept by host in the app's private storage. Shield tabs never write a site's choice.
+// own choice, kept by host in the app's private storage. A Shield tab never writes one; its choices live in memory (191).
 object SiteRules {
     const val CAMERA = "camera"
     const val MICROPHONE = "microphone"
@@ -69,6 +69,12 @@ object SiteRules {
         else -> ASK
     }
 
+    // Choices made in Shield Mode (DECISIONS.md 191): in memory only, never written, gone when the last Shield tab ends or the
+    // app closes. An empty value means "follow the default" and hides a saved choice for the session.
+    private val sessionChoices = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun clearSession() = sessionChoices.clear()
+
     private fun sites(context: Context) = context.getSharedPreferences("ardour_sites", Context.MODE_PRIVATE)
 
     // The key a site is kept under: lower case, no leading www.
@@ -86,9 +92,18 @@ object SiteRules {
     }
 
     // The site's own choice, or null when it follows the default.
-    fun siteChoice(context: Context, host: String, name: String): String? = sites(context).getString(key(host) + "|" + name, null)
+    fun siteChoice(context: Context, host: String, name: String): String? {
+        val k = key(host) + "|" + name
+        sessionChoices[k]?.let { return it.ifEmpty { null } }
+        return sites(context).getString(k, null)
+    }
 
-    fun setSite(context: Context, host: String, name: String, value: String?) {
+    // `sessionOnly`: kept in memory for this Shield session instead of in storage.
+    fun setSite(context: Context, host: String, name: String, value: String?, sessionOnly: Boolean = false) {
+        if (sessionOnly) {
+            sessionChoices[key(host) + "|" + name] = value ?: ""
+            return
+        }
         val edit = sites(context).edit()
         if (value == null) edit.remove(key(host) + "|" + name) else edit.putString(key(host) + "|" + name, value)
         edit.apply()
@@ -102,7 +117,11 @@ object SiteRules {
     fun sitesWithRules(context: Context): List<String> =
         sites(context).all.keys.mapNotNull { it.substringBefore('|', "").ifEmpty { null } }.distinct().sorted()
 
-    fun clearSite(context: Context, host: String) {
+    fun clearSite(context: Context, host: String, sessionOnly: Boolean = false) {
+        if (sessionOnly) {
+            for (name in PERMISSIONS + BLOCKERS + LEVELS) sessionChoices[key(host) + "|" + name] = ""
+            return
+        }
         val edit = sites(context).edit()
         for (name in PERMISSIONS + BLOCKERS + LEVELS) edit.remove(key(host) + "|" + name)
         edit.apply()
