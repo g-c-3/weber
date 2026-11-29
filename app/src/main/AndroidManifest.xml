@@ -7,6 +7,14 @@
     <!-- Voice search listens only after a tap and stops when the app leaves the screen (DECISIONS.md 117). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Camera, location and audio routing, for pages that ask for them (DECISIONS.md 189). Each is asked on first use, and a site's request
+         still passes the site's choice (Ask, Allow or Block) first. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -27,6 +35,9 @@
             android:value="true" />
         <activity
             android:name=".SettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".SiteSettingsActivity"
             android:exported="false" />
         <activity
             android:name=".DiagnosticsActivity"

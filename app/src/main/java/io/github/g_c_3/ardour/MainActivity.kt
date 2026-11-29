@@ -127,6 +127,8 @@ class MainActivity : Activity() {
         }
     }
 
+    private val siteAccess by lazy { SiteAccess(this) }
+
     private val listener: PageListener = object : PageListener {
         override fun onPage(url: String?, canGoBack: Boolean, canGoForward: Boolean) {
             if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
@@ -195,6 +197,10 @@ class MainActivity : Activity() {
 
         override fun onTabLimit() = showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
 
+        override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, done)
+
+        override fun onPopupBlocked(host: String?) = showNotice("Pop-up blocked" + (host?.let { " on $it" } ?: ""))
+
         override fun onCommitVisible() {
             committedId = loadId
             Trace.log("UI", "commit load=$loadId")
@@ -231,6 +237,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         builtDark = Ui.dark
         CrashLog.install(this)
+        // The ad and tracker host lists load once, off the main thread (DECISIONS.md 189).
+        Thread { Blocker.load(applicationContext) }.start()
         SearchEngines.load(this)
         Screens.settingsOpen = false
         // Tabs kept for one restart after an icon change come back before the screen is built (DECISIONS.md 185).
@@ -422,7 +430,9 @@ class MainActivity : Activity() {
                 addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, if (b === menuButton) 0.7f else 1f))
             }
         }
-        address = AddressField(this, ::submit, ::onAddressFocus)
+        address = AddressField(this, ::submit, ::onAddressFocus).also { bar ->
+            bar.onSwipeUp = { if (EngineAdapter.currentUrl() != null && siteHost() != null && !EngineAdapter.activeShield()) openSiteSettings() }
+        }
         val bar = FrameLayout(this).apply {
             clipChildren = false
             addView(buttonGroup, FrameLayout.LayoutParams(px(150), Ui.sdp(this@MainActivity, ROW_HEIGHT), Gravity.END or Gravity.TOP))
@@ -1154,6 +1164,7 @@ class MainActivity : Activity() {
                 },
                 *resetItems(),
                 MenuItem("Clear site data", enabled = hasPage && siteHost() != null, dividerBefore = true) { confirmClearSite() },
+                MenuItem("Site settings", enabled = hasPage && siteHost() != null && !EngineAdapter.activeShield()) { openSiteSettings() },
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
         )
@@ -1162,6 +1173,18 @@ class MainActivity : Activity() {
     private val sheet = ConfirmSheet(this) { refreshBack() }
 
     // The open page's host when it is a web address, else null.
+    // The open site's own choices for permissions and blocking (DECISIONS.md 189); not offered in a Shield tab, which keeps no site list.
+    private fun openSiteSettings() {
+        val host = siteHost() ?: return
+        val (ads, trackers) = EngineAdapter.stoppedOnPage()
+        startActivity(
+            Intent(this, SiteSettingsActivity::class.java)
+                .putExtra(SiteSettingsActivity.HOST, host)
+                .putExtra(SiteSettingsActivity.ADS_STOPPED, ads)
+                .putExtra(SiteSettingsActivity.TRACKERS_STOPPED, trackers),
+        )
+    }
+
     private fun siteHost(): String? {
         val uri = android.net.Uri.parse(EngineAdapter.currentUrl() ?: return null)
         return if (uri.scheme == "http" || uri.scheme == "https") uri.host else null
@@ -1592,6 +1615,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (siteAccess.onResult(requestCode)) return
         if (requestCode == VoiceInput.REQUEST && ::searchBlock.isInitialized) {
             searchBlock.onPermissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         }

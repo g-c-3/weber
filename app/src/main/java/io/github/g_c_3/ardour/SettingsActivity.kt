@@ -95,6 +95,8 @@ class SettingsActivity : Activity() {
             addView(switchRow("Third-party cookies", "Lets content embedded in a page, such as ads and sign-in frames, set cookies. This also lets those sites recognise you across the pages that embed them. Off by default; some sites need them to work. Applies to pages you open next.", Prefs.THIRD_PARTY))
         }
         column.addView(browsing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(Ui.sectionLabel(this, "Site settings"))
+        column.addView(SiteSettingsUi.globalCard(this) { title, info -> infoSheet.showInfo(title, info) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Tabs"))
         val widthRow = sizeRow("Tab header width", "How wide the tabs of the top bar tab header are: XS, S, M or L. S is the default. On a landscape screen the tabs are wider still. Works while the top bar tab header is on.", Prefs.TAB_WIDTH)
         val heightRow = sizeRow("Tab header height", "How tall the tabs of the top bar tab header are: XS, S, M or L. S is the default. A taller header leaves less of the page. Works while the top bar tab header is on.", Prefs.TAB_HEIGHT)

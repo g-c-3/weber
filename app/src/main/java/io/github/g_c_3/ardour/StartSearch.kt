@@ -35,7 +35,7 @@ import kotlin.math.sin
 // A tap or a swipe down that starts on the view runs the same action (DECISIONS.md 104, 117). A swipe never also taps.
 object Gestures {
     @SuppressLint("ClickableViewAccessibility")
-    fun onSwipeDown(view: View, action: () -> Unit) {
+    fun onSwipeDown(view: View, onUp: (() -> Unit)? = null, action: () -> Unit) {
         var downX = 0f
         var downY = 0f
         var swiped = false
@@ -51,7 +51,15 @@ object Gestures {
                 MotionEvent.ACTION_MOVE -> if (!swiped) {
                     val dy = e.rawY - downY
                     val dx = e.rawX - downX
-                    if (dy >= distance && dy > abs(dx) * 1.2f) {
+                    if (onUp != null && -dy >= distance && -dy > abs(dx) * 1.2f) {
+                        swiped = true
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        v.onTouchEvent(cancel)
+                        cancel.recycle()
+                        v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onUp()
+                    } else if (dy >= distance && dy > abs(dx) * 1.2f) {
                         swiped = true
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -68,7 +76,7 @@ object Gestures {
 
     fun tapOrSwipeDown(view: View, action: () -> Unit) {
         view.setOnClickListener { action() }
-        onSwipeDown(view, action)
+        onSwipeDown(view, null, action)
     }
 }
 

@@ -8,6 +8,9 @@ NAME = "privacy"
 ALLOWED_PERMISSIONS = {
     "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.RECORD_AUDIO",
+    # site permissions, each asked at first use and gated by the site's choice (DECISIONS.md 189)
+    "android.permission.CAMERA", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
 }
 ALLOWED_HOSTS = {
     "api.github.com", "github.com", "play.google.com", "market.android.com", "schemas.android.com", "www.w3.org",

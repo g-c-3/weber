@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.WebStorage
 import android.webkit.RenderProcessGoneDetail
 import org.json.JSONArray
@@ -68,6 +69,12 @@ interface PageListener {
     // A page's upload button: `picker` is the system file picker's intent; the screen starts it and gives the result code and
     // data back through `done`. False when the screen cannot (DECISIONS.md 187).
     fun onChooseFile(picker: android.content.Intent, done: (Int, android.content.Intent?) -> Unit): Boolean = false
+
+    // A page asks to use the camera, microphone, location or protected media (DECISIONS.md 189): `done` gets the kinds allowed.
+    fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = done(emptySet())
+
+    // A page tried to open a window without a tap and the pop-up choice was Ask: it was blocked.
+    fun onPopupBlocked(host: String?) {}
 }
 
 private var nextId = 1
@@ -482,6 +489,19 @@ object EngineAdapter {
     // Host of the main-frame address last requested or started; tells the page's own certificate error from another site's.
     private var mainFrameHost: String? = null
 
+    // The blocking switches of each view's current page, set when its main request starts and read on the engine's request
+    // thread, so the map is synchronised and holds its views weakly (DECISIONS.md 189).
+    private val pageRules: MutableMap<WebView, PageRules> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+
+    // What was stopped on the open page so far: ads and trackers.
+    fun stoppedOnPage(): Pair<Int, Int> {
+        val rules = webView?.let { pageRules[it] } ?: return 0 to 0
+        return rules.adsStopped.get() to rules.trackersStopped.get()
+    }
+
+    // True while the open tab is a Shield tab.
+    fun activeShield(): Boolean = activeTab?.shield == true
+
     // Private mode (DECISIONS.md 134): while on, each site first opened remembers the cookie names it had then (host to
     // names). Deleting removes only the names added since; a site that had none also loses its saved site data.
     private var privateSites: LinkedHashMap<String, Set<String>>? = null
@@ -648,7 +668,15 @@ object EngineAdapter {
             // without a tap is refused (DECISIONS.md 161).
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-                if (!isUserGesture || view !== webView) return false
+                if (view !== webView) return false
+                // A window without a tap follows the pop-up choice of the site: only Allow opens it (DECISIONS.md 189).
+                if (!isUserGesture) {
+                    val choice = SiteRules.effective(view.context, mainFrameHost, SiteRules.POPUPS)
+                    if (choice != SiteRules.ALLOW) {
+                        if (choice == SiteRules.ASK) listener.onPopupBlocked(mainFrameHost)
+                        return false
+                    }
+                }
                 if (tabList.size >= maxTabs) {
                     listener.onTabLimit()
                     return false
@@ -664,6 +692,44 @@ object EngineAdapter {
                 resultMsg.sendToTarget()
                 listener.onTabOpened(tabList.indexOf(tab))
                 return true
+            }
+
+            // Camera, microphone and protected media (DECISIONS.md 189). The answer must name every resource asked for, so one
+            // refused kind, or one this app does not offer (such as MIDI), refuses the whole request. grant and deny run on this thread.
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val host = request.origin?.host?.lowercase()
+                val kinds = LinkedHashMap<String, String>()
+                for (resource in request.resources) {
+                    when (resource) {
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> kinds[SiteRules.CAMERA] = resource
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> kinds[SiteRules.MICROPHONE] = resource
+                        PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> kinds[SiteRules.MEDIA_ID] = resource
+                    }
+                }
+                val refuse = { try { request.deny() } catch (e: Exception) { /* the page already ended the request */ } }
+                if (host == null || kinds.isEmpty() || kinds.size != request.resources.size) {
+                    refuse()
+                    return
+                }
+                listener.onSiteAccess(host, kinds.keys.toList()) { allowed ->
+                    if (allowed.size == kinds.size) {
+                        try { request.grant(kinds.values.toTypedArray()) } catch (e: Exception) { /* the page already ended the request */ }
+                    } else {
+                        refuse()
+                    }
+                }
+            }
+
+            // Location (DECISIONS.md 189): the answer is not kept by the engine (retain false); the site's choice decides each time.
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val host = Uri.parse(origin).host?.lowercase()
+                if (host == null) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
+                listener.onSiteAccess(host, listOf(SiteRules.LOCATION)) { allowed ->
+                    try { callback.invoke(origin, SiteRules.LOCATION in allowed, false) } catch (e: Exception) { /* the page already ended the request */ }
+                }
             }
 
             override fun onCloseWindow(window: WebView) {
@@ -708,6 +774,19 @@ object EngineAdapter {
                 return !web
             }
 
+            // Ad and tracker blocking (DECISIONS.md 189), on the engine's request thread. A main-frame request sets the page's
+            // switches; a request for another site's host on the lists gets an empty refusal. The page itself is never stopped.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val host = request.url.host?.lowercase() ?: return null
+                if (request.isForMainFrame) {
+                    pageRules[view] = SiteRules.pageFor(view.context, host)
+                    return null
+                }
+                val rules = pageRules[view] ?: return null
+                Blocker.check(rules, host) ?: return null
+                return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+            }
+
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 // Only web pages count as loading; an address handed to another app must not leave the bar running.
                 val scheme = url?.substringBefore(':', "")
@@ -748,6 +827,7 @@ object EngineAdapter {
                 record(view)
                 if (view !== webView) return
                 Trace.log("FINISHED", "${Trace.safe(url)} progress=${view.progress} bypassCache=$bypassCache")
+                pageRules[view]?.let { if (it.adsStopped.get() + it.trackersStopped.get() > 0) Trace.log("BLOCK", "ads=${it.adsStopped.get()} trackers=${it.trackersStopped.get()}") }
                 // A tap or a Desktop switch makes the engine end the replaced page (progress under 100), before or just after the new page starts: not the new load, so the bar and the no-cache mode stay (DECISIONS.md 97).
                 if ((bypassCache || navPending || SystemClock.uptimeMillis() - startedAt < 400L) && view.progress < 100) return
                 if (bypassCache) {

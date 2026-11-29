@@ -1,0 +1,93 @@
+package io.github.g_c_3.ardour
+
+import android.content.Context
+
+// What a site may do and what Ardour blocks on it (DECISIONS.md 189). Each of the five permissions is Ask, Allow or Block;
+// ad blocking and tracker blocking are On or Off. The defaults live in Prefs (Settings > Site settings); a site may hold its
+// own choice, kept by host in the app's private storage. Shield tabs never write a site's choice.
+object SiteRules {
+    const val CAMERA = "camera"
+    const val MICROPHONE = "microphone"
+    const val LOCATION = "location"
+    const val MEDIA_ID = "protected_media"
+    const val POPUPS = "popups"
+    const val ADS = "ads"
+    const val TRACKERS = "trackers"
+
+    const val ASK = "ask"
+    const val ALLOW = "allow"
+    const val BLOCK = "block"
+    const val ON = "on"
+    const val OFF = "off"
+
+    val PERMISSIONS = listOf(CAMERA, MICROPHONE, LOCATION, MEDIA_ID, POPUPS)
+    val BLOCKERS = listOf(ADS, TRACKERS)
+
+    fun label(name: String) = when (name) {
+        CAMERA -> "Camera"
+        MICROPHONE -> "Microphone"
+        LOCATION -> "Location"
+        MEDIA_ID -> "Protected media"
+        POPUPS -> "Pop-ups"
+        ADS -> "Ad blocking"
+        else -> "Tracker blocking"
+    }
+
+    fun note(name: String) = when (name) {
+        CAMERA -> "Whether a site may use the camera. Ask: a card asks each time. Allow: the site uses it without asking. Block: the site is refused. Android's own permission for Ardour is asked once on first use."
+        MICROPHONE -> "Whether a site may use the microphone, for calls and voice recording. Ask: a card asks each time. Allow: no question. Block: refused."
+        LOCATION -> "Whether a site may know where the phone is. Ask: a card asks each time. Allow: no question. Block: refused."
+        MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question. Block: refused; protected video may not play."
+        POPUPS -> "A window a page opens without a tap. Ask: it is blocked and a notice says so. Allow: it opens as a tab. Block: it is blocked silently. Windows from your own taps always open."
+        ADS -> "Stops requests to known ad servers. Only content from other sites is stopped, never the page itself. Applies when a page loads."
+        else -> "Stops requests to known tracking servers. Only content from other sites is stopped, never the page itself. Applies when a page loads."
+    }
+
+    private fun defaultChoice(name: String) = if (name == POPUPS) BLOCK else ASK
+
+    private fun sites(context: Context) = context.getSharedPreferences("ardour_sites", Context.MODE_PRIVATE)
+
+    // The key a site is kept under: lower case, no leading www.
+    fun key(host: String) = host.lowercase().removePrefix("www.")
+
+    fun globalChoice(context: Context, name: String): String =
+        if (name in BLOCKERS) {
+            if (Prefs.get(context, "site_$name", true)) ON else OFF
+        } else {
+            Prefs.getString(context, "site_$name", defaultChoice(name))
+        }
+
+    fun setGlobal(context: Context, name: String, value: String) {
+        if (name in BLOCKERS) Prefs.set(context, "site_$name", value == ON) else Prefs.setString(context, "site_$name", value)
+    }
+
+    // The site's own choice, or null when it follows the default.
+    fun siteChoice(context: Context, host: String, name: String): String? = sites(context).getString(key(host) + "|" + name, null)
+
+    fun setSite(context: Context, host: String, name: String, value: String?) {
+        val edit = sites(context).edit()
+        if (value == null) edit.remove(key(host) + "|" + name) else edit.putString(key(host) + "|" + name, value)
+        edit.apply()
+    }
+
+    // What applies on `host` now: the site's own choice, else the default.
+    fun effective(context: Context, host: String?, name: String): String =
+        (host?.let { siteChoice(context, it, name) }) ?: globalChoice(context, name)
+
+    // Every site that holds a choice of its own, sorted.
+    fun sitesWithRules(context: Context): List<String> =
+        sites(context).all.keys.mapNotNull { it.substringBefore('|', "").ifEmpty { null } }.distinct().sorted()
+
+    fun clearSite(context: Context, host: String) {
+        val edit = sites(context).edit()
+        for (name in PERMISSIONS + BLOCKERS) edit.remove(key(host) + "|" + name)
+        edit.apply()
+    }
+
+    // The blocking switches for a page on `host`, read once when the page's main request starts.
+    fun pageFor(context: Context, host: String): PageRules = PageRules(
+        key(host),
+        effective(context, host, ADS) == ON,
+        effective(context, host, TRACKERS) == ON,
+    )
+}
