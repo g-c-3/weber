@@ -431,7 +431,14 @@ class MainActivity : Activity() {
             }
         }
         address = AddressField(this, ::submit, ::onAddressFocus).also { bar ->
-            bar.onSwipeUp = { if (EngineAdapter.currentUrl() != null && siteHost() != null && !EngineAdapter.activeShield()) openSiteSettings() }
+            // A page open: its site settings (not in a Shield tab). The start page: Settings, where the defaults are.
+            bar.onSwipeUp = {
+                if (EngineAdapter.currentUrl() != null && siteHost() != null) {
+                    if (!EngineAdapter.activeShield()) openSiteSettings()
+                } else {
+                    startActivity(Intent(this, SettingsActivity::class.java))
+                }
+            }
         }
         val bar = FrameLayout(this).apply {
             clipChildren = false

@@ -67,27 +67,39 @@ class SiteSettingsActivity : Activity() {
 
     private fun siteBody(column: LinearLayout, host: String) {
         val show = { title: String, info: String -> infoSheet.showInfo(title, info) }
-        val permissionOptions = listOf("" to "Default", SiteRules.ASK to "Ask", SiteRules.ALLOW to "Allow", SiteRules.BLOCK to "Block")
+        val wide = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val levelOptions = listOf("" to "Default") + SiteRules.LEVEL_VALUES.map { it to SiteRules.levelLabel(it) }
         val blockOptions = listOf("" to "Default", SiteRules.ON to "On", SiteRules.OFF to "Off")
-        fun rows(names: List<String>, options: List<Pair<String, String>>) = Ui.card(this).apply {
-            names.forEachIndexed { i, name ->
-                if (i > 0) addView(Ui.divider(this@SiteSettingsActivity))
-                addView(
-                    SiteSettingsUi.choiceRow(
-                        this@SiteSettingsActivity,
-                        SiteRules.label(name),
-                        SiteRules.note(name),
-                        options,
-                        SiteRules.siteChoice(this@SiteSettingsActivity, host, name) ?: "",
-                        show,
-                    ) { SiteRules.setSite(this@SiteSettingsActivity, host, name, it.ifEmpty { null }) },
-                )
-            }
-        }
         column.addView(Ui.sectionLabel(this, "Permissions"))
-        column.addView(rows(SiteRules.PERMISSIONS, permissionOptions), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(
+            Ui.card(this).apply {
+                SiteSettingsUi.permissionRows(
+                    this@SiteSettingsActivity, this, SiteRules.PERMISSIONS,
+                    listOf("", SiteRules.ASK, SiteRules.ALLOW, SiteRules.BLOCK), listOf("Default", "Ask", "Allow", "Block"),
+                    { SiteRules.siteChoice(this@SiteSettingsActivity, host, it) ?: "" }, show,
+                ) { name, value -> SiteRules.setSite(this@SiteSettingsActivity, host, name, value.ifEmpty { null }) }
+            },
+            wide,
+        )
         column.addView(Ui.sectionLabel(this, "Blocking"))
-        column.addView(rows(SiteRules.BLOCKERS, blockOptions), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(
+            Ui.card(this).apply {
+                listOf(SiteRules.ADS, SiteRules.ADS_LEVEL, SiteRules.TRACKERS, SiteRules.TRACKERS_LEVEL).forEachIndexed { i, name ->
+                    if (i > 0) addView(Ui.divider(this@SiteSettingsActivity))
+                    addView(
+                        SiteSettingsUi.choiceRow(
+                            this@SiteSettingsActivity,
+                            SiteRules.label(name),
+                            SiteRules.note(name),
+                            if (name in SiteRules.LEVELS) levelOptions else blockOptions,
+                            SiteRules.siteChoice(this@SiteSettingsActivity, host, name) ?: "",
+                            show,
+                        ) { SiteRules.setSite(this@SiteSettingsActivity, host, name, it.ifEmpty { null }) },
+                    )
+                }
+            },
+            wide,
+        )
         val ads = intent.getIntExtra(ADS_STOPPED, -1)
         if (ads >= 0) {
             val trackers = intent.getIntExtra(TRACKERS_STOPPED, 0)

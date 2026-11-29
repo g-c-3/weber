@@ -13,6 +13,12 @@ object SiteRules {
     const val POPUPS = "popups"
     const val ADS = "ads"
     const val TRACKERS = "trackers"
+    const val ADS_LEVEL = "ads_level"
+    const val TRACKERS_LEVEL = "trackers_level"
+
+    const val LITE = "lite"
+    const val STRONG = "strong"
+    const val EXTREME = "extreme"
 
     const val ASK = "ask"
     const val ALLOW = "allow"
@@ -22,6 +28,17 @@ object SiteRules {
 
     val PERMISSIONS = listOf(CAMERA, MICROPHONE, LOCATION, MEDIA_ID, POPUPS)
     val BLOCKERS = listOf(ADS, TRACKERS)
+    val LEVELS = listOf(ADS_LEVEL, TRACKERS_LEVEL)
+    val LEVEL_VALUES = listOf(LITE, STRONG, EXTREME)
+
+    fun levelLabel(level: String) = level.replaceFirstChar { it.uppercase() }
+
+    // What a blocking level does, for the list under the switch (DECISIONS.md 190).
+    fun levelNote(blocker: String, level: String): String = when (level) {
+        LITE -> "Stops only a few of the biggest " + (if (blocker == ADS) "ad networks" else "trackers") + ". Sites that ask you to turn off your blocker mostly leave you alone."
+        STRONG -> "Stops every known " + (if (blocker == ADS) "ad" else "tracking") + " server. The default."
+        else -> "Strong, plus every " + (if (blocker == ADS) "tracker" else "ad") + " server and any address that looks like " + (if (blocker == ADS) "an ad" else "tracking") + ". Some pages may break."
+    }
 
     fun label(name: String) = when (name) {
         CAMERA -> "Camera"
@@ -30,6 +47,8 @@ object SiteRules {
         MEDIA_ID -> "Protected media"
         POPUPS -> "Pop-ups"
         ADS -> "Ad blocking"
+        ADS_LEVEL -> "Ad blocking level"
+        TRACKERS_LEVEL -> "Tracker blocking level"
         else -> "Tracker blocking"
     }
 
@@ -39,11 +58,16 @@ object SiteRules {
         LOCATION -> "Whether a site may know where the phone is. Ask: a card asks each time. Allow: no question. Block: refused."
         MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question. Block: refused; protected video may not play."
         POPUPS -> "A window a page opens without a tap. Ask: it is blocked and a notice says so. Allow: it opens as a tab. Block: it is blocked silently. Windows from your own taps always open."
-        ADS -> "Stops requests to known ad servers. Only content from other sites is stopped, never the page itself. Applies when a page loads."
+        ADS -> "Stops requests to known ad servers. The arrow beside the switch picks the level: Lite, Strong or Extreme. The page itself is never stopped. Applies when a page loads."
+        ADS_LEVEL, TRACKERS_LEVEL -> "Lite stops only a few of the biggest names, so sites that object to blockers mostly leave you alone. Strong stops every known server. Extreme adds the other list and any address that looks like an ad or a tracker; some pages may break."
         else -> "Stops requests to known tracking servers. Only content from other sites is stopped, never the page itself. Applies when a page loads."
     }
 
-    private fun defaultChoice(name: String) = if (name == POPUPS) BLOCK else ASK
+    private fun defaultChoice(name: String) = when (name) {
+        POPUPS -> BLOCK
+        ADS_LEVEL, TRACKERS_LEVEL -> STRONG
+        else -> ASK
+    }
 
     private fun sites(context: Context) = context.getSharedPreferences("ardour_sites", Context.MODE_PRIVATE)
 
@@ -80,7 +104,7 @@ object SiteRules {
 
     fun clearSite(context: Context, host: String) {
         val edit = sites(context).edit()
-        for (name in PERMISSIONS + BLOCKERS) edit.remove(key(host) + "|" + name)
+        for (name in PERMISSIONS + BLOCKERS + LEVELS) edit.remove(key(host) + "|" + name)
         edit.apply()
     }
 
@@ -89,5 +113,7 @@ object SiteRules {
         key(host),
         effective(context, host, ADS) == ON,
         effective(context, host, TRACKERS) == ON,
+        effective(context, host, ADS_LEVEL),
+        effective(context, host, TRACKERS_LEVEL),
     )
 }

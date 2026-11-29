@@ -455,15 +455,17 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
                 }
                 filling = false
                 glide(focused)
-                grip.animate().alpha(if (focused) 0f else 1f).setDuration(180).start()
+                refreshGrip()
                 onFocus(focused)
             }
         }
         addView(input, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         // A swipe down on the bar opens it for typing, as a tap does (DECISIONS.md 180); a swipe up opens the site's settings
         // while the bar is idle (DECISIONS.md 189).
-        Gestures.onSwipeDown(input, { if (!input.hasFocus()) onSwipeUp?.invoke() }) { openForTyping() }
-        addView(grip, LayoutParams(Ui.dp(context, 22), Ui.dp(context, 7), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Ui.dp(context, 3) })
+        // While the bar is idle it takes every touch itself (onInterceptTouchEvent), so the gesture sits on the bar, not on the field.
+        Gestures.onSwipeDown(this, { if (!input.hasFocus()) onSwipeUp?.invoke() }) { openForTyping() }
+        addView(grip, LayoutParams(Ui.dp(context, 12), Ui.dp(context, 2), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Ui.dp(context, 3) })
+        refreshGrip()
         progress.visibility = View.INVISIBLE
         addView(
             progress,
@@ -712,8 +714,14 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         refreshLabel()
     }
 
+    // The dots show while the bar is idle and a page is open (not on the start page, not while editing).
+    private fun refreshGrip() {
+        grip.animate().alpha(if (focusedNow || url.isNullOrEmpty()) 0f else 1f).setDuration(180).start()
+    }
+
     fun showUrl(value: String) {
         url = value
+        refreshGrip()
         if (!input.hasFocus()) {
             input.setText(UrlInput.display(value))
             refreshLabel()
@@ -754,13 +762,12 @@ private class HostLabel(context: Context) : TextView(context) {
     }
 }
 
-// Three small round dots in a row, drawn in the muted text colour (read at each draw, so a theme change shows at once).
+// Three tiny round dots in a row, drawn in ember (read at each draw, so a theme change shows at once).
 class GripDots(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {
-        paint.color = Ui.MUTED
-        paint.alpha = 140
+        paint.color = Ui.EMBER
         val radius = height / 2f
         val gap = (width - 6 * radius) / 2f
         val cy = height / 2f

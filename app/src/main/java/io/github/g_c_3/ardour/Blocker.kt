@@ -7,7 +7,7 @@ import java.util.Arrays
 import java.util.concurrent.atomic.AtomicInteger
 
 // The blocking switches of one page and what was stopped on it so far (read from the engine's request thread).
-class PageRules(val host: String, val ads: Boolean, val trackers: Boolean) {
+class PageRules(val host: String, val ads: Boolean, val trackers: Boolean, val adsLevel: String, val trackersLevel: String) {
     val adsStopped = AtomicInteger()
     val trackersStopped = AtomicInteger()
 }
@@ -65,6 +65,35 @@ object Blocker {
         return false
     }
 
+    // Lite (DECISIONS.md 190): a few of the biggest names only, chosen by hand; a site that checks whether its ads load
+    // is least likely to notice, because most of its ad servers still answer.
+    private val LITE_ADS = setOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com",
+        "criteo.com", "criteo.net", "pubmatic.com", "rubiconproject.com", "openx.net", "adsrvr.org", "amazon-adsystem.com",
+        "smartadserver.com", "casalemedia.com", "advertising.com", "moatads.com", "media.net", "revcontent.com", "mgid.com",
+    )
+    private val LITE_TRACKERS = setOf(
+        "scorecardresearch.com", "quantserve.com", "hotjar.com", "mixpanel.com", "segment.io", "amplitude.com", "chartbeat.com",
+        "newrelic.com", "nr-data.net", "crazyegg.com", "mouseflow.com", "fullstory.com", "bluekai.com", "demdex.net",
+    )
+
+    // Extreme: addresses that look like an ad or a tracker, whoever serves them.
+    private val AD_PATTERNS = listOf("/ads/", "/adserver", "/advert", "adsbygoogle", "/pagead/", "/doubleclick", "googleadservices", "/adframe", "/adsense", "prebid", "/adx/")
+    private val TRACKER_PATTERNS = listOf("/analytics", "/collect?", "/beacon", "/pixel?", "/pixel.gif", "/track?", "/tracking", "/telemetry")
+
+    private fun inSet(set: Set<String>, host: String): Boolean {
+        var from = 0
+        for (step in 0..host.length) {
+            if (host.substring(from) in set) return true
+            val dot = host.indexOf('.', from)
+            if (dot < 0) return false
+            from = dot + 1
+        }
+        return false
+    }
+
+    private fun looksLike(url: String, patterns: List<String>): Boolean = patterns.any { url.contains(it) }
+
     private val SECOND_LEVEL = setOf("co", "com", "org", "net", "gov", "ac", "edu")
 
     // The part of a host that names the site: its last two labels, three after co, com, org and the like.
@@ -75,18 +104,34 @@ object Blocker {
         return parts.takeLast(take.coerceAtMost(parts.size)).joinToString(".")
     }
 
-    // "ads", "trackers" or null for a request from a page to `requestHost`; counts what it stops.
-    fun check(page: PageRules, requestHost: String): String? {
+    // "ads", "trackers" or null for a request from a page to `requestHost` (`url`, the whole address); counts what it stops.
+    // Hosts count only when they belong to another site than the page; the address patterns of Extreme count for any host.
+    fun check(page: PageRules, requestHost: String, url: String): String? {
         if (!page.ads && !page.trackers) return null
         val host = requestHost.lowercase()
-        if (site(host) == site(page.host)) return null
-        if (page.ads && listed(adHosts, host)) {
-            page.adsStopped.incrementAndGet()
-            return SiteRules.ADS
+        val other = site(host) != site(page.host)
+        val lower = if (page.adsLevel == SiteRules.EXTREME || page.trackersLevel == SiteRules.EXTREME) url.lowercase() else ""
+        if (page.ads) {
+            val hit = when (page.adsLevel) {
+                SiteRules.LITE -> other && inSet(LITE_ADS, host)
+                SiteRules.STRONG -> other && listed(adHosts, host)
+                else -> (other && (listed(adHosts, host) || listed(trackerHosts, host))) || looksLike(lower, AD_PATTERNS)
+            }
+            if (hit) {
+                page.adsStopped.incrementAndGet()
+                return SiteRules.ADS
+            }
         }
-        if (page.trackers && listed(trackerHosts, host)) {
-            page.trackersStopped.incrementAndGet()
-            return SiteRules.TRACKERS
+        if (page.trackers) {
+            val hit = when (page.trackersLevel) {
+                SiteRules.LITE -> other && inSet(LITE_TRACKERS, host)
+                SiteRules.STRONG -> other && listed(trackerHosts, host)
+                else -> (other && (listed(trackerHosts, host) || listed(adHosts, host))) || looksLike(lower, TRACKER_PATTERNS)
+            }
+            if (hit) {
+                page.trackersStopped.incrementAndGet()
+                return SiteRules.TRACKERS
+            }
         }
         return null
     }

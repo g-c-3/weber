@@ -783,7 +783,7 @@ object EngineAdapter {
                     return null
                 }
                 val rules = pageRules[view] ?: return null
-                Blocker.check(rules, host) ?: return null
+                Blocker.check(rules, host, request.url.toString()) ?: return null
                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
 
