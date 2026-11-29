@@ -21,6 +21,7 @@ class SiteSettingsActivity : Activity() {
     }
 
     private val infoSheet = ConfirmSheet(this) { }
+    private val picker = PickerSheet(this)
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +67,13 @@ class SiteSettingsActivity : Activity() {
         if (intent.getStringExtra(HOST) == null) recreate()
     }
 
+    // Below Android 13 Back asks the screen; newer versions use the dashboard's own back callback (DECISIONS.md 192).
+    @Suppress("DEPRECATION")
+    @Deprecated("Used below API 33; newer versions use the back callback of the sheet.")
+    override fun onBackPressed() {
+        if (picker.showing) picker.dismiss() else if (infoSheet.showing) infoSheet.dismiss() else super.onBackPressed()
+    }
+
     private fun siteBody(column: LinearLayout, host: String) {
         val show = { title: String, info: String -> infoSheet.showInfo(title, info) }
         // In a Shield tab every change stays in memory for the Shield session (DECISIONS.md 191).
@@ -79,36 +87,14 @@ class SiteSettingsActivity : Activity() {
             )
         }
         val wide = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        val levelOptions = listOf("" to "Default") + SiteRules.LEVEL_VALUES.map { it to SiteRules.levelLabel(it) }
-        val blockOptions = listOf("" to "Default", SiteRules.ON to "On", SiteRules.OFF to "Off")
         column.addView(Ui.sectionLabel(this, "Permissions"))
         column.addView(
-            Ui.card(this).apply {
-                SiteSettingsUi.permissionRows(
-                    this@SiteSettingsActivity, this, SiteRules.PERMISSIONS,
-                    listOf("", SiteRules.ASK, SiteRules.ALLOW, SiteRules.BLOCK), listOf("Default", "Ask", "Allow", "Block"),
-                    { SiteRules.siteChoice(this@SiteSettingsActivity, host, it) ?: "" }, show,
-                ) { name, value -> SiteRules.setSite(this@SiteSettingsActivity, host, name, value.ifEmpty { null }, session) }
-            },
+            Ui.card(this).apply { SiteSettingsUi.addPermissionRows(this@SiteSettingsActivity, picker, this, host, session, show) },
             wide,
         )
         column.addView(Ui.sectionLabel(this, "Blocking"))
         column.addView(
-            Ui.card(this).apply {
-                listOf(SiteRules.ADS, SiteRules.ADS_LEVEL, SiteRules.TRACKERS, SiteRules.TRACKERS_LEVEL).forEachIndexed { i, name ->
-                    if (i > 0) addView(Ui.divider(this@SiteSettingsActivity))
-                    addView(
-                        SiteSettingsUi.choiceRow(
-                            this@SiteSettingsActivity,
-                            SiteRules.label(name),
-                            SiteRules.note(name),
-                            if (name in SiteRules.LEVELS) levelOptions else blockOptions,
-                            SiteRules.siteChoice(this@SiteSettingsActivity, host, name) ?: "",
-                            show,
-                        ) { SiteRules.setSite(this@SiteSettingsActivity, host, name, it.ifEmpty { null }, session) },
-                    )
-                }
-            },
+            Ui.card(this).apply { SiteSettingsUi.addBlockerRows(this@SiteSettingsActivity, picker, this, host, session, false, show) },
             wide,
         )
         val ads = intent.getIntExtra(ADS_STOPPED, -1)

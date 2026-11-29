@@ -3,7 +3,8 @@ package io.github.g_c_3.ardour
 import android.content.Context
 
 // What a site may do and what Ardour blocks on it (DECISIONS.md 189). Each of the five permissions is Ask, Allow or Block;
-// ad blocking and tracker blocking are On or Off. The defaults live in Prefs (Settings > Site settings); a site may hold its
+// ad blocking and tracker blocking are Off or a level, shown as one choice (DECISIONS.md 192) and stored as the On or Off
+// switch plus the level. The defaults live in Prefs (Settings > Site settings); a site may hold its
 // own choice, kept by host in the app's private storage. A Shield tab never writes one; its choices live in memory (191).
 object SiteRules {
     const val CAMERA = "camera"
@@ -33,11 +34,36 @@ object SiteRules {
 
     fun levelLabel(level: String) = level.replaceFirstChar { it.uppercase() }
 
-    // What a blocking level does, for the list under the switch (DECISIONS.md 190).
+    // What a choice of a blocker does, for its dashboard (DECISIONS.md 190, 192).
     fun levelNote(blocker: String, level: String): String = when (level) {
+        OFF -> "Nothing is stopped."
         LITE -> "Stops only a few of the biggest " + (if (blocker == ADS) "ad networks" else "trackers") + ". Sites that ask you to turn off your blocker mostly leave you alone."
         STRONG -> "Stops every known " + (if (blocker == ADS) "ad" else "tracking") + " server. The default."
         else -> "Strong, plus every " + (if (blocker == ADS) "tracker" else "ad") + " server and any address that looks like " + (if (blocker == ADS) "an ad" else "tracking") + ". Some pages may break."
+    }
+
+    // One line under a permission's or blocker's name on its dashboard.
+    fun intro(name: String) = when (name) {
+        CAMERA -> "Whether a site may use the camera."
+        MICROPHONE -> "Whether a site may use the microphone, for calls and voice recording."
+        LOCATION -> "Whether a site may know where the phone is."
+        MEDIA_ID -> "Lets a site play protected video such as paid streaming."
+        POPUPS -> "A window a page opens without a tap. Windows from your own taps always open."
+        ADS -> "Stops requests to known ad servers. The page itself is never stopped. Applies when a page loads."
+        else -> "Stops requests to known tracking servers. Only content from other sites is stopped. Applies when a page loads."
+    }
+
+    // What Ask, Allow or Block does for one permission.
+    fun optionNote(name: String, value: String): String = when {
+        name == POPUPS -> when (value) {
+            ASK -> "Blocked, and a notice says so."
+            ALLOW -> "Opens as a tab."
+            else -> "Blocked silently."
+        }
+        value == ASK -> "A card asks each time a site wants it."
+        value == ALLOW -> "The site uses it without asking."
+        name == MEDIA_ID -> "Refused; protected video may not play."
+        else -> "The site is refused."
     }
 
     fun label(name: String) = when (name) {
@@ -58,9 +84,9 @@ object SiteRules {
         LOCATION -> "Whether a site may know where the phone is. Ask: a card asks each time. Allow: no question. Block: refused."
         MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question. Block: refused; protected video may not play."
         POPUPS -> "A window a page opens without a tap. Ask: it is blocked and a notice says so. Allow: it opens as a tab. Block: it is blocked silently. Windows from your own taps always open."
-        ADS -> "Stops requests to known ad servers. The arrow beside the switch picks the level: Lite, Strong or Extreme. The page itself is never stopped. Applies when a page loads."
+        ADS -> "Stops requests to known ad servers. Off, or a level: Lite, Strong or Extreme. The page itself is never stopped. Applies when a page loads."
         ADS_LEVEL, TRACKERS_LEVEL -> "Lite stops only a few of the biggest names, so sites that object to blockers mostly leave you alone. Strong stops every known server. Extreme adds the other list and any address that looks like an ad or a tracker; some pages may break."
-        else -> "Stops requests to known tracking servers. Only content from other sites is stopped, never the page itself. Applies when a page loads."
+        else -> "Stops requests to known tracking servers. Off, or a level: Lite, Strong or Extreme. Only content from other sites is stopped, never the page itself. Applies when a page loads."
     }
 
     private fun defaultChoice(name: String) = when (name) {
@@ -112,6 +138,44 @@ object SiteRules {
     // What applies on `host` now: the site's own choice, else the default.
     fun effective(context: Context, host: String?, name: String): String =
         (host?.let { siteChoice(context, it, name) }) ?: globalChoice(context, name)
+
+    fun levelOf(blocker: String) = if (blocker == ADS) ADS_LEVEL else TRACKERS_LEVEL
+
+    // What a blocker's button reads on `host` (null: the default): Off, or the level in force.
+    fun blockMode(context: Context, host: String?, blocker: String): String =
+        if (effective(context, host, blocker) == OFF) OFF else effective(context, host, levelOf(blocker))
+
+    // The same for a site's screen; empty when the site holds no choice of its own and follows the default.
+    fun siteBlockMode(context: Context, host: String, blocker: String): String =
+        if (siteChoice(context, host, blocker) == null && siteChoice(context, host, levelOf(blocker)) == null) "" else blockMode(context, host, blocker)
+
+    // Stores one pick (empty: follow the default, sites only) as the switch and the level. Off keeps the default's level.
+    fun setBlockMode(context: Context, host: String?, blocker: String, mode: String, sessionOnly: Boolean = false) {
+        val level = levelOf(blocker)
+        if (host == null) {
+            if (mode == OFF) {
+                setGlobal(context, blocker, OFF)
+            } else {
+                setGlobal(context, blocker, ON)
+                setGlobal(context, level, mode)
+            }
+            return
+        }
+        when (mode) {
+            "" -> {
+                setSite(context, host, blocker, null, sessionOnly)
+                setSite(context, host, level, null, sessionOnly)
+            }
+            OFF -> {
+                setSite(context, host, blocker, OFF, sessionOnly)
+                setSite(context, host, level, null, sessionOnly)
+            }
+            else -> {
+                setSite(context, host, blocker, ON, sessionOnly)
+                setSite(context, host, level, mode, sessionOnly)
+            }
+        }
+    }
 
     // Every site that holds a choice of its own, sorted.
     fun sitesWithRules(context: Context): List<String> =

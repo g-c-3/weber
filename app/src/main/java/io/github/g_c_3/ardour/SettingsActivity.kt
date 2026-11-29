@@ -27,6 +27,7 @@ class SettingsActivity : Activity() {
 
     private var awaitingDefaults = false
     private val infoSheet = ConfirmSheet(this) { refreshBack() }
+    private val picker = PickerSheet(this)
     private var backCallback: Any? = null
     private var searchField: SearchField? = null
 
@@ -96,7 +97,7 @@ class SettingsActivity : Activity() {
         }
         column.addView(browsing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Site settings"))
-        column.addView(SiteSettingsUi.globalCard(this) { title, info -> infoSheet.showInfo(title, info) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(SiteSettingsUi.globalCard(this, picker) { title, info -> infoSheet.showInfo(title, info) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Tabs"))
         val widthRow = sizeRow("Tab header width", "How wide the tabs of the top bar tab header are: XS, S, M or L. S is the default. On a landscape screen the tabs are wider still. Works while the top bar tab header is on.", Prefs.TAB_WIDTH)
         val heightRow = sizeRow("Tab header height", "How tall the tabs of the top bar tab header are: XS, S, M or L. S is the default. A taller header leaves less of the page. Works while the top bar tab header is on.", Prefs.TAB_HEIGHT)
@@ -135,22 +136,7 @@ class SettingsActivity : Activity() {
         column.addView(Ui.card(this).apply {
             addView(themeChoiceRow())
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Dark app icon", "On: the dark icon. Off: the light (white) icon. You are asked first, and Ardour closes once to change it; your open tabs come back when you open it again. The launcher may take a moment, and may drop an icon you placed on the home screen: add it again from the app list.", Prefs.ICON_DARK, true, gate = { _, proceed ->
-                // Android closes Ardour when its icon changes: the person is asked first, the tabs are saved on Proceed (DECISIONS.md 185).
-                infoSheet.show(
-                    "Change the app icon?",
-                    "To change its icon, Android has to close Ardour once. Your open tabs are saved first. Open Ardour again from its new icon and they are back, with their pages loading again. Shield tabs are not saved.",
-                    "Proceed",
-                ) {
-                    TabStore.save(this@SettingsActivity)
-                    proceed()
-                }
-            }) {
-                // The notice shows, the launcher entry is switched and read back, and the notice tells the result (DECISIONS.md 186).
-                val say = IconToast.show(this@SettingsActivity, it)
-                val done = AppIcon.applyPending(this@SettingsActivity)
-                say(if (done) "The icon is changed. Ardour closes once; your launcher may take a moment to show it." else "The phone did not accept the change. Try again.")
-            })
+            addView(iconRow())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(bottomRow(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = Ui.dp(this@SettingsActivity, 20)
@@ -297,88 +283,71 @@ class SettingsActivity : Activity() {
         if (requestCode == REQUEST_DEFAULT_BROWSER) recreate()
     }
 
-    // What leaving Shield Mode does (DECISIONS.md 134, 136, 139): three segments, the chosen one filled ember.
-    // Appearance (DECISIONS.md 153): System follows the phone; Light and Dark are fixed. The screen is built again at once.
-    private fun themeChoiceRow(): View {
-        val ctx = this
-        val options = listOf(Prefs.THEME_SYSTEM to "System", Prefs.THEME_LIGHT to "Light", Prefs.THEME_DARK to "Dark")
-        val chosen = Prefs.getString(ctx, Prefs.THEME, Prefs.THEME_SYSTEM)
-        val segments = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        options.forEachIndexed { i, (key, text) ->
-            val on = key == chosen
-            val label = TextView(ctx).apply {
-                this.text = text
-                textSize = 13f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                gravity = Gravity.CENTER
-                setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 8), Ui.dp(ctx, 2), Ui.dp(ctx, 8))
-                Ui.choiceLook(ctx, this, on)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    if (key == chosen) return@setOnClickListener
-                    Prefs.setString(ctx, Prefs.THEME, key)
-                    recreate()
-                }
-            }
-            Ui.springPress(label)
-            segments.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (i > 0) marginStart = Ui.dp(ctx, 6)
-            })
-        }
-        return LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6))
-            addView(titleLine("Theme", "System follows the phone's light or dark setting. Light and Dark stay as chosen. Pages that offer a dark version follow it; other pages are not recoloured. Changing it loads the open page again."))
-            addView(segments, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 8) })
-        }
+    private fun showInfo(title: String, info: String) = infoSheet.showInfo(title, info)
+
+    // Appearance (DECISIONS.md 153, 192): the button reads the theme; the dashboard offers System, Light and Dark. System follows
+    // the phone; Light and Dark are fixed. The screen is built again at once.
+    private fun themeChoiceRow(): View = PickerRow.build(
+        this, picker, "Theme",
+        "System follows the phone's light or dark setting. Light and Dark stay as chosen. Pages that offer a dark version follow it; other pages are not recoloured. Changing it loads the open page again.",
+        "How Ardour looks. Changing it loads the open page again.",
+        listOf(
+            PickOption(Prefs.THEME_SYSTEM, "System", "Follows the phone's light or dark setting."),
+            PickOption(Prefs.THEME_LIGHT, "Light", "Always light."),
+            PickOption(Prefs.THEME_DARK, "Dark", "Always dark."),
+        ),
+        Prefs.getString(this, Prefs.THEME, Prefs.THEME_SYSTEM),
+        ::showInfo,
+    ) { key ->
+        Prefs.setString(this, Prefs.THEME, key)
+        recreate()
     }
 
+    // What leaving Shield Mode does (DECISIONS.md 134, 136, 139, 192).
     private fun leaveChoiceRow(): View {
-        val ctx = this
-        val options = listOf(Prefs.LEAVE_ASK to "Ask every time", Prefs.LEAVE_DELETE to "Delete always", Prefs.LEAVE_KEEP to "Keep always")
-        var chosen = Prefs.getString(ctx, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)
-        val notes = mapOf(
-            Prefs.LEAVE_ASK to "Switching Shield Mode off asks whether to delete what the Shield Mode session added.",
-            Prefs.LEAVE_DELETE to "Switching Shield Mode off deletes the cookies, site data and cache the Shield Mode session added. Sign-ins you already had stay.",
-            Prefs.LEAVE_KEEP to "Switching Shield Mode off keeps everything the Shield Mode session added.",
+        val notes = listOf(
+            Triple(Prefs.LEAVE_ASK, "Ask every time", "Switching Shield Mode off asks whether to delete what the Shield Mode session added."),
+            Triple(Prefs.LEAVE_DELETE, "Delete always", "Switching Shield Mode off deletes the cookies, site data and cache the Shield Mode session added. Sign-ins you already had stay."),
+            Triple(Prefs.LEAVE_KEEP, "Keep always", "Switching Shield Mode off keeps everything the Shield Mode session added."),
         )
-        val segments = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val labels = ArrayList<TextView>()
-        fun paint() {
-            options.forEachIndexed { i, (key, _) ->
-                Ui.choiceLook(ctx, labels[i], key == chosen)
+        return PickerRow.build(
+            this, picker, "When leaving Shield Mode",
+            notes.joinToString("\n\n") { (_, name, note) -> "$name: $note" },
+            "What happens to what a Shield Mode session added.",
+            notes.map { (key, name, note) -> PickOption(key, name, note) },
+            Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP),
+            ::showInfo,
+        ) { Prefs.setString(this, Prefs.PRIVATE_LEAVE, it) }
+    }
+
+    // The app icon (DECISIONS.md 152, 192): the button reads Dark or Light. Android closes Ardour when its icon changes, so
+    // a pick asks first and the tabs are saved on Proceed (DECISIONS.md 185); the notice and the result follow (DECISIONS.md 186).
+    private fun iconRow(): View = PickerRow.build(
+        this, picker, "App icon",
+        "Dark: the dark icon. Light: the light (white) icon. You are asked first, and Ardour closes once to change it; your open tabs come back when you open it again. The launcher may take a moment, and may drop an icon you placed on the home screen: add it again from the app list.",
+        "The icon on your home screen and in the app list.",
+        listOf(
+            PickOption("dark", "Dark", "The dark icon."),
+            PickOption("light", "Light", "The light (white) icon."),
+        ),
+        if (Prefs.get(this, Prefs.ICON_DARK, true)) "dark" else "light",
+        ::showInfo,
+        gate = { _, proceed ->
+            infoSheet.show(
+                "Change the app icon?",
+                "To change its icon, Android has to close Ardour once. Your open tabs are saved first. Open Ardour again from its new icon and they are back, with their pages loading again. Shield tabs are not saved.",
+                "Proceed",
+            ) {
+                TabStore.save(this@SettingsActivity)
+                proceed()
             }
-        }
-        options.forEachIndexed { i, (key, text) ->
-            val label = TextView(ctx).apply {
-                this.text = text
-                textSize = 13f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                gravity = Gravity.CENTER
-                setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 11), Ui.dp(ctx, 4), Ui.dp(ctx, 11))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    chosen = key
-                    Prefs.setString(ctx, Prefs.PRIVATE_LEAVE, key)
-                    paint()
-                }
-            }
-            Ui.springPress(label)
-            labels.add(label)
-            segments.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (i > 0) marginStart = Ui.dp(ctx, 8)
-            })
-        }
-        paint()
-        return LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 12))
-            addView(titleLine("When leaving Shield Mode", options.joinToString("\n\n") { (key, name) -> name + ": " + notes.getValue(key) }, 6))
-            addView(segments, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
+        },
+    ) { value ->
+        val toDark = value == "dark"
+        Prefs.set(this, Prefs.ICON_DARK, toDark)
+        val say = IconToast.show(this, toDark)
+        val done = AppIcon.applyPending(this)
+        say(if (done) "The icon is changed. Ardour closes once; your launcher may take a moment to show it." else "The phone did not accept the change. Try again.")
     }
 
     // A heading with its value centred under it; the optional info button sits beside the heading, as in the other rows.
@@ -519,6 +488,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun handleBack(): Boolean {
+        if (picker.showing) {
+            picker.dismiss()
+            return true
+        }
         if (infoSheet.showing) {
             infoSheet.dismiss()
             return true
