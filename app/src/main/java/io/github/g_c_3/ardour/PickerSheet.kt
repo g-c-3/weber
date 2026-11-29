@@ -4,12 +4,12 @@ import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -27,18 +27,21 @@ class PickOption(val value: String, val label: String, val detail: String, val s
 class PickerSheet(private val activity: Activity) {
     private var backdrop: FrameLayout? = null
     private var card: LinearLayout? = null
+    private var scrim: View? = null
     private var backCallback: Any? = null
 
     val showing: Boolean get() = backdrop != null
 
     fun show(title: String, intro: String, options: List<PickOption>, current: String, onPick: (String) -> Unit) {
         if (backdrop != null) return
-        val dim = FrameLayout(activity).apply {
-            background = ColorDrawable(0x66101018)
-            isClickable = true
+        // The scrim is its own view, so the card never fades with it: the card slides in and out solid (DECISIONS.md 194).
+        val layer = FrameLayout(activity)
+        val dim = View(activity).apply {
+            setBackgroundColor(0x66101018)
             alpha = 0f
             setOnClickListener { dismiss() }
         }
+        layer.addView(dim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
@@ -66,10 +69,9 @@ class PickerSheet(private val activity: Activity) {
                 if (done) return@setOnClickListener
                 done = true
                 tiles.forEach { it.select(it === tile) }
-                // A moment to see the pick land before the card leaves.
-                dim.postDelayed({
-                    dismiss()
-                    if (tile.option.value != current) onPick(tile.option.value)
+                // A moment to see the pick land; the pick is applied once the card has left.
+                layer.postDelayed({
+                    dismiss { if (tile.option.value != current) onPick(tile.option.value) }
                 }, 170)
             }
             list.addView(
@@ -86,31 +88,45 @@ class PickerSheet(private val activity: Activity) {
         }
         box.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val margin = Ui.dp(activity, 16)
-        dim.addView(
+        layer.addView(
             box,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
                 setMargins(margin, margin, margin, Ui.dp(activity, 28))
             },
         )
-        activity.addContentView(dim, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        backdrop = dim
+        activity.addContentView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        backdrop = layer
         card = box
+        scrim = dim
         if (Build.VERSION.SDK_INT >= 33) registerBack()
         box.translationY = Ui.dp(activity, 48).toFloat()
         dim.animate().alpha(1f).setDuration(220).start()
         box.animate().translationY(0f).setDuration(460).setInterpolator(SpringInterpolator()).start()
     }
 
-    fun dismiss() {
-        val dim = backdrop ?: return
+    // The card slides down off the screen, solid, while the scrim fades; `then` runs once it has gone (a pick is applied
+    // then, so nothing on the screen changes under the leaving card, and a theme change does not cut the motion short).
+    fun dismiss(then: (() -> Unit)? = null) {
+        val layer = backdrop
+        if (layer == null) {
+            then?.invoke()
+            return
+        }
         val box = card
+        val dim = scrim
         backdrop = null
         card = null
+        scrim = null
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
-        box?.animate()?.translationY(Ui.dp(activity, 48).toFloat())?.setDuration(220)?.start()
-        dim.animate().alpha(0f).setDuration(220).withEndAction {
-            (dim.parent as? ViewGroup)?.removeView(dim)
-        }.start()
+        dim?.animate()?.alpha(0f)?.setDuration(260)?.start()
+        val away = ((box?.height ?: 0) + Ui.dp(activity, 44)).toFloat()
+        box?.animate()?.translationY(away)?.setDuration(260)?.setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))?.withEndAction {
+            (layer.parent as? ViewGroup)?.removeView(layer)
+            then?.invoke()
+        }?.start() ?: run {
+            (layer.parent as? ViewGroup)?.removeView(layer)
+            then?.invoke()
+        }
     }
 
     @TargetApi(33)

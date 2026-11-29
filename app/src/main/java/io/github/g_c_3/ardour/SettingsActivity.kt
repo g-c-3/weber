@@ -87,6 +87,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Show full address", "Shows the whole web address in the bar instead of only the site name.", Prefs.FULL_URL))
             addView(Ui.divider(this@SettingsActivity))
+            addView(addressModeRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Fade pages in", "A new page fades in when it first appears. Follows the phone's animation setting.", Prefs.FADE_PAGES, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Force zoom", "Pinch to zoom on sites that block it. Applies to pages you open next.", Prefs.FORCE_ZOOM))
@@ -199,7 +201,7 @@ class SettingsActivity : Activity() {
         setOnClickListener { onTap() }
     }
 
-    // The title centred in the button, a chevron at its right end (DECISIONS.md 180, 193).
+    // The title centred in the button, no chevron and no info mark (DECISIONS.md 180, 193, 194).
     private fun diagnosticsButton(): View {
         val ctx = this
         val group = TextView(ctx).apply {
@@ -222,7 +224,6 @@ class SettingsActivity : Activity() {
             setOnClickListener { startActivity(Intent(ctx, DiagnosticsActivity::class.java)) }
             Ui.springPress(this)
             addView(group, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-            addView(ChevronView(ctx), FrameLayout.LayoutParams(Ui.dp(ctx, 18), Ui.dp(ctx, 18), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = Ui.dp(ctx, 10) })
         }
     }
 
@@ -271,6 +272,20 @@ class SettingsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_DEFAULT_BROWSER) recreate()
     }
+
+    // Address bar behaviour (DECISIONS.md 194): what a tap on the bar does. The button is as wide as the site settings buttons.
+    private fun addressModeRow(): View = PickerRow.build(
+        this, picker, "Address bar behaviour",
+        "Select: a tap shows the whole address from its start with all of it selected, so what you type replaces it. Edit: a tap puts the cursor after the site name.",
+        "What a tap on the address bar does.",
+        listOf(
+            PickOption(Prefs.ADDRESS_SELECT, "Select", "Shows the whole address from its start, all selected. Type to replace it, or copy it."),
+            PickOption(Prefs.ADDRESS_EDIT, "Edit", "Puts the cursor after the site name, ready to change the address."),
+        ),
+        Prefs.getString(this, Prefs.ADDRESS_MODE, Prefs.ADDRESS_EDIT),
+        ::showInfo,
+        buttonWidth = SiteSettingsUi.buttonWidth(this),
+    ) { Prefs.setString(this, Prefs.ADDRESS_MODE, it) }
 
     private fun showInfo(title: String, info: String) = infoSheet.showInfo(title, info)
 

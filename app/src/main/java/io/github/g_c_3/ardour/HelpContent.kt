@@ -27,7 +27,7 @@ object HelpContent {
                 "On the start page, select the box in the middle or the address bar at the top: the other one fades away until you leave the first.",
                 "Eng chooses the voice language, the microphone starts voice search after your tap, and the magnifier with the small arrow chooses the search engine.",
                 "A tap or a swipe down on the address bar opens it for typing; the address is centred while it fits. "+
-                "Paste lights up when the clipboard holds text. Settings > Show full address shows the whole address instead of the site name.",
+                "Paste lights up when the clipboard holds text. Settings > Show full address shows the whole address instead of the site name. Settings > Address bar behaviour picks what a tap does: Edit puts the cursor after the site name, Select selects the whole address so typing replaces it.",
             ),
         ),
         HelpSection(

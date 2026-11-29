@@ -696,11 +696,17 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         return super.performClick()
     }
 
-    // Cursor after the site name, set when the editor opens; no touch of the text follows it. The text starts at the left
+    // Set when the editor opens; no touch of the text follows it. Edit (the default): the cursor goes after the site name.
+    // Select: the whole address is selected, so typing replaces it (DECISIONS.md 194). The text starts at the left either way
     // (the scroll is reset after the cursor is placed: moving the cursor only scrolls far enough to show it, DECISIONS.md 188).
     private fun placeCursor() {
+        val select = Prefs.getString(context, Prefs.ADDRESS_MODE, Prefs.ADDRESS_EDIT) == Prefs.ADDRESS_SELECT
         val at = {
-            input.setSelection(UrlInput.nameEnd(input.text.toString()).coerceIn(0, input.text.length))
+            if (select) {
+                input.setSelection(0, input.text.length)
+            } else {
+                input.setSelection(UrlInput.nameEnd(input.text.toString()).coerceIn(0, input.text.length))
+            }
             input.scrollTo(0, 0)
         }
         at()

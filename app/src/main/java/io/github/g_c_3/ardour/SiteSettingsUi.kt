@@ -15,7 +15,7 @@ object SiteSettingsUi {
     private fun defaultOption() = PickOption("", "Default", "Follows the choice in Settings > Site settings.")
 
     // One width for every button of both cards, so they line up.
-    private fun buttonWidth(ctx: Context) = PickerRow.width(ctx, listOf("Default", "Ask", "Allow", "Block", "Off", "Lite", "Strong", "Extreme"))
+    fun buttonWidth(ctx: Context) = PickerRow.width(ctx, listOf("Default", "Ask", "Allow", "Block", "Off", "Lite", "Strong", "Extreme"))
 
     private fun permissionOptions(name: String, site: Boolean): List<PickOption> {
         val list = ArrayList<PickOption>()
@@ -66,7 +66,7 @@ object SiteSettingsUi {
     }
 
     // "Sites with their own choices" as a row like the others: title, info button and, at the end, the count in a box that is
-    // three digits wide, with one or two digits centred in it. The box and the row open the list (DECISIONS.md 193).
+    // as wide as the buttons above it, the digits centred in it. The box and the row open the list (DECISIONS.md 193).
     private fun sitesRow(ctx: Context, showInfo: (String, String) -> Unit): View {
         val box = TextView(ctx).apply {
             text = SiteRules.sitesWithRules(ctx).size.toString()
@@ -74,7 +74,7 @@ object SiteSettingsUi {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 1
-            minWidth = PickerRow.width(ctx, listOf("000"))
+            minWidth = buttonWidth(ctx)
             isClickable = true
             isFocusable = true
         }

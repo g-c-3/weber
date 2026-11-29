@@ -6,6 +6,9 @@ import android.content.Context
 object Prefs {
     const val PULL = "pull_to_refresh"
     const val FULL_URL = "show_full_url"
+    const val ADDRESS_MODE = "address_mode" // what a tap on the address bar does: ADDRESS_EDIT (default) or ADDRESS_SELECT (DECISIONS.md 194)
+    const val ADDRESS_EDIT = "edit"
+    const val ADDRESS_SELECT = "select"
     const val FADE_PAGES = "fade_pages"
     const val ICON_DARK = "icon_dark"
     const val TAB_MAX = "tab_max" // the most tabs open at once, 1 to 26 (DECISIONS.md 181)

@@ -26,15 +26,24 @@ class PageHeader(context: Context, titleText: String, onBack: () -> Unit) : Fram
         })
     }
 
-    // A small "i" right after the title (DECISIONS.md 193).
+    // A small "i" right after the title (DECISIONS.md 193), centred on the middle of the title's last letter: its height is
+    // read from the title's own font, so the mark follows the font and the size.
     fun addInfo(onTap: () -> Unit) {
-        titleBox.addView(
-            InfoButton(context).apply {
-                contentDescription = "About " + title.text
-                setOnClickListener { onTap() }
-            },
-            LinearLayout.LayoutParams(Ui.dp(context, 30), Ui.dp(context, 30)).apply { marginStart = Ui.dp(context, 4) },
-        )
+        val info = InfoButton(context).apply {
+            contentDescription = "About " + title.text
+            setOnClickListener { onTap() }
+        }
+        titleBox.addView(info, LinearLayout.LayoutParams(Ui.dp(context, 30), Ui.dp(context, 30)).apply { marginStart = Ui.dp(context, 4) })
+        titleBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val last = title.text.takeLast(1).toString()
+            val box = android.graphics.Rect()
+            title.paint.getTextBounds(last, 0, last.length, box)
+            val letterMiddle = title.top + title.baseline + (box.top + box.bottom) / 2f
+            // The drawn "i" sits a little above the middle of its view.
+            val markMiddle = info.top + info.height / 2f - Ui.dp(context, 0.375f)
+            val shift = letterMiddle - markMiddle
+            if (Math.abs(info.translationY - shift) > 0.5f) info.translationY = shift
+        }
     }
 
     fun attach(field: SearchField) {
