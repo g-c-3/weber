@@ -432,6 +432,10 @@ class MainActivity : Activity() {
         }
         address = AddressField(this, ::submit, ::onAddressFocus).also { bar ->
             // A page open: its site settings (not in a Shield tab). The start page: Settings, where the defaults are.
+            // Swipe left copies the address, swipe right shares it, a long press pastes the clipboard and goes (DECISIONS.md 195).
+            bar.onSwipeLeft = { bar.shownUrl?.takeIf { it.isNotEmpty() }?.let { copyText(it, "Address copied") } }
+            bar.onSwipeRight = { bar.shownUrl?.takeIf { it.isNotEmpty() }?.let { shareText(it) } }
+            bar.onHold = { pasteAndGo() }
             bar.onSwipeUp = {
                 if (EngineAdapter.currentUrl() != null && siteHost() != null) {
                     openSiteSettings()
@@ -577,7 +581,7 @@ class MainActivity : Activity() {
     private var noticeView: TextView? = null
 
     // A short pill at the bottom of the page, for example when a link has no app to open it.
-    private fun showNotice(text: String) {
+    private fun showNotice(text: String, fadeOnly: Boolean = false) {
         val v = noticeView ?: TextView(this).apply {
             textSize = 14f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -599,6 +603,14 @@ class MainActivity : Activity() {
         v.removeCallbacks(hideNotice)
         v.visibility = View.VISIBLE
         v.alpha = 0f
+        if (fadeOnly) {
+            // Only a fade in and a fade out, no movement.
+            v.translationY = 0f
+            v.animate().alpha(1f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction {
+                v.postDelayed(hideNotice, 1400)
+            }.start()
+            return
+        }
         v.translationY = px(12).toFloat()
         v.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(SpringInterpolator()).withEndAction {
             v.postDelayed(hideNotice, 1800)
@@ -766,6 +778,9 @@ class MainActivity : Activity() {
         clipChildren = false
         searchBlock = StartSearch(this@MainActivity) { submit(it) }.also {
             it.onEngineChanged = { address.refreshHint() }
+            it.onCopyTyped = { text -> copyText(text, "Copied") }
+            it.onShareTyped = { text -> shareText(text) }
+            it.onPasteAndGo = { pasteAndGo() }
             it.onBoxFocus = { focused -> fadeField(address, !focused, -1f) }
         }
         addView(searchBlock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1308,16 +1323,36 @@ class MainActivity : Activity() {
 
     // The system share sheet; Ardour sends nothing itself.
     private fun share() {
-        val url = EngineAdapter.currentUrl() ?: return
+        shareText(EngineAdapter.currentUrl() ?: return)
+    }
+
+    private fun shareText(text: String) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, url)
+            putExtra(Intent.EXTRA_TEXT, text)
         }
         try {
             startActivity(Intent.createChooser(send, null))
         } catch (_: ActivityNotFoundException) {
             // No app can take the text.
         }
+    }
+
+    private fun copyText(text: String, said: String) {
+        Clipboard.copy(this, text)
+        showNotice(said)
+    }
+
+    // A long press on a bar (DECISIONS.md 195): the clipboard text is read once, here, on that press, and opened as an
+    // address or searched, as if typed and sent. Nothing is stored. An empty clipboard says so with a fading notice.
+    private fun pasteAndGo() {
+        val text = Clipboard.text(this).trim()
+        if (text.isEmpty()) {
+            showNotice("No content available", fadeOnly = true)
+            return
+        }
+        Trace.log("ACTION", "paste and go ${text.length} characters")
+        submit(text)
     }
 
     private fun submit(text: String) {

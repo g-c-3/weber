@@ -7,7 +7,8 @@ import android.os.Build
 
 // The clipboard as the address bars use it (DECISIONS.md 124). Paste is lit only when the clipboard holds text. The
 // text is read once per copied clip, when a bar is open and the window has focus, and the answer is kept by the clip's
-// copy time: Android 12 and newer show their clipboard notice on that read. Nothing is stored or sent.
+// copy time: Android 12 and newer show their clipboard notice on that read. Nothing is stored or sent. One more read: the
+// text of a long press on a bar, read once on that press to paste and go (DECISIONS.md 195).
 object Clipboard {
     private var readStamp = -1L
     private var readHasText = false

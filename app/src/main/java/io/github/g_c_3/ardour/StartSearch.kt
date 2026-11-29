@@ -14,11 +14,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
@@ -33,13 +35,42 @@ import kotlin.math.max
 import kotlin.math.sin
 
 // A tap or a swipe down that starts on the view runs the same action (DECISIONS.md 104, 117). A swipe never also taps.
+// The extra gestures of an address bar or the search box (DECISIONS.md 195): a swipe left, a swipe right and a long press.
+// `enabled` is asked at every touch, so a field that is open for typing keeps its own touch handling.
+class BarGestures(
+    val onLeft: (() -> Unit)? = null,
+    val onRight: (() -> Unit)? = null,
+    val onHold: (() -> Unit)? = null,
+    val enabled: () -> Boolean = { true },
+)
+
 object Gestures {
+    // The touch the view had so far is cancelled, so its own press look is released and no tap follows.
+    private fun cancelTouch(v: View) {
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        v.onTouchEvent(cancel)
+        cancel.recycle()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
-    fun onSwipeDown(view: View, onUp: (() -> Unit)? = null, action: () -> Unit) {
+    fun onSwipeDown(view: View, onUp: (() -> Unit)? = null, extra: BarGestures? = null, action: () -> Unit) {
         var downX = 0f
         var downY = 0f
         var swiped = false
         val distance = Ui.dp(view.context, 26).toFloat()
+        val wide = Ui.dp(view.context, 40).toFloat()
+        val slop = ViewConfiguration.get(view.context).scaledTouchSlop
+        // The hold is a little shorter than the field's own long press, so it cancels that one first.
+        val holdMs = (ViewConfiguration.getLongPressTimeout() * 0.8f).toLong()
+        val hold = Runnable {
+            if (!swiped) {
+                swiped = true
+                cancelTouch(view)
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                extra?.onHold?.invoke()
+            }
+        }
         view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -47,28 +78,34 @@ object Gestures {
                     downY = e.rawY
                     swiped = false
                     v.parent?.requestDisallowInterceptTouchEvent(true)
+                    v.removeCallbacks(hold)
+                    if (extra?.onHold != null && extra.enabled()) v.postDelayed(hold, holdMs)
                 }
                 MotionEvent.ACTION_MOVE -> if (!swiped) {
                     val dy = e.rawY - downY
                     val dx = e.rawX - downX
-                    if (onUp != null && -dy >= distance && -dy > abs(dx) * 1.2f) {
+                    if (abs(dx) > slop || abs(dy) > slop) v.removeCallbacks(hold)
+                    if (extra != null && abs(dx) >= wide && abs(dx) > abs(dy) * 1.5f && extra.enabled() && (if (dx < 0) extra.onLeft else extra.onRight) != null) {
                         swiped = true
-                        val cancel = MotionEvent.obtain(e)
-                        cancel.action = MotionEvent.ACTION_CANCEL
-                        v.onTouchEvent(cancel)
-                        cancel.recycle()
+                        v.removeCallbacks(hold)
+                        cancelTouch(v)
+                        v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        (if (dx < 0) extra.onLeft else extra.onRight)?.invoke()
+                    } else if (onUp != null && -dy >= distance && -dy > abs(dx) * 1.2f) {
+                        swiped = true
+                        v.removeCallbacks(hold)
+                        cancelTouch(v)
                         v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                         onUp()
                     } else if (dy >= distance && dy > abs(dx) * 1.2f) {
                         swiped = true
-                        val cancel = MotionEvent.obtain(e)
-                        cancel.action = MotionEvent.ACTION_CANCEL
-                        v.onTouchEvent(cancel)
-                        cancel.recycle()
+                        v.removeCallbacks(hold)
+                        cancelTouch(v)
                         v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                         action()
                     }
                 }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.removeCallbacks(hold)
             }
             swiped
         }
@@ -76,7 +113,7 @@ object Gestures {
 
     fun tapOrSwipeDown(view: View, action: () -> Unit) {
         view.setOnClickListener { action() }
-        onSwipeDown(view, null, action)
+        onSwipeDown(view, null, null, action)
     }
 }
 
@@ -100,6 +137,12 @@ class StartSearch(private val activity: Activity, private val onSubmit: (String)
     private val engine = StartChip(activity, true)
     private val status = Ui.body(activity, "").apply { alpha = 0f; gravity = Gravity.CENTER }
     private val voice = VoiceInput(activity, this)
+
+    // Set by the activity: what the box does on a swipe left (copy what is typed), a swipe right (share it) and a long press
+    // (paste and go), while it is not open for typing (DECISIONS.md 195).
+    var onCopyTyped: ((String) -> Unit)? = null
+    var onShareTyped: ((String) -> Unit)? = null
+    var onPasteAndGo: (() -> Unit)? = null
 
     // Set by the activity: the top address bar follows an engine change made here.
     var onEngineChanged: (() -> Unit)? = null
@@ -161,7 +204,17 @@ class StartSearch(private val activity: Activity, private val onSubmit: (String)
         addView(status, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         clipChildren = false
 
-        Gestures.onSwipeDown(box.input) { box.focusAndShowKeyboard() }
+        val typed = { box.input.text.toString().trim() }
+        Gestures.onSwipeDown(
+            box.input,
+            null,
+            BarGestures(
+                onLeft = { typed().takeIf { it.isNotEmpty() }?.let { onCopyTyped?.invoke(it) } },
+                onRight = { typed().takeIf { it.isNotEmpty() }?.let { onShareTyped?.invoke(it) } },
+                onHold = { onPasteAndGo?.invoke() },
+                enabled = { !box.input.hasFocus() },
+            ),
+        ) { box.focusAndShowKeyboard() }
         Gestures.tapOrSwipeDown(language) { showLanguages() }
         Gestures.tapOrSwipeDown(mic) { toggleVoice() }
         Gestures.tapOrSwipeDown(engine) { showEngines() }

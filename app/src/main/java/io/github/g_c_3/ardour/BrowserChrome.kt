@@ -368,6 +368,14 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
     // Set by the screen: what a swipe up on the idle bar does.
     var onSwipeUp: (() -> Unit)? = null
 
+    // Set by the screen (DECISIONS.md 195): a swipe left, a swipe right and a long press on the idle bar.
+    var onSwipeLeft: (() -> Unit)? = null
+    var onSwipeRight: (() -> Unit)? = null
+    var onHold: (() -> Unit)? = null
+
+    // The address the bar stands for, or null on a fresh page.
+    val shownUrl: String? get() = url
+
     // Three small dots at the top edge of the pill: the grip for the swipe up; they fade out while the bar is edited.
     private val grip = GripDots(context)
     private val align = TypedAlign(input)
@@ -463,7 +471,16 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         // A swipe down on the bar opens it for typing, as a tap does (DECISIONS.md 180); a swipe up opens the site's settings
         // while the bar is idle (DECISIONS.md 189).
         // While the bar is idle it takes every touch itself (onInterceptTouchEvent), so the gesture sits on the bar, not on the field.
-        Gestures.onSwipeDown(this, { if (!input.hasFocus()) onSwipeUp?.invoke() }) { openForTyping() }
+        Gestures.onSwipeDown(
+            this,
+            { if (!input.hasFocus()) onSwipeUp?.invoke() },
+            BarGestures(
+                onLeft = { onSwipeLeft?.invoke() },
+                onRight = { onSwipeRight?.invoke() },
+                onHold = { onHold?.invoke() },
+                enabled = { !input.hasFocus() },
+            ),
+        ) { openForTyping() }
         addView(grip, LayoutParams(Ui.dp(context, 12), Ui.dp(context, 2), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Ui.dp(context, 3) })
         refreshGrip()
         progress.visibility = View.INVISIBLE
