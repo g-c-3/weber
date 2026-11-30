@@ -449,7 +449,7 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            highlightColor = 0x40E8451D
+            highlightColor = Ui.accentA(0x40)
             setPadding(sidePad, 0, sidePad, 0)
             ellipsize = TextUtils.TruncateAt.END
             setOnEditorActionListener { _, _, _ ->

@@ -6,6 +6,7 @@ import android.content.Context
 object Prefs {
     const val PULL = "pull_to_refresh"
     const val FULL_URL = "show_full_url"
+    const val ACCENT = "accent" // key of the chosen accent colour, see Accents (DECISIONS.md 197)
     const val ADDRESS_MODE = "address_mode" // what a tap on the address bar does: ADDRESS_SELECT (default) or ADDRESS_EDIT (DECISIONS.md 194, 196)
     const val ADDRESS_EDIT = "edit"
     const val ADDRESS_SELECT = "select"

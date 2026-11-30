@@ -41,7 +41,7 @@ class ShredView(context: Context, private val slotY: Int, private val onDone: (V
     private val line = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowMatrix = Matrix()
-    private val glowShader = RadialGradient(0f, 0f, Ui.dp(context, 7).toFloat(), intArrayOf(0x70F2791A, 0x00F2791A), null, Shader.TileMode.CLAMP)
+    private val glowShader = RadialGradient(0f, 0f, Ui.dp(context, 7).toFloat(), intArrayOf(Ui.amberA(0x70), Ui.amberA(0x00)), null, Shader.TileMode.CLAMP)
     private val rect = RectF()
     private var progress = 0f
 
@@ -265,8 +265,9 @@ class ShredView(context: Context, private val slotY: Int, private val onDone: (V
         const val COLS = 3
         const val ROWS = 6
         const val N = COLS * ROWS
-        val PALETTE = intArrayOf(
-            0xFFE8451D.toInt(), 0xFFF2791A.toInt(), 0xFFFFC247.toInt(), 0xFFFF6B6B.toInt(),
+        // Read at each use: the accent can change while the app runs (DECISIONS.md 197).
+        val PALETTE: IntArray get() = intArrayOf(
+            Ui.EMBER, Ui.AMBER, 0xFFFFC247.toInt(), 0xFFFF6B6B.toInt(),
             0xFF2EC4B6.toInt(), 0xFF8E7DFF.toInt(), 0xFF4CC9F0.toInt(), 0xFFF4F1EA.toInt(),
         )
     }

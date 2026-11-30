@@ -46,10 +46,10 @@ class SuggestionList(context: Context, private val onPick: (String) -> Unit) : L
         background = GradientDrawable().apply {
             setColor(Ui.cardAlpha(0xF7))
             cornerRadius = Ui.sdp(context, 22).toFloat()
-            setStroke(Ui.dp(context, 1), 0x40E8451D)
+            setStroke(Ui.dp(context, 1), Ui.accentA(0x40))
         }
         elevation = Ui.dp(context, 8).toFloat()
-        outlineSpotShadowColor = 0x70E8451D
+        outlineSpotShadowColor = Ui.accentA(0x70)
         outlineAmbientShadowColor = 0x22000000
     }
 
@@ -97,7 +97,7 @@ class SuggestionList(context: Context, private val onPick: (String) -> Unit) : L
                 intArrayOf(android.R.attr.state_pressed),
                 GradientDrawable().apply {
                     cornerRadius = Ui.sdp(context, 16).toFloat()
-                    setColor(0x1FE8451D)
+                    setColor(Ui.accentA(0x1F))
                 },
             )
         }

@@ -42,7 +42,7 @@ class FindBar(
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            highlightColor = 0x40E8451D
+            highlightColor = Ui.accentA(0x40)
             setPadding(0, 0, Ui.dp(context, 8), 0)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, c: Int, after: Int) = Unit

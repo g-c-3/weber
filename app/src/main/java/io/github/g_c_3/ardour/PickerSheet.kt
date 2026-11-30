@@ -34,6 +34,33 @@ class PickerSheet(private val activity: Activity) {
 
     fun show(title: String, intro: String, options: List<PickOption>, current: String, onPick: (String) -> Unit) {
         if (backdrop != null) return
+        val tiles = options.map { PickTile(activity, it, it.value == current) }
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        var done = false
+        tiles.forEachIndexed { i, tile ->
+            tile.setOnClickListener {
+                if (done) return@setOnClickListener
+                done = true
+                tiles.forEach { it.select(it === tile) }
+                // A moment to see the pick land; the pick is applied once the card has left.
+                list.postDelayed({
+                    dismiss { if (tile.option.value != current) onPick(tile.option.value) }
+                }, 170)
+            }
+            list.addView(
+                tile,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (i > 0) topMargin = Ui.dp(activity, 8)
+                },
+            )
+        }
+        present(title, intro, list)
+    }
+
+    // The card itself: a title, one line under it and `content`, which scrolls when it is taller than the screen allows. The
+    // colour menu (DECISIONS.md 197) puts its own content in the same card.
+    fun present(title: String, intro: String, content: View) {
+        if (backdrop != null) return
         // The scrim is its own view, so the card never fades with it: the card slides in and out solid (DECISIONS.md 194).
         val layer = FrameLayout(activity)
         val dim = View(activity).apply {
@@ -47,10 +74,10 @@ class PickerSheet(private val activity: Activity) {
             background = GradientDrawable().apply {
                 setColor(Ui.CARD)
                 cornerRadius = Ui.dp(activity, 26).toFloat()
-                setStroke(Ui.dp(activity, 1), 0x40E8451D)
+                setStroke(Ui.dp(activity, 1), Ui.accentA(0x40))
             }
             elevation = Ui.dp(activity, 14).toFloat()
-            outlineSpotShadowColor = 0x70E8451D
+            outlineSpotShadowColor = Ui.accentA(0x70)
             setPadding(Ui.dp(activity, 20), Ui.dp(activity, 22), Ui.dp(activity, 20), Ui.dp(activity, 16))
             isClickable = true
         }
@@ -61,30 +88,10 @@ class PickerSheet(private val activity: Activity) {
                 setPadding(0, Ui.dp(activity, 6), 0, Ui.dp(activity, 16))
             },
         )
-        val tiles = options.map { PickTile(activity, it, it.value == current) }
-        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        var done = false
-        tiles.forEachIndexed { i, tile ->
-            tile.setOnClickListener {
-                if (done) return@setOnClickListener
-                done = true
-                tiles.forEach { it.select(it === tile) }
-                // A moment to see the pick land; the pick is applied once the card has left.
-                layer.postDelayed({
-                    dismiss { if (tile.option.value != current) onPick(tile.option.value) }
-                }, 170)
-            }
-            list.addView(
-                tile,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (i > 0) topMargin = Ui.dp(activity, 8)
-                },
-            )
-        }
         val scroll = CappedScroll(activity, (activity.resources.displayMetrics.heightPixels * 0.58f).toInt()).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         box.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val margin = Ui.dp(activity, 16)
@@ -191,7 +198,7 @@ private class PickTile(context: Context, val option: PickOption, selected: Boole
         background = GradientDrawable().apply {
             cornerRadius = Ui.dp(context, 18).toFloat()
             if (on) {
-                setColor(0x14E8451D)
+                setColor(Ui.accentA(0x14))
                 setStroke(Ui.dp(context, 2), Ui.EMBER)
             } else {
                 setColor(0)

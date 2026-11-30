@@ -60,7 +60,7 @@ class ErrorArt(context: Context) : View(context) {
     // The glow's gradient is made once here (centred at the origin) and scaled to breathe.
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        glowShader = RadialGradient(0f, 0f, d(74), intArrayOf(0x55E8451D, 0x00E8451D), null, Shader.TileMode.CLAMP)
+        glowShader = RadialGradient(0f, 0f, d(74), intArrayOf(Ui.accentA(0x55), Ui.accentA(0x00)), null, Shader.TileMode.CLAMP)
     }
 
     private fun start() {
@@ -102,7 +102,7 @@ class ErrorArt(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, r, ring)
         for (i in 0 until 3) {
             val a = (turn + i / 3f) * 2f * PI.toFloat()
-            fill.color = if (i == 0) Ui.EMBER else (0xAAF2791A).toInt()
+            fill.color = if (i == 0) Ui.EMBER else Ui.amberA(0xAA)
             canvas.drawCircle(cx + cos(a) * (r + d(11)), cy + sin(a) * (r + d(11)), d(3) * (if (i == 0) 1.2f else 0.8f), fill)
         }
         stroke.strokeWidth = d(4)
@@ -164,7 +164,7 @@ class ErrorArt(context: Context) : View(context) {
 
     private fun shield(canvas: Canvas, cx: Float, cy: Float) {
         drawShieldGlyph(canvas, path, fill, cx, cy, d(26), Ui.EMBER, null)
-        fill.color = 0xFFFFFFFF.toInt()
+        fill.color = Ui.ON_ACCENT
         fill.textSize = d(26)
         fill.textAlign = Paint.Align.CENTER
         fill.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)

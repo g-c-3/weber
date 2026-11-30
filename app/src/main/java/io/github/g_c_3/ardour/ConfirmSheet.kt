@@ -53,10 +53,10 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             background = GradientDrawable().apply {
                 setColor(Ui.CARD)
                 cornerRadius = Ui.dp(activity, 26).toFloat()
-                setStroke(Ui.dp(activity, 1), 0x40E8451D)
+                setStroke(Ui.dp(activity, 1), Ui.accentA(0x40))
             }
             elevation = Ui.dp(activity, 14).toFloat()
-            outlineSpotShadowColor = 0x70E8451D
+            outlineSpotShadowColor = Ui.accentA(0x70)
             setPadding(Ui.dp(activity, 24), Ui.dp(activity, 24), Ui.dp(activity, 24), Ui.dp(activity, 16))
             isClickable = true
         }
@@ -253,7 +253,7 @@ private class CheckBox(context: Context, start: Boolean) : View(context) {
         strokeWidth = Ui.dp(context, 2).toFloat()
     }
     private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFFFFF.toInt()
+        color = Ui.ON_ACCENT
         style = Paint.Style.STROKE
         strokeWidth = Ui.dp(context, 2.4f)
         strokeCap = Paint.Cap.ROUND

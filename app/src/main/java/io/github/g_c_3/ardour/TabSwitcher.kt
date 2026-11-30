@@ -406,7 +406,7 @@ private class CountButton(context: Context, private val shield: Boolean, private
         val baseline = cy - (digits.ascent() + digits.descent()) / 2f
         if (shield) {
             drawShieldGlyph(canvas, path, glyph, cx, cy, d(14) * k, Ui.EMBER, null)
-            digits.color = 0xFFFFFFFF.toInt()
+            digits.color = Ui.ON_ACCENT
             canvas.drawText(text, cx, baseline - d(1), digits)
         } else {
             line.strokeWidth = d(2)
@@ -546,7 +546,7 @@ private class TabCard(
         box.set(d(4), d(4), width - d(4), height - d(4))
         val radius = d(16)
         fill.color = Ui.CARD
-        if (active) fill.setShadowLayer(d(6), 0f, d(1), 0x66E8451D) else fill.clearShadowLayer()
+        if (active) fill.setShadowLayer(d(6), 0f, d(1), Ui.accentA(0x66)) else fill.clearShadowLayer()
         canvas.drawRoundRect(box, radius, radius, fill)
         fill.clearShadowLayer()
         val pad = d(8)
@@ -595,7 +595,7 @@ private class TabCard(
         box.set(inset, inset, width - inset, height - inset)
         val radius = d(18)
         fill.color = Ui.CARD
-        if (active) fill.setShadowLayer(d(7), 0f, d(1), 0x66E8451D) else fill.clearShadowLayer()
+        if (active) fill.setShadowLayer(d(7), 0f, d(1), Ui.accentA(0x66)) else fill.clearShadowLayer()
         canvas.drawRoundRect(box, radius, radius, fill)
 
         val band = d(58)

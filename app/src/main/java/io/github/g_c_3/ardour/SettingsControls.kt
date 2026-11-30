@@ -73,7 +73,7 @@ class StepSlider(
         canvas.drawCircle(x(pos), y, d(15) * t, glow)
         dot.color = Ui.EMBER
         canvas.drawCircle(x(pos), y, d(10) * t, dot)
-        dot.color = 0xFFFFFFFF.toInt()
+        dot.color = Ui.ON_ACCENT
         canvas.drawCircle(x(pos), y, d(4) * t, dot)
     }
 

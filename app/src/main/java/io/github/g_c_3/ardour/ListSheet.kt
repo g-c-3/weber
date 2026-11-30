@@ -117,7 +117,7 @@ object ListSheet {
             if (selected) {
                 return GradientDrawable().apply {
                     cornerRadius = radius
-                    setColor(0x26F2791A)
+                    setColor(Ui.amberA(0x26))
                     setStroke(Ui.dp(context, 1), Ui.AMBER)
                 }
             }

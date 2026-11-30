@@ -89,15 +89,17 @@ private val TWILIGHT = Look(
     light = false,
 )
 
-private val PAPER = Look(
-    bg = Ui.PAPER,
-    text = Ui.INK,
-    muted = Ui.MUTED,
-    accent = Ui.EMBER,
-    chip = Ui.CARD,
-    edge = Ui.LINE,
-    light = true,
-)
+// A getter: the colours follow the theme and the accent, which can change while the app runs (DECISIONS.md 197).
+private val PAPER: Look
+    get() = Look(
+        bg = Ui.PAPER,
+        text = Ui.INK,
+        muted = Ui.MUTED,
+        accent = Ui.EMBER,
+        chip = Ui.CARD,
+        edge = Ui.LINE,
+        light = true,
+    )
 
 // Body text size in sp: pinch sets any value in the range; the A button returns to the original (DECISIONS.md 72).
 private const val DEFAULT_SIZE = 18f

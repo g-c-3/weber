@@ -34,7 +34,7 @@ class PageProgress(context: Context) : View(context) {
     }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowShader = RadialGradient(
-        0f, 0f, glowRadius, intArrayOf(0x70F2791A, 0x00F2791A), null, Shader.TileMode.CLAMP,
+        0f, 0f, glowRadius, intArrayOf(Ui.amberA(0x70), Ui.amberA(0x00)), null, Shader.TileMode.CLAMP,
     )
     private val shaderMatrix = Matrix()
     private val rect = RectF()

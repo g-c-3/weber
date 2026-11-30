@@ -426,7 +426,7 @@ class SearchBox(context: Context, private val onGo: (String) -> Unit) : FrameLay
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            highlightColor = 0x40E8451D
+            highlightColor = Ui.accentA(0x40)
             setPadding(pad, 0, pad, 0)
             setOnEditorActionListener { _, _, _ ->
                 onGo(text.toString())

@@ -55,6 +55,8 @@ class MainActivity : Activity() {
     private var failedUrl: String? = null
     private lateinit var buttonGroup: LinearLayout
     private var builtDark = false
+    private var builtAccent = 0
+    private val accentSheet = PickerSheet(this)
     // Shield Mode of the active tab (DECISIONS.md 134, 163); the Shield button shows it.
     private val privateOn: Boolean get() = EngineAdapter.activeTab()?.shield == true
     private lateinit var privateButton: IconButton
@@ -236,6 +238,7 @@ class MainActivity : Activity() {
         setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
         super.onCreate(savedInstanceState)
         builtDark = Ui.dark
+        builtAccent = Ui.EMBER
         CrashLog.install(this)
         // The ad and tracker host lists load once, off the main thread (DECISIONS.md 189).
         Thread { Blocker.load(applicationContext) }.start()
@@ -294,10 +297,11 @@ class MainActivity : Activity() {
         return gateMessage
     }
 
-    // The screen was built with the other theme (Settings choice, or the phone's setting while the choice is System).
+    // The screen was built with the other theme (Settings choice, or the phone's setting while the choice is System) or the other
+    // accent colour (the colour menu, DECISIONS.md 197).
     private fun restyleIfNeeded(): Boolean {
         Ui.applyTheme(this)
-        if (Ui.dark == builtDark || !::pageArea.isInitialized) return false
+        if ((Ui.dark == builtDark && Ui.EMBER == builtAccent) || !::pageArea.isInitialized) return false
         // Built again in place: the page views are taken out of the old screen and put into the new one, so every tab
         // keeps its page, history and scroll (DECISIONS.md 164).
         saveTabState()
@@ -315,6 +319,7 @@ class MainActivity : Activity() {
         pageView = null
         setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
         builtDark = Ui.dark
+        builtAccent = Ui.EMBER
         if (buildScreen() == null) {
             showTabState()
             refreshShield()
@@ -420,6 +425,11 @@ class MainActivity : Activity() {
             contentDescription = "Menu"
             setOnClickListener { showMenu(this) }
             onSwipeDown = { showMenu(this) }
+            // A long press opens the colour menu (DECISIONS.md 197).
+            setOnLongClickListener {
+                showAccentMenu()
+                true
+            }
         }
         // One top row: the address pill at the left, seven equal buttons at the right edge. Editing the address
         // widens the pill over the buttons (setExpanded).
@@ -591,10 +601,10 @@ class MainActivity : Activity() {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Ui.cardAlpha(0xF2))
                 cornerRadius = px(22).toFloat()
-                setStroke(px(1), 0x40E8451D)
+                setStroke(px(1), Ui.accentA(0x40))
             }
             elevation = px(8).toFloat()
-            outlineSpotShadowColor = 0x70E8451D
+            outlineSpotShadowColor = Ui.accentA(0x70)
             visibility = View.GONE
             pageArea.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(56) })
         }.also { noticeView = it }
@@ -630,7 +640,7 @@ class MainActivity : Activity() {
                 setStroke(Ui.dp(this@MainActivity, 1.5f).toInt(), Ui.EMBER)
             }
             elevation = px(8).toFloat()
-            outlineSpotShadowColor = 0x70E8451D
+            outlineSpotShadowColor = Ui.accentA(0x70)
             visibility = View.INVISIBLE
             pageArea.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(12) })
         }.also { topNoticeView = it }
@@ -1335,6 +1345,14 @@ class MainActivity : Activity() {
         showNotice(said)
     }
 
+    // The colour is stored, then the screen is built again in place, so every tab keeps its page (DECISIONS.md 164, 197).
+    private fun showAccentMenu() {
+        AccentPicker.show(this, accentSheet, Prefs.getString(this, Prefs.ACCENT, Accents.DEFAULT)) { key ->
+            Prefs.setString(this, Prefs.ACCENT, key)
+            restyleIfNeeded()
+        }
+    }
+
     // A long press on a bar (DECISIONS.md 195): the clipboard text is read once, here, on that press, and opened as an
     // address or searched, as if typed and sent. Nothing is stored. An empty clipboard says so in the notice at the top.
     private fun pasteAndGo() {
@@ -1558,6 +1576,10 @@ class MainActivity : Activity() {
 
     // True when back was used: closes the editor first, then walks the page history.
     private fun handleBack(): Boolean {
+        if (accentSheet.showing) {
+            accentSheet.dismiss()
+            return true
+        }
         if (tabSwitcher.showing) {
             tabSwitcher.hide()
             return true

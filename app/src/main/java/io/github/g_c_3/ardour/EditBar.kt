@@ -232,7 +232,7 @@ private class Chip(context: Context, val icon: EditIcon, label: String, private 
                     intArrayOf(android.R.attr.state_pressed),
                     GradientDrawable().apply {
                         cornerRadius = radius
-                        setColor(0x1FE8451D)
+                        setColor(Ui.accentA(0x1F))
                     },
                 )
             }
@@ -285,10 +285,10 @@ class EditBar(
         background = GradientDrawable().apply {
             setColor(Ui.cardAlpha(0xF2))
             cornerRadius = Ui.sdp(context, 30).toFloat()
-            setStroke(Ui.dp(context, 1), 0x40E8451D)
+            setStroke(Ui.dp(context, 1), Ui.accentA(0x40))
         }
         elevation = Ui.dp(context, 8).toFloat()
-        outlineSpotShadowColor = 0x70E8451D
+        outlineSpotShadowColor = Ui.accentA(0x70)
         outlineAmbientShadowColor = 0x22000000
         visibility = GONE
         alpha = 0f

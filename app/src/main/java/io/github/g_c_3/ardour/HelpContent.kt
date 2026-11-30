@@ -61,6 +61,7 @@ object HelpContent {
             "Menu",
             listOf(
                 "Tap the three dots, or swipe down on them, to open the menu.",
+                "Press and hold the three dots to pick the colour of the app: Black, White, Ember or one of nine neons.",
                 "Share, Find in page, Reader mode for a clean reading view, and Print or save as PDF work on the open page.",
                 "Desktop site asks sites for their desktop version. Clear site data removes the cookies and saved data of the open site after you confirm.",
                 "Pull a page down from its top to reload it (Settings > Pull to refresh).",

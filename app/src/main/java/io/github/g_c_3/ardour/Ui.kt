@@ -48,15 +48,60 @@ object Ui {
             Prefs.THEME_LIGHT -> false
             else -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
+        applyAccent(context)
     }
 
     val INK: Int get() = if (dark) 0xFFECECEF.toInt() else 0xFF242630.toInt()
-    val EMBER = 0xFFE8451D.toInt()
+    // The accent (DECISIONS.md 197). `EMBER` and `AMBER` keep their names: the accent, and the second end of its gradients.
+    // Read once per screen in applyTheme, like every colour here; a colour too faint against the card is moved toward the other
+    // pole until it reads (Black on dark, White and Yellow on light).
+    private var accentColor = 0xFFE8451D.toInt()
+    private var amberColor = 0xFFF2791A.toInt()
+    val EMBER: Int get() = accentColor
+    val AMBER: Int get() = amberColor
+
+    // The colour of a mark drawn on an accent fill: dark on a light accent, white on a dark one.
+    val ON_ACCENT: Int get() = if (luminance(accentColor) > 0.45f) 0xFF111113.toInt() else 0xFFFFFFFF.toInt()
+
+    fun accentA(alpha: Int): Int = (alpha shl 24) or (accentColor and 0x00FFFFFF)
+
+    fun amberA(alpha: Int): Int = (alpha shl 24) or (amberColor and 0x00FFFFFF)
+
+    private fun luminance(c: Int): Float {
+        fun channel(v: Int): Float {
+            val s = v / 255f
+            return if (s <= 0.03928f) s / 12.92f else Math.pow(((s + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+        }
+        return 0.2126f * channel((c shr 16) and 255) + 0.7152f * channel((c shr 8) and 255) + 0.0722f * channel(c and 255)
+    }
+
+    private fun contrast(a: Int, b: Int): Float {
+        val x = luminance(a)
+        val y = luminance(b)
+        return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
+    }
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun channel(shift: Int) = (((a shr shift) and 255) * (1f - t) + ((b shr shift) and 255) * t).toInt()
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    private fun applyAccent(context: Context) {
+        val choice = Accents.find(Prefs.getString(context, Prefs.ACCENT, Accents.DEFAULT))
+        var c = choice.color
+        val pole = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        var step = 0
+        while (contrast(c, CARD) < 3f && step < 20) {
+            c = mix(c, pole, 0.06f)
+            step++
+        }
+        accentColor = c
+        amberColor = if (choice.key == Accents.DEFAULT) 0xFFF2791A.toInt() else mix(c, 0xFFFFFFFF.toInt(), 0.25f)
+    }
     val PAPER: Int get() = if (dark) 0xFF111113.toInt() else 0xFFF6F5F3.toInt()
     val CARD: Int get() = if (dark) 0xFF1F2026.toInt() else 0xFFFFFFFF.toInt()
     val LINE: Int get() = if (dark) 0xFF3B3E49.toInt() else 0xFFE8E6E2.toInt()
     val MUTED: Int get() = if (dark) 0xFF9A9CA8.toInt() else 0xFF646875.toInt()
-    val AMBER = 0xFFF2791A.toInt()
 
     // Look of one button in a row of choices (DECISIONS.md 154). Selected: ember fill with white text in light; in dark an
     // ember outline and ember text on a near-black fill, so the choice does not glare. Others: card with a thin line.
@@ -174,7 +219,7 @@ object Ui {
         if (dark) intArrayOf(0xFF4A4D66.toInt(), 0xFF2F3145.toInt()) else intArrayOf(0xFF33354A.toInt(), 0xFF1E202B.toInt()),
     ).apply {
         cornerRadius = dp(context, radiusDp).toFloat()
-        setStroke(dp(context, 1), 0x40FF6A3D)
+        setStroke(dp(context, 1), Ui.accentA(0x40))
     }
 
     private fun styleGlow(view: View, elevationDp: Int, glowAlpha: Int) {
@@ -286,7 +331,7 @@ class ThinProgress(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowShader = RadialGradient(
-        0f, 0f, glowRadius, intArrayOf(0x80F2791A.toInt(), 0x00F2791A), null, Shader.TileMode.CLAMP,
+        0f, 0f, glowRadius, intArrayOf(Ui.amberA(0x80), Ui.amberA(0x00)), null, Shader.TileMode.CLAMP,
     )
     private val glowMatrix = Matrix()
     private val rect = RectF()
