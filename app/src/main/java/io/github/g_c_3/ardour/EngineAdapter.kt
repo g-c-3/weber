@@ -130,6 +130,30 @@ object EngineAdapter {
     private var resourcesLogged = 0
     private var userNavAt = 0L
     private var desktopViewportScript: ScriptHandler? = null
+
+    // The element hiding script of each live view (DECISIONS.md 199), kept so it can be replaced when a site choice changes.
+    private val hidingScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+
+    init {
+        SiteRules.onChanged = { refreshHiding() }
+    }
+
+    // Every live view gets the script built again; it takes effect from the next page load (the engine's rule for scripts).
+    fun refreshHiding() {
+        for (tab in tabList) tab.engineView?.let { applyHiding(it) }
+    }
+
+    private fun applyHiding(view: WebView) {
+        hidingScripts.remove(view)?.remove()
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val js = ElementHiding.script(view.context) ?: return
+        try {
+            hidingScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, js, setOf("*"))
+        } catch (_: IllegalArgumentException) {
+            // The origin rule was refused; pages show their ad slots.
+            Trace.log("ENGINE", "element hiding script refused")
+        }
+    }
     private var forceZoomScript: ScriptHandler? = null
     private var forceZoomOn = false
     private var textScale = 100f
@@ -630,6 +654,7 @@ object EngineAdapter {
             // A tapped link or script that asks for a new window gets one, as a tab (DECISIONS.md 161).
             setSupportMultipleWindows(true)
         }
+        applyHiding(view)
         defaultAgent = view.settings.userAgentString
         if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
             defaultMetadata = WebSettingsCompat.getUserAgentMetadata(view.settings)

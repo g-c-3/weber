@@ -99,7 +99,22 @@ object SiteRules {
     // app closes. An empty value means "follow the default" and hides a saved choice for the session.
     private val sessionChoices = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    fun clearSession() = sessionChoices.clear()
+    fun clearSession() {
+        sessionChoices.clear()
+        changed()
+    }
+
+    // Set by the engine adapter: the element hiding script holds the site choices, so it is built again when one changes
+    // (DECISIONS.md 199). Called on the main thread.
+    @Volatile var onChanged: (() -> Unit)? = null
+
+    private fun changed() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { onChanged?.invoke() }
+    }
+
+    // Every host that holds a choice of its own, saved or kept for a Shield session.
+    fun knownHosts(context: Context): Set<String> =
+        sitesWithRules(context).toSet() + sessionChoices.keys.mapNotNull { it.substringBefore('|', "").ifEmpty { null } }
 
     private fun sites(context: Context) = context.getSharedPreferences("ardour_sites", Context.MODE_PRIVATE)
 
@@ -115,6 +130,7 @@ object SiteRules {
 
     fun setGlobal(context: Context, name: String, value: String) {
         if (name in BLOCKERS) Prefs.set(context, "site_$name", value == ON) else Prefs.setString(context, "site_$name", value)
+        changed()
     }
 
     // The site's own choice, or null when it follows the default.
@@ -128,11 +144,13 @@ object SiteRules {
     fun setSite(context: Context, host: String, name: String, value: String?, sessionOnly: Boolean = false) {
         if (sessionOnly) {
             sessionChoices[key(host) + "|" + name] = value ?: ""
+            changed()
             return
         }
         val edit = sites(context).edit()
         if (value == null) edit.remove(key(host) + "|" + name) else edit.putString(key(host) + "|" + name, value)
         edit.apply()
+        changed()
     }
 
     // What applies on `host` now: the site's own choice, else the default.
@@ -184,11 +202,13 @@ object SiteRules {
     fun clearSite(context: Context, host: String, sessionOnly: Boolean = false) {
         if (sessionOnly) {
             for (name in PERMISSIONS + BLOCKERS + LEVELS) sessionChoices[key(host) + "|" + name] = ""
+            changed()
             return
         }
         val edit = sites(context).edit()
         for (name in PERMISSIONS + BLOCKERS + LEVELS) edit.remove(key(host) + "|" + name)
         edit.apply()
+        changed()
     }
 
     // The blocking switches for a page on `host`, read once when the page's main request starts.
