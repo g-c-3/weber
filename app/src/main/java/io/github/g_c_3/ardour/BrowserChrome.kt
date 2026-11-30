@@ -637,14 +637,24 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         val span = trailLength * 0.28f
         val head = trailPos * trailLength
         val pieces = 28
+        val rgb = trailRgb()
         for (i in 0 until pieces) {
             val from = head - span + span * i / pieces
             val to = head - span + span * (i + 1) / pieces + 0.5f
             val t = (i + 1f) / pieces
             val alpha = (255 * 0.92f * t * t * rimAmount).toInt()
-            trailPaint.color = (alpha shl 24) or 0x00FFB48C
+            trailPaint.color = (alpha shl 24) or rgb
             drawTrailPiece(canvas, from, to)
         }
+    }
+
+    // The comet that runs round the rim while the bar is open: white on the dark theme and black on the light one, so it stands out
+    // from the accent rim whatever the accent is, with a fifth of the accent in it to tie it to the rim (DECISIONS.md 198).
+    private fun trailRgb(): Int {
+        val pole = if (Ui.dark) 0xFFFFFF else 0x000000
+        val accent = Ui.EMBER
+        fun channel(shift: Int) = (((pole shr shift) and 255) * 0.8f + ((accent shr shift) and 255) * 0.2f).toInt()
+        return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
     private fun drawTrailPiece(canvas: Canvas, from: Float, to: Float) {

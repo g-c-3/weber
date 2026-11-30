@@ -302,7 +302,7 @@ class ToggleSwitch(context: Context, initial: Boolean) : View(context) {
             glow.alpha = (0x30 * p).toInt()
             canvas.drawCircle(cx, cy, r + Ui.dp(context, 3), glow)
         }
-        fill.color = mixer.evaluate(p, if (Ui.dark) 0xFF2B2C33.toInt() else 0xFFFFF7EF.toInt(), Ui.EMBER) as Int
+        fill.color = mixer.evaluate(p, if (Ui.dark) 0xFF2B2C33.toInt() else 0xFFF2F2F4.toInt(), Ui.EMBER) as Int
         canvas.drawCircle(cx, cy, r, fill)
         ring.strokeWidth = Ui.dp(context, 2).toFloat()
         ring.color = mixer.evaluate(p, if (Ui.dark) 0xFF6A6C76.toInt() else 0xFFB4B2AD.toInt(), Ui.EMBER) as Int
