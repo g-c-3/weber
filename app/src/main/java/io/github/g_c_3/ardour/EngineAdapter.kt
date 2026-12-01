@@ -167,6 +167,19 @@ object EngineAdapter {
         Trace.log("ENGINE", "element hiding scripts ${handlers.size} set in ${SystemClock.uptimeMillis() - began} ms")
     }
 
+    // Trace line HIDE (DECISIONS.md 201): 3 s after a page, counts of what the hiding sheets match. Counts only, no page content.
+    private var lastHideProbe = 0L
+
+    private fun probeHiding(view: WebView) {
+        if (hidingScripts[view].isNullOrEmpty()) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastHideProbe < 5000L) return
+        lastHideProbe = now
+        view.postDelayed({
+            if (view === webView) view.evaluateJavascript(HIDE_PROBE_JS) { raw -> Trace.log("HIDE", (raw ?: "null").trim('"').take(400)) }
+        }, 3000L)
+    }
+
     private var forceZoomScript: ScriptHandler? = null
     private var forceZoomOn = false
     private var textScale = 100f
@@ -215,6 +228,12 @@ object EngineAdapter {
   }
 })();
 """
+
+    private const val HIDE_PROBE_JS = """(function(){try{var s=document.adoptedStyleSheets,o=[];
+for(var i=0;i<s.length;i++){var r=s[i].cssRules,n=r.length,m=0,l=[];
+for(var j=0;j<n;j++){var t=r[j].selectorText;if(t.length>=200)continue;var c=0;try{c=document.querySelectorAll(t).length}catch(e){}m+=c;if(c)l.push(t+'='+c)}
+o.push('sheet'+i+' rules='+n+' hit='+m+(l.length?' ['+l.join(' ')+']':''))}
+return 'host='+location.hostname+' sheets='+s.length+(o.length?'; '+o.join('; '):'')}catch(e){return 'error'}})()"""
 
     private const val FORCE_ZOOM_JS = """
         (function () {
@@ -893,6 +912,7 @@ object EngineAdapter {
                     view.settings.cacheMode = WebSettings.LOAD_DEFAULT
                 }
                 if (forceZoomOn) view.evaluateJavascript(FORCE_ZOOM_JS, null)
+                probeHiding(view)
                 listener.onLoading(false)
                 listener.onPage(url, view.canGoBack(), view.canGoForward())
             }
