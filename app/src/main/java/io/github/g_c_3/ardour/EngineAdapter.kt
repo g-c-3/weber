@@ -132,7 +132,7 @@ object EngineAdapter {
     private var desktopViewportScript: ScriptHandler? = null
 
     // The element hiding script of each live view (DECISIONS.md 199), kept so it can be replaced when a site choice changes.
-    private val hidingScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+    private val hidingScripts = java.util.WeakHashMap<WebView, List<ScriptHandler>>()
 
     init {
         SiteRules.onChanged = { refreshHiding() }
@@ -144,16 +144,29 @@ object EngineAdapter {
     }
 
     private fun applyHiding(view: WebView) {
-        hidingScripts.remove(view)?.remove()
+        hidingScripts.remove(view)?.forEach { it.remove() }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        val js = ElementHiding.script(view.context) ?: return
-        try {
-            hidingScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, js, setOf("*"))
-        } catch (_: IllegalArgumentException) {
-            // The origin rule was refused; pages show their ad slots.
-            Trace.log("ENGINE", "element hiding script refused")
+        val handlers = ArrayList<ScriptHandler>()
+        val began = SystemClock.uptimeMillis()
+        ElementHiding.script(view.context)?.let { js ->
+            try {
+                handlers.add(WebViewCompat.addDocumentStartJavaScript(view, js, setOf("*")))
+            } catch (_: IllegalArgumentException) {
+                // The origin rule was refused; pages show their ad slots.
+                Trace.log("ENGINE", "element hiding script refused")
+            }
         }
+        ElementHiding.siteScript(view.context)?.let { site ->
+            try {
+                handlers.add(WebViewCompat.addDocumentStartJavaScript(view, site.js, site.origins))
+            } catch (_: IllegalArgumentException) {
+                Trace.log("ENGINE", "element hiding site script refused")
+            }
+        }
+        hidingScripts[view] = handlers
+        Trace.log("ENGINE", "element hiding scripts ${handlers.size} set in ${SystemClock.uptimeMillis() - began} ms")
     }
+
     private var forceZoomScript: ScriptHandler? = null
     private var forceZoomOn = false
     private var textScale = 100f
@@ -515,6 +528,21 @@ object EngineAdapter {
 
     // The blocking switches of each view's current page, set when its main request starts and read on the engine's request
     // thread, so the map is synchronised and holds its views weakly (DECISIONS.md 189).
+    // After a reload tap the old page keeps running: its scripts go on asking for ads and trackers, and those requests queue
+    // with the one for the new page, which then starts seconds late (trace 2.5.4: 1 to 22 s between the request and the start).
+    // Until the new page starts, the old page's own requests are answered empty; the request for the new page is not touched.
+    // Released when the new page starts, on Stop, or after 20 s (DECISIONS.md 200).
+    private class Hold(val since: Long) {
+        @Volatile var blocked = 0
+    }
+
+    private val holdOld: MutableMap<WebView, Hold> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+
+    private fun releaseHold(view: WebView, why: String) {
+        val hold = holdOld.remove(view) ?: return
+        Trace.log("ACTION", "hold released ($why) after ${SystemClock.uptimeMillis() - hold.since} ms, ${hold.blocked} requests answered empty")
+    }
+
     private val pageRules: MutableMap<WebView, PageRules> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
 
     // What was stopped on the open page so far: ads and trackers.
@@ -807,12 +835,17 @@ object EngineAdapter {
                     pageRules[view] = SiteRules.pageFor(view.context, host)
                     return null
                 }
+                holdOld[view]?.let { hold ->
+                    hold.blocked++
+                    return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                }
                 val rules = pageRules[view] ?: return null
                 Blocker.check(rules, host, request.url.toString()) ?: return null
                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                releaseHold(view, "started")
                 // Only web pages count as loading; an address handed to another app must not leave the bar running.
                 val scheme = url?.substringBefore(':', "")
                 if (view !== webView) {
@@ -1501,11 +1534,14 @@ object EngineAdapter {
         Trace.progressReset()
         Trace.log("ACTION", "reload ${Trace.safe(view.url)}")
         view.stopLoading()
+        holdOld[view] = Hold(SystemClock.uptimeMillis())
+        view.postDelayed({ releaseHold(view, "timeout") }, 20_000L)
         view.reload()
     }
 
     fun stop() {
         Trace.log("ACTION", "stop ${Trace.safe(webView?.url)} progress=${webView?.progress}")
+        webView?.let { releaseHold(it, "stop") }
         webView?.stopLoading()
     }
 

@@ -1462,7 +1462,14 @@ class MainActivity : Activity() {
     private fun showHome(fromBack: Boolean = false) {
         if (finding) closeFind()
         if (address.input.hasFocus()) leaveAddress()
-        if (!hasPage || homeOver) return
+        if (!hasPage || homeOver) {
+            // A page asked for from the start screen is still loading: Home cancels that load and the start screen stays.
+            if (loading) {
+                EngineAdapter.stop()
+                address.showUrl("")
+            }
+            return
+        }
         EngineAdapter.stop()
         homeOver = true
         startBack = fromBack
