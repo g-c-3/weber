@@ -233,6 +233,8 @@ object EngineAdapter {
 for(var i=0;i<s.length;i++){var r=s[i].cssRules,n=r.length,m=0,l=[];
 for(var j=0;j<n;j++){var t=r[j].selectorText;if(t.length>=200)continue;var c=0;try{c=document.querySelectorAll(t).length}catch(e){}m+=c;if(c)l.push(t+'='+c)}
 o.push('sheet'+i+' rules='+n+' hit='+m+(l.length?' ['+l.join(' ')+']':''))}
+var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),x,f=null;while(x=w.nextNode()){if(x.nodeValue.trim()==='Daily deals'){f=x.parentElement;break}}
+if(f){var a=[];for(var u=f,k=0;u&&u!==document.body&&k<7;u=u.parentElement,k++)a.push(u.tagName.toLowerCase()+(u.id?'#'+u.id:'')+(typeof u.className==='string'&&u.className?'.'+u.className.trim().replace(/\s+/g,'.'):''));o.push('card '+a.join(' < '))}
 return 'host='+location.hostname+' sheets='+s.length+(o.length?'; '+o.join('; '):'')}catch(e){return 'error'}})()"""
 
     private const val FORCE_ZOOM_JS = """

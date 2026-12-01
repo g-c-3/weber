@@ -85,7 +85,7 @@ object SiteRules {
         MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question. Block: refused; protected video may not play."
         POPUPS -> "A window a page opens without a tap. Ask: it is blocked and a notice says so. Allow: it opens as a tab. Block: it is blocked silently. Windows from your own taps always open."
         ADS -> "Stops requests to known ad servers. Off, or a level: Lite, Strong or Extreme. The page itself is never stopped. Applies when a page loads."
-        ADS_LEVEL, TRACKERS_LEVEL -> "Lite stops only a few of the biggest names, so sites that object to blockers mostly leave you alone. Strong stops every known server. Extreme adds the other list and any address that looks like an ad or a tracker; some pages may break."
+        ADS_LEVEL, TRACKERS_LEVEL -> "Lite stops only a few of the biggest names, so sites that object to blockers mostly leave you alone. Strong stops every known server. Extreme adds the other list, any address that looks like an ad or a tracker, and hides boxes that look like adverts, sponsored content or deals; some pages may break."
         else -> "Stops requests to known tracking servers. Off, or a level: Lite, Strong or Extreme. Only content from other sites is stopped, never the page itself. Applies when a page loads."
     }
 
