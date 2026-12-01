@@ -91,6 +91,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Fade pages in", "A new page fades in when it first appears. Follows the phone's animation setting.", Prefs.FADE_PAGES, true))
             addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Darker pages", "Darkens pages that have no dark look of their own, whatever Ardour's theme is. Open pages reload when you change it. Some pages may look odd.", Prefs.DARK_PAGES))
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Force zoom", "Pinch to zoom on sites that block it. Applies to pages you open next.", Prefs.FORCE_ZOOM))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Wrap text when zoomed", "Pinch changes the text size and fits it to the screen width instead of scaling the page. Replaces force zoom.", Prefs.WRAP))

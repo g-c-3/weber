@@ -12,6 +12,7 @@ object Prefs {
     const val ADDRESS_SELECT = "select"
     const val ADDRESS_DEFAULT = ADDRESS_SELECT // DECISIONS.md 196
     const val FADE_PAGES = "fade_pages"
+    const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val ICON_DARK = "icon_dark"
     const val TAB_MAX = "tab_max" // the most tabs open at once, 1 to 26 (DECISIONS.md 181)
     const val TAB_WIDTH = "tab_width" // 0 XS, 1 S, 2 M, 3 L: the tabs of the top bar tab strip

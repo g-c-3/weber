@@ -6,6 +6,8 @@ import android.print.PrintDocumentAdapter
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.animation.ValueAnimator
+import android.os.Bundle
+import android.view.ContextThemeWrapper
 import android.view.ViewGroup
 import android.net.Uri
 import android.net.http.SslError
@@ -86,6 +88,9 @@ class Tab {
     val id: Int = nextId++
 
     var engineView: WebView? = null
+
+    // The history of a view ended for a rebuild (Darker pages, DECISIONS.md 205); the next view of the tab restores it.
+    var savedState: Bundle? = null
     var url: String? = null
     var title: String? = null
 
@@ -538,6 +543,32 @@ object EngineAdapter {
         @Volatile var blocked = 0
     }
 
+    // Whether each view was built for Darker pages on or off.
+    private val madeDark = java.util.WeakHashMap<WebView, Boolean>()
+
+    // True when a tab's view was built for the other Darker pages choice (DECISIONS.md 205).
+    fun darkPagesStale(context: Context): Boolean {
+        val want = Prefs.get(context, Prefs.DARK_PAGES, false)
+        return tabList.any { tab -> tab.engineView?.let { madeDark[it] != want } == true }
+    }
+
+    // Ends the views built for the other choice and keeps each one's history in its tab; a new view is built when the tab
+    // is selected and restores it.
+    fun dropStaleViews(context: Context) {
+        val want = Prefs.get(context, Prefs.DARK_PAGES, false)
+        for (tab in tabList) {
+            val view = tab.engineView ?: continue
+            if (madeDark[view] == want) continue
+            val state = Bundle()
+            view.saveState(state)
+            tab.savedState = state
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+            tab.engineView = null
+            if (webView === view) webView = null
+        }
+    }
+
     private val holdOld: MutableMap<WebView, Hold> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
 
     private fun releaseHold(view: WebView, why: String) {
@@ -591,7 +622,11 @@ object EngineAdapter {
     // Makes the tab at `index` the active one and returns its page view, built now if it has none.
     fun select(index: Int, context: Context): View {
         val tab = tabList[index.coerceIn(0, tabList.lastIndex)]
-        val view = tab.engineView ?: makeView(context, pageListener!!).also { tab.engineView = it }
+        val view = tab.engineView ?: makeView(context, pageListener!!).also { made ->
+            tab.engineView = made
+            tab.savedState?.let { made.restoreState(it) }
+            tab.savedState = null
+        }
         activeTab = tab
         webView = view
         return view
@@ -662,9 +697,16 @@ object EngineAdapter {
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     private fun makeView(context: Context, listener: PageListener): WebView {
-        val view = WebView(context)
+        // Darker pages (DECISIONS.md 205): the engine darkens a page only under a dark app theme, which it takes from the context
+        // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is.
+        val dark = Prefs.get(context, Prefs.DARK_PAGES, false)
+        val view = WebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context)
+        madeDark[view] = dark
         // Profile first: no other call on the view before it (ROADMAP 2). Named Space profiles arrive in Phase 12.
         WebViewCompat.setProfile(view, Profile.DEFAULT_PROFILE_NAME)
+        val darkening = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
+        if (darkening) WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, dark)
+        Trace.log("ENGINE", "darker pages on=$dark darkening supported=$darkening")
         view.settings.apply {
             javaScriptEnabled = true
             // Off by default in WebView; most sites need it to run (DECISIONS.md 45).

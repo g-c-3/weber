@@ -86,7 +86,7 @@ object Trace {
         b.append("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
         b.append("WebView: ${EngineAdapter.webViewVersion(context) ?: "not found"}\n")
         b.append("Settings: pull to refresh=${Prefs.get(context, Prefs.PULL)}, force zoom=${Prefs.get(context, Prefs.FORCE_ZOOM)}, ")
-        b.append("wrap text=${Prefs.get(context, Prefs.WRAP)}, third-party cookies=${Prefs.get(context, Prefs.THIRD_PARTY)}\n")
+        b.append("wrap text=${Prefs.get(context, Prefs.WRAP)}, third-party cookies=${Prefs.get(context, Prefs.THIRD_PARTY)}, darker pages=${Prefs.get(context, Prefs.DARK_PAGES)}\n")
         b.append("Saved: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}; ${lines.size} events kept of $total recorded\n")
         b.append("\n## State when saved\n")
         b.append(EngineAdapter.traceState())

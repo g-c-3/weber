@@ -301,7 +301,8 @@ class MainActivity : Activity() {
     // accent colour (the colour menu, DECISIONS.md 197).
     private fun restyleIfNeeded(): Boolean {
         Ui.applyTheme(this)
-        if ((Ui.dark == builtDark && Ui.EMBER == builtAccent) || !::pageArea.isInitialized) return false
+        val darkStale = ::pageArea.isInitialized && EngineAdapter.darkPagesStale(this)
+        if ((Ui.dark == builtDark && Ui.EMBER == builtAccent && !darkStale) || !::pageArea.isInitialized) return false
         // Built again in place: the page views are taken out of the old screen and put into the new one, so every tab
         // keeps its page, history and scroll (DECISIONS.md 164).
         saveTabState()
@@ -317,6 +318,8 @@ class MainActivity : Activity() {
         expanded = false
         pageView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         pageView = null
+        // Views built for the other Darker pages choice are ended here, their history kept (DECISIONS.md 205).
+        if (darkStale) EngineAdapter.dropStaleViews(this)
         setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
