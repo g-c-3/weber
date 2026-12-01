@@ -59,6 +59,10 @@ android {
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.findByName("release")
+            // Code and resource shrinking (DECISIONS.md 206). Names are kept so a saved crash log reads without a mapping file.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
