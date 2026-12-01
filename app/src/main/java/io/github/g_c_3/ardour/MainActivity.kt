@@ -1423,11 +1423,11 @@ class MainActivity : Activity() {
 
     private fun togglePrivate(button: IconButton) {
         if (!privateOn) {
-            EngineAdapter.activeTab()?.let { EngineAdapter.startShield(it) }
+            EngineAdapter.activeTab()?.let { tab -> if (EngineAdapter.startShield(tab)) activate(EngineAdapter.activeIndex()) }
             applySecure()
             button.setOn(true)
             button.contentDescription = "Shield Mode, on"
-            showNotice("Shield Mode on. Your sign-ins stay.")
+            showNotice(if (EngineAdapter.activeTab()?.stealth == true) "Stealth on. A separate session with no sign-ins." else "Shield Mode on. Your sign-ins stay.")
             return
         }
         when (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)) {
@@ -1466,7 +1466,8 @@ class MainActivity : Activity() {
     }
 
     private fun leavePrivate(button: IconButton, delete: Boolean) {
-        EngineAdapter.activeTab()?.let { EngineAdapter.endShield(it, delete) }
+        val rebuilt = EngineAdapter.activeTab()?.let { EngineAdapter.endShield(it, delete) } == true
+        if (rebuilt) activate(EngineAdapter.activeIndex())
         applySecure()
         button.setOn(false)
         button.contentDescription = "Shield Mode, off"

@@ -14,6 +14,7 @@ object Prefs {
     const val FADE_PAGES = "fade_pages"
     const val TWILIGHT = "twilight" // warm tint over pages, off by default (DECISIONS.md 207)
     const val TWILIGHT_LEVEL = "twilight_level" // stop 0 to 9, strength 10% to 100%
+    const val STEALTH = "stealth" // a Shield tab on a fresh start page runs in its own session (DECISIONS.md 208); off by default
     const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val ICON_DARK = "icon_dark"
     const val TAB_MAX = "tab_max" // the most tabs open at once, 1 to 26 (DECISIONS.md 181)
