@@ -15,7 +15,7 @@ object SiteSettingsUi {
     private fun defaultOption() = PickOption("", "Default", "Follows the choice in Settings > Site settings.")
 
     // One width for every button of both cards, so they line up.
-    fun buttonWidth(ctx: Context) = PickerRow.width(ctx, listOf("Default", "Ask", "Allow", "Block", "Off", "Lite", "Strong", "Extreme"))
+    fun buttonWidth(ctx: Context) = PickerRow.width(ctx, listOf("Default", "Ask", "Allow", "Block", "Off", "Lite", "Strong", "Extreme", "Medium"))
 
     private fun permissionOptions(name: String, site: Boolean): List<PickOption> {
         val list = ArrayList<PickOption>()
@@ -63,6 +63,24 @@ object SiteSettingsUi {
                 ) { value -> SiteRules.setBlockMode(ctx, host, blocker, value, session) },
             )
         }
+    }
+
+    // A site's own Twilight: Default, Off or one of three strengths (DECISIONS.md 207). The default itself is set in Settings > Browsing.
+    fun addTwilightRow(ctx: Context, sheet: PickerSheet, card: LinearLayout, host: String, session: Boolean, showInfo: (String, String) -> Unit) {
+        val options = listOf(
+            defaultOption().let { PickOption(it.value, it.label, "Follows Twilight in Settings > Browsing.") },
+            PickOption(SiteRules.OFF, "Off", "No tint on this site."),
+            PickOption("3", "Soft", "A faint warm tint."),
+            PickOption("5", "Medium", "A clear warm tint."),
+            PickOption("8", "Strong", "A deep warm tint for late at night."),
+        )
+        val current = SiteRules.siteChoice(ctx, host, SiteRules.TWILIGHT) ?: ""
+        card.addView(
+            PickerRow.build(
+                ctx, sheet, "Twilight", "A warm orange tint over the page, easier on the eyes at night.", "A warm orange tint over this site's pages.",
+                options, current, showInfo, buttonWidth(ctx),
+            ) { value -> SiteRules.setSite(ctx, host, SiteRules.TWILIGHT, value.ifEmpty { null }, session) },
+        )
     }
 
     // "Sites with their own choices" as a row like the others: title, info button and, at the end, the count in a box that is

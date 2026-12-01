@@ -93,6 +93,15 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Darker pages", "Darkens pages that have no dark look of their own, whatever Ardour's theme is. Open pages reload when you change it. Some pages may look odd.", Prefs.DARK_PAGES))
             addView(Ui.divider(this@SettingsActivity))
+            val strength = strengthRow()
+            val gateStrength = { on: Boolean ->
+                strength.alpha = if (on) 1f else 0.4f
+                (strength.tag as? StepSlider)?.isEnabled = on
+            }
+            gateStrength(Prefs.get(this@SettingsActivity, Prefs.TWILIGHT))
+            addView(switchRow("Twilight", "A warm orange tint over every page, easier on the eyes at night. Set how strong it is below. A site can have its own choice in its site settings.", Prefs.TWILIGHT, onChange = gateStrength))
+            addView(strength)
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Force zoom", "Pinch to zoom on sites that block it. Applies to pages you open next.", Prefs.FORCE_ZOOM))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Wrap text when zoomed", "Pinch changes the text size and fits it to the screen width instead of scaling the page. Replaces force zoom.", Prefs.WRAP))
@@ -464,6 +473,39 @@ class SettingsActivity : Activity() {
             tag = slider
             // Both rows give their title the width of the longer one, so the sliders start and end at the same places.
             addView(titleLine(label, info), LinearLayout.LayoutParams(titleWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(slider, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 4) })
+            addView(value)
+        }
+    }
+
+    // Twilight's strength: a ten-stop slider (10% to 100%) with its value at the end (DECISIONS.md 207). Stored as the stop's number.
+    private fun strengthRow(): View {
+        val ctx = this
+        val labels = (1..10).map { "${it * 10}%" }
+        val start = Prefs.getInt(ctx, Prefs.TWILIGHT_LEVEL, 4).coerceIn(0, 9)
+        val titleWidth = TextView(ctx).run {
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            paint.measureText("Strength").toInt() + Ui.dp(ctx, 30)
+        }
+        val value = TextView(ctx).apply {
+            text = labels[start]
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Ui.EMBER)
+            gravity = Gravity.CENTER
+            minWidth = Ui.dp(ctx, 44)
+        }
+        val slider = StepSlider(ctx, labels, start, compact = true, onMove = { value.text = labels[it] }) {
+            value.text = labels[it]
+            Prefs.setInt(ctx, Prefs.TWILIGHT_LEVEL, it)
+        }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4))
+            tag = slider
+            addView(titleLine("Strength", "How strong the Twilight tint is, from 10% to 100%."), LinearLayout.LayoutParams(titleWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(slider, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 4) })
             addView(value)
         }

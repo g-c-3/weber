@@ -78,6 +78,7 @@ class MainActivity : Activity() {
     private var reader: ReaderView? = null
     private lateinit var findBar: FindBar
     private lateinit var pageArea: PullRefreshLayout
+    private lateinit var twilight: TwilightOverlay
     private var finding = false
     private lateinit var backButton: IconButton
     private lateinit var tabsButton: IconButton
@@ -133,6 +134,7 @@ class MainActivity : Activity() {
 
     private val listener: PageListener = object : PageListener {
         override fun onPage(url: String?, canGoBack: Boolean, canGoForward: Boolean) {
+            applyTwilight()
             if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
                 // A page that is still reporting after Home was pressed must not bring the page back over the start screen
                 // (DECISIONS.md 157); only a new load of the owner's does (beginNavigation).
@@ -488,6 +490,9 @@ class MainActivity : Activity() {
         val first = EngineAdapter.createView(this, listener) { root.post { recreate() } }
         pageView = first
         content.addView(first, fill)
+        // Above every page view (a page view is always added at index 0), below the bars (DECISIONS.md 207).
+        twilight = TwilightOverlay(this)
+        content.addView(twilight, fill)
         EngineAdapter.cleanLeftover(this)
         startView = startScreen()
         content.addView(startView, fill)
@@ -927,6 +932,7 @@ class MainActivity : Activity() {
         refreshClipboardButtons()
         if (!::pageArea.isInitialized) return
         pageArea.enabledPull = Prefs.get(this, Prefs.PULL)
+        applyTwilight()
         EngineAdapter.maxTabs = Prefs.getInt(this, Prefs.TAB_MAX, 12).coerceIn(1, 26)
         if (::tabStrip.isInitialized) {
             tabStrip.visibility = if (Prefs.get(this, Prefs.TOP_TABS)) View.VISIBLE else View.GONE
@@ -986,6 +992,14 @@ class MainActivity : Activity() {
     }
 
     // A tab that was never navigated shows the start screen; one with a page shows it.
+    // The Twilight tint for the page showing: its site's own choice, else the default; none over the start screen (DECISIONS.md 207).
+    private fun applyTwilight() {
+        if (!::twilight.isInitialized) return
+        val url = EngineAdapter.currentUrl()
+        val web = !homeOver && url != null && (url.startsWith("http://") || url.startsWith("https://"))
+        twilight.setStrength(if (web) SiteRules.twilightStrength(this, android.net.Uri.parse(url).host) else 0)
+    }
+
     private fun showTabState() {
         val tab = EngineAdapter.activeTab() ?: return
         if (reader != null) closeReader()

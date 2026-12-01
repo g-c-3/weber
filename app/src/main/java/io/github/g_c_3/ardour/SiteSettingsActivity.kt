@@ -155,6 +155,11 @@ class SiteSettingsActivity : Activity() {
                 },
             )
         }
+        column.addView(Ui.sectionLabel(this, "Display"))
+        column.addView(
+            Ui.card(this).apply { SiteSettingsUi.addTwilightRow(this@SiteSettingsActivity, picker, this, host, session, show) },
+            wide,
+        )
         column.addView(
             Ui.pillButton(this, "Use defaults for this site").apply {
                 setOnClickListener {

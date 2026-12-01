@@ -16,6 +16,7 @@ object SiteRules {
     const val TRACKERS = "trackers"
     const val ADS_LEVEL = "ads_level"
     const val TRACKERS_LEVEL = "trackers_level"
+    const val TWILIGHT = "twilight"
 
     const val LITE = "lite"
     const val STRONG = "strong"
@@ -157,6 +158,13 @@ object SiteRules {
     fun effective(context: Context, host: String?, name: String): String =
         (host?.let { siteChoice(context, it, name) }) ?: globalChoice(context, name)
 
+    // The Twilight strength on `host`: 0 for off, else 1 to 10. A site holds Off or its own strength (DECISIONS.md 207).
+    fun twilightStrength(context: Context, host: String?): Int {
+        val own = host?.let { siteChoice(context, it, TWILIGHT) }
+        if (own != null) return if (own == OFF) 0 else (own.toIntOrNull() ?: 0).coerceIn(0, 10)
+        return if (Prefs.get(context, Prefs.TWILIGHT, false)) Prefs.getInt(context, Prefs.TWILIGHT_LEVEL, 4).coerceIn(0, 9) + 1 else 0
+    }
+
     fun levelOf(blocker: String) = if (blocker == ADS) ADS_LEVEL else TRACKERS_LEVEL
 
     // What a blocker's button reads on `host` (null: the default): Off, or the level in force.
@@ -201,12 +209,12 @@ object SiteRules {
 
     fun clearSite(context: Context, host: String, sessionOnly: Boolean = false) {
         if (sessionOnly) {
-            for (name in PERMISSIONS + BLOCKERS + LEVELS) sessionChoices[key(host) + "|" + name] = ""
+            for (name in PERMISSIONS + BLOCKERS + LEVELS + TWILIGHT) sessionChoices[key(host) + "|" + name] = ""
             changed()
             return
         }
         val edit = sites(context).edit()
-        for (name in PERMISSIONS + BLOCKERS + LEVELS) edit.remove(key(host) + "|" + name)
+        for (name in PERMISSIONS + BLOCKERS + LEVELS + TWILIGHT) edit.remove(key(host) + "|" + name)
         edit.apply()
         changed()
     }
