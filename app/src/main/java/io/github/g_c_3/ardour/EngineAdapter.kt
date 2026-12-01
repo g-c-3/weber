@@ -530,8 +530,10 @@ object EngineAdapter {
     // thread, so the map is synchronised and holds its views weakly (DECISIONS.md 189).
     // After a reload tap the old page keeps running: its scripts go on asking for ads and trackers, and those requests queue
     // with the one for the new page, which then starts seconds late (trace 2.5.4: 1 to 22 s between the request and the start).
-    // Until the new page starts, the old page's own requests are answered empty; the request for the new page is not touched.
-    // Released when the new page starts, on Stop, or after 20 s (DECISIONS.md 200).
+    // Until the new page's own request reaches the engine, the old page's requests are answered empty. The new page asks for its
+    // styles and scripts only after that request, and the start callback comes later still (trace 2.5.7: its first 19 files
+    // were answered empty and the page came up unstyled), so the hold ends at that request, not at the start.
+    // Released at that request, on the start, on Stop, or after 20 s (DECISIONS.md 200, 204).
     private class Hold(val since: Long) {
         @Volatile var blocked = 0
     }
@@ -833,6 +835,7 @@ object EngineAdapter {
                 val host = request.url.host?.lowercase() ?: return null
                 if (request.isForMainFrame) {
                     pageRules[view] = SiteRules.pageFor(view.context, host)
+                    releaseHold(view, "main request")
                     return null
                 }
                 holdOld[view]?.let { hold ->
