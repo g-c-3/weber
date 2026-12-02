@@ -35,6 +35,8 @@ class ListenBar(
 
     private fun d(n: Int) = Ui.dp(context, n).toFloat()
 
+    private fun d(n: Float) = n * context.resources.displayMetrics.density
+
     init {
         contentDescription = "Listen controls"
     }
