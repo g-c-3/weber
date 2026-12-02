@@ -11,12 +11,13 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // Controls of the Tabs settings (DECISIONS.md 181), drawn by Ardour.
 
-// A slider with four stops (XS, S, M, L): a track that fills with ember up to the thumb, which follows the finger and settles
+// A slider with four stops (XS, S, M, L): a track that fills with ember up to the thumb, which follows a dragging finger and settles
 // on the nearest stop with a small overshoot. `onChange` runs with the stop's index when the finger lifts on a new stop.
 @SuppressLint("ViewConstructor")
 class StepSlider(
@@ -30,6 +31,11 @@ class StepSlider(
     private var index = start.coerceIn(0, labels.size - 1)
     private var pos = index.toFloat()
     private var settle: ValueAnimator? = null
+    private var downX = 0f
+    private var baseX = 0f
+    private var basePos = 0f
+    private var dragging = false
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,17 +83,29 @@ class StepSlider(
         canvas.drawCircle(x(pos), y, d(4) * t, dot)
     }
 
+    // The thumb moves only when a finger lands on the slider and drags: a plain tap changes nothing, and the thumb never jumps to
+    // where the finger lands (DECISIONS.md 209). The drag is claimed once it passes the touch slop, so a scroll over the slider still scrolls.
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (!isEnabled) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
                 settle?.cancel()
-                follow(e.x)
+                downX = e.x
+                dragging = false
             }
-            MotionEvent.ACTION_MOVE -> follow(e.x)
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && abs(e.x - downX) > slop) {
+                    dragging = true
+                    baseX = e.x
+                    basePos = pos
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (dragging) follow(e.x)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!dragging) return true
+                dragging = false
                 val target = pos.roundToInt().coerceIn(0, labels.size - 1)
                 settle = ValueAnimator.ofFloat(pos, target.toFloat()).apply {
                     duration = 300
@@ -109,7 +127,8 @@ class StepSlider(
 
     private fun follow(touchX: Float) {
         val left = pad
-        val value = ((touchX - left) / (width - 2 * left) * (labels.size - 1)).coerceIn(0f, (labels.size - 1).toFloat())
+        val span = (labels.size - 1).toFloat()
+        val value = (basePos + (touchX - baseX) / (width - 2 * left) * span).coerceIn(0f, span)
         val before = pos.roundToInt()
         pos = value
         if (pos.roundToInt() != before) {
@@ -117,6 +136,121 @@ class StepSlider(
             onMove?.invoke(pos.roundToInt().coerceIn(0, labels.size - 1))
         }
         invalidate()
+    }
+}
+
+// A slider from 0% to 100% that moves smoothly to any whole percent, for Twilight and Night mode (DECISIONS.md 209). 0% is off.
+// Like every slider it moves only by a finger that lands on it and drags. `onTouch` runs with true when a drag starts and false
+// when it ends (the screen shows a preview meanwhile), `onMove` on every new percent, `onChange` when the finger lifts on a new one.
+@SuppressLint("ViewConstructor")
+class PercentSlider(
+    context: Context,
+    start: Int,
+    private val onMove: (Int) -> Unit,
+    private val onTouch: (Boolean) -> Unit,
+    private val onChange: (Int) -> Unit,
+) : View(context) {
+    private var value = start.coerceIn(0, 100)
+    private var pos = value.toFloat()
+    private var settle: ValueAnimator? = null
+    private var downX = 0f
+    private var baseX = 0f
+    private var basePos = 0f
+    private var dragging = false
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun d(n: Int) = Ui.dp(context, n).toFloat()
+
+    private val pad get() = d(12)
+
+    private fun trackLength() = (width - 2 * pad).coerceAtLeast(1f)
+
+    private fun x(percent: Float) = pad + trackLength() * (percent / 100f)
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), Ui.dp(context, 36))
+    }
+
+    // Sets the percent without running any callback; the row's own value text is the caller's to change.
+    fun setValue(percent: Int, animate: Boolean) {
+        settle?.cancel()
+        value = percent.coerceIn(0, 100)
+        if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
+            pos = value.toFloat()
+            invalidate()
+            return
+        }
+        settle = ValueAnimator.ofFloat(pos, value.toFloat()).apply {
+            duration = 320
+            interpolator = SpringInterpolator()
+            addUpdateListener {
+                pos = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val y = height / 2f
+        track.strokeWidth = d(4) * 0.6f
+        track.color = Ui.LINE
+        canvas.drawLine(x(0f), y, x(100f), y, track)
+        track.color = Ui.EMBER
+        canvas.drawLine(x(0f), y, x(pos), y, track)
+        glow.color = (0x40 shl 24) or (Ui.EMBER and 0x00FFFFFF)
+        canvas.drawCircle(x(pos), y, d(15) * 0.6f, glow)
+        dot.color = Ui.EMBER
+        canvas.drawCircle(x(pos), y, d(10) * 0.6f, dot)
+        dot.color = Ui.ON_ACCENT
+        canvas.drawCircle(x(pos), y, d(4) * 0.6f, dot)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!isEnabled) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                settle?.cancel()
+                downX = e.x
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && abs(e.x - downX) > slop) {
+                    dragging = true
+                    baseX = e.x
+                    basePos = pos
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    onTouch(true)
+                }
+                if (dragging) {
+                    val before = pos.roundToInt()
+                    pos = (basePos + (e.x - baseX) / trackLength() * 100f).coerceIn(0f, 100f)
+                    val now = pos.roundToInt()
+                    if (now != before) {
+                        if (now / 5 != before / 5) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onMove(now)
+                    }
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!dragging) return true
+                dragging = false
+                val target = pos.roundToInt().coerceIn(0, 100)
+                pos = target.toFloat()
+                invalidate()
+                onTouch(false)
+                if (target != value) {
+                    value = target
+                    onChange(target)
+                }
+            }
+        }
+        return true
     }
 }
 

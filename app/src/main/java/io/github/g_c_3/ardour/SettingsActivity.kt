@@ -26,6 +26,7 @@ class SettingsActivity : Activity() {
     }
 
     private var awaitingDefaults = false
+    private val preview by lazy { EffectPreview(this) }
     private val infoSheet = ConfirmSheet(this) { refreshBack() }
     private val picker = PickerSheet(this)
     private var backCallback: Any? = null
@@ -93,14 +94,9 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Darker pages", "Darkens pages that have no dark look of their own, whatever Ardour's theme is. Open pages reload when you change it. Some pages may look odd.", Prefs.DARK_PAGES))
             addView(Ui.divider(this@SettingsActivity))
-            val strength = strengthRow()
-            val gateStrength = { on: Boolean ->
-                strength.alpha = if (on) 1f else 0.4f
-                (strength.tag as? StepSlider)?.isEnabled = on
-            }
-            gateStrength(Prefs.get(this@SettingsActivity, Prefs.TWILIGHT))
-            addView(switchRow("Twilight", "A warm orange tint over every page, easier on the eyes at night. Set how strong it is below. A site can have its own choice in its site settings.", Prefs.TWILIGHT, onChange = gateStrength))
-            addView(strength)
+            addView(effectRow("Twilight", "A warm orange tint over pages, easier on the eyes at night. Slide to set how strong it is: 0% is off, 100% is the deepest tint. The screen shows a preview while you slide. A site can have its own value in its site settings.", Prefs.TWILIGHT_PCT))
+            addView(Ui.divider(this@SettingsActivity))
+            addView(effectRow("Night mode", "Dims the whole screen while a page shows, so it is gentler in the dark. Slide to set how dark: 0% is off, 100% is almost black. The screen shows a preview while you slide. A site can have its own value in its site settings.", Prefs.NIGHT_PCT))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Force zoom", "Pinch to zoom on sites that block it. Applies to pages you open next.", Prefs.FORCE_ZOOM))
             addView(Ui.divider(this@SettingsActivity))
@@ -141,7 +137,7 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Quick Sweep also removes earlier sign-ins", "A long press on the shield sweeps the open page's site at once, Shield Mode on or off. Off: it removes only what the site added since you first opened it in this app run. On: every cookie and all saved data of the site, sign-ins included.", Prefs.QUICK_CLEAN_SIGNINS))
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Stealth", "A Shield tab opened on a fresh start page runs as a separate session, like pure incognito: it starts with no cookies and no sign-ins, never reads or deletes your normal ones, and links opened from it stay in that session. The session is deleted when its tab leaves Shield Mode or closes. Needs a recent WebView; without one, Shield Mode works as before.", Prefs.STEALTH))
+            addView(stealthRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Allow screenshots in Shield Mode", "While Shield Mode is on, screenshots, screen recordings and casting show nothing. Turn this on to allow them. Off by default; Shield Mode off is never blocked.", Prefs.SHIELD_SHOTS))
             addView(Ui.divider(this@SettingsActivity))
@@ -183,7 +179,12 @@ class SettingsActivity : Activity() {
                 insets
             }
         }
-        setContentView(scroll)
+        // The preview of Twilight and Night mode lies over the scrolling page (DECISIONS.md 210).
+        val frame = FrameLayout(this).apply {
+            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        setContentView(frame)
         Ui.styleWindow(window)
         if (savedInstanceState == null) Ui.enter((0 until column.childCount).map { column.getChildAt(it) })
     }
@@ -299,6 +300,21 @@ class SettingsActivity : Activity() {
         ::showInfo,
         buttonWidth = SiteSettingsUi.buttonWidth(this),
     ) { Prefs.setString(this, Prefs.ADDRESS_MODE, it) }
+
+    // Stealth (DECISIONS.md 208, 211): when Shield Mode runs in a separate session with no sign-ins.
+    private fun stealthRow(): View = PickerRow.build(
+        this, picker, "Stealth",
+        "A Stealth session is like pure incognito: it starts with no cookies and no sign-ins, never reads or deletes your normal ones, and links opened from it stay in that session. It is deleted when its tab leaves Shield Mode or closes. Off: Shield Mode works as before. New Tab: only a Shield Mode started on a fresh start page. Enforced: Shield Mode started on any tab closes its page and opens a fresh start page in a Stealth session. Needs a recent WebView; without one, Shield Mode works as before.",
+        "When Shield Mode runs as a separate session with no sign-ins.",
+        listOf(
+            PickOption(Prefs.STEALTH_OFF, "Off", "Shield Mode works as before: your sign-ins stay."),
+            PickOption(Prefs.STEALTH_NEW, "New Tab", "Only when Shield Mode starts on a fresh start page. On a page, Shield Mode works as before."),
+            PickOption(Prefs.STEALTH_ENFORCED, "Enforced", "On any tab: its page is closed and a fresh start page opens as a Stealth session."),
+        ),
+        Prefs.stealthMode(this),
+        ::showInfo,
+        buttonWidth = SiteSettingsUi.buttonWidth(this),
+    ) { Prefs.setString(this, Prefs.STEALTH_MODE, it) }
 
     private fun showInfo(title: String, info: String) = infoSheet.showInfo(title, info)
 
@@ -480,34 +496,39 @@ class SettingsActivity : Activity() {
         }
     }
 
-    // Twilight's strength: a ten-stop slider (10% to 100%) with its value at the end (DECISIONS.md 207). Stored as the stop's number.
-    private fun strengthRow(): View {
+    // Twilight or Night mode on one line: the title with its info button, a slider from 0% to 100% that moves smoothly to any
+    // percent, and the value at the end (DECISIONS.md 209, 210). 0% is off. While it moves, the screen previews both effects.
+    private fun effectRow(label: String, info: String, key: String): View {
         val ctx = this
-        val labels = (1..10).map { "${it * 10}%" }
-        val start = Prefs.getInt(ctx, Prefs.TWILIGHT_LEVEL, 4).coerceIn(0, 9)
+        val start = Prefs.getInt(ctx, key, 0).coerceIn(0, 100)
         val titleWidth = TextView(ctx).run {
             textSize = 16f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            paint.measureText("Strength").toInt() + Ui.dp(ctx, 30)
+            paint.measureText("Night mode").toInt() + Ui.dp(ctx, 30)
         }
         val value = TextView(ctx).apply {
-            text = labels[start]
+            text = "$start%"
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Ui.EMBER)
             gravity = Gravity.CENTER
-            minWidth = Ui.dp(ctx, 44)
+            minWidth = Ui.dp(ctx, 40)
         }
-        val slider = StepSlider(ctx, labels, start, compact = true, onMove = { value.text = labels[it] }) {
-            value.text = labels[it]
-            Prefs.setInt(ctx, Prefs.TWILIGHT_LEVEL, it)
-        }
+        val slider = PercentSlider(
+            ctx, start,
+            onMove = {
+                value.text = "$it%"
+                if (key == Prefs.TWILIGHT_PCT) preview.moveTwilight(it) else preview.moveNight(it)
+            },
+            onTouch = { down ->
+                if (down) preview.begin(Prefs.getInt(ctx, Prefs.TWILIGHT_PCT, 0), Prefs.getInt(ctx, Prefs.NIGHT_PCT, 0)) else preview.end()
+            },
+        ) { Prefs.setInt(ctx, key, it) }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4))
-            tag = slider
-            addView(titleLine("Strength", "How strong the Twilight tint is, from 10% to 100%."), LinearLayout.LayoutParams(titleWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(titleLine(label, info), LinearLayout.LayoutParams(titleWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(slider, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 4) })
             addView(value)
         }

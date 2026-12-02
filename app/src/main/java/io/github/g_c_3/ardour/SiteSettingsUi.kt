@@ -65,21 +65,61 @@ object SiteSettingsUi {
         }
     }
 
-    // A site's own Twilight: Default, Off or one of three strengths (DECISIONS.md 207). The default itself is set in Settings > Browsing.
-    fun addTwilightRow(ctx: Context, sheet: PickerSheet, card: LinearLayout, host: String, session: Boolean, showInfo: (String, String) -> Unit) {
-        val options = listOf(
-            defaultOption().let { PickOption(it.value, it.label, "Follows Twilight in Settings > Browsing.") },
-            PickOption(SiteRules.OFF, "Off", "No tint on this site."),
-            PickOption("3", "Soft", "A faint warm tint."),
-            PickOption("5", "Medium", "A clear warm tint."),
-            PickOption("8", "Strong", "A deep warm tint for late at night."),
-        )
-        val current = SiteRules.siteChoice(ctx, host, SiteRules.TWILIGHT) ?: ""
+    // A site's own Twilight or Night mode (DECISIONS.md 209, 210): the same slider as in Settings, with a round arrow at the end.
+    // The arrow is dim while the site follows the default and lit once the slider has been moved; a tap returns the site to the
+    // default. The screen previews both effects while the slider moves.
+    fun addEffectRow(
+        ctx: Context, card: LinearLayout, host: String, session: Boolean, name: String, label: String, info: String,
+        preview: EffectPreview, showInfo: (String, String) -> Unit,
+    ) {
+        val start = SiteRules.effectPct(ctx, host, name)
+        val titleWidth = TextView(ctx).run {
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            paint.measureText("Night mode").toInt() + Ui.dp(ctx, 30)
+        }
+        val value = TextView(ctx).apply {
+            text = "$start%"
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Ui.EMBER)
+            gravity = Gravity.CENTER
+            minWidth = Ui.dp(ctx, 38)
+        }
+        val refresh = RefreshButton(ctx)
+        refresh.armed = SiteRules.siteChoice(ctx, host, name) != null
+        val slider = PercentSlider(
+            ctx, start,
+            onMove = {
+                value.text = "$it%"
+                if (name == SiteRules.TWILIGHT) preview.moveTwilight(it) else preview.moveNight(it)
+            },
+            onTouch = { down ->
+                if (down) preview.begin(SiteRules.effectPct(ctx, host, SiteRules.TWILIGHT), SiteRules.effectPct(ctx, host, SiteRules.NIGHT)) else preview.end()
+            },
+        ) {
+            SiteRules.setSite(ctx, host, name, it.toString(), session)
+            refresh.armed = true
+        }
+        refresh.setOnClickListener {
+            if (!refresh.armed) return@setOnClickListener
+            SiteRules.setSite(ctx, host, name, null, session)
+            val back = SiteRules.effectPct(ctx, host, name)
+            slider.setValue(back, true)
+            value.text = "$back%"
+            refresh.armed = false
+            preview.flash(SiteRules.effectPct(ctx, host, SiteRules.TWILIGHT), SiteRules.effectPct(ctx, host, SiteRules.NIGHT))
+        }
         card.addView(
-            PickerRow.build(
-                ctx, sheet, "Twilight", "A warm orange tint over the page, easier on the eyes at night.", "A warm orange tint over this site's pages.",
-                options, current, showInfo, buttonWidth(ctx),
-            ) { value -> SiteRules.setSite(ctx, host, SiteRules.TWILIGHT, value.ifEmpty { null }, session) },
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4))
+                addView(PickerRow.titleLine(ctx, label, info, showInfo), LinearLayout.LayoutParams(titleWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(slider, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 4) })
+                addView(value)
+                addView(refresh, LinearLayout.LayoutParams(Ui.dp(ctx, 32), Ui.dp(ctx, 32)))
+            },
         )
     }
 

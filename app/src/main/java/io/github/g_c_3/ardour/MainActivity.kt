@@ -134,7 +134,7 @@ class MainActivity : Activity() {
 
     private val listener: PageListener = object : PageListener {
         override fun onPage(url: String?, canGoBack: Boolean, canGoForward: Boolean) {
-            applyTwilight()
+            applyEffects()
             if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
                 // A page that is still reporting after Home was pressed must not bring the page back over the start screen
                 // (DECISIONS.md 157); only a new load of the owner's does (beginNavigation).
@@ -932,7 +932,7 @@ class MainActivity : Activity() {
         refreshClipboardButtons()
         if (!::pageArea.isInitialized) return
         pageArea.enabledPull = Prefs.get(this, Prefs.PULL)
-        applyTwilight()
+        applyEffects()
         EngineAdapter.maxTabs = Prefs.getInt(this, Prefs.TAB_MAX, 12).coerceIn(1, 26)
         if (::tabStrip.isInitialized) {
             tabStrip.visibility = if (Prefs.get(this, Prefs.TOP_TABS)) View.VISIBLE else View.GONE
@@ -992,12 +992,27 @@ class MainActivity : Activity() {
     }
 
     // A tab that was never navigated shows the start screen; one with a page shows it.
-    // The Twilight tint for the page showing: its site's own choice, else the default; none over the start screen (DECISIONS.md 207).
-    private fun applyTwilight() {
+    // Twilight and Night mode for the page showing: the site's own value, else the default; none over the start screen
+    // (DECISIONS.md 207, 209, 210). Twilight lies over the page; Night mode lies over the whole window, bars included, and is
+    // made on first use.
+    private fun applyEffects() {
         if (!::twilight.isInitialized) return
         val url = EngineAdapter.currentUrl()
         val web = !homeOver && url != null && (url.startsWith("http://") || url.startsWith("https://"))
-        twilight.setStrength(if (web) SiteRules.twilightStrength(this, android.net.Uri.parse(url).host) else 0)
+        val host = if (web) android.net.Uri.parse(url).host else null
+        twilight.setPercent(if (web) SiteRules.effectPct(this, host, SiteRules.TWILIGHT) else 0)
+        val night = if (web) SiteRules.effectPct(this, host, SiteRules.NIGHT) else 0
+        if (night > 0 || nightLayer != null) nightLayer().setPercent(night)
+    }
+
+    private var nightLayer: TwilightOverlay? = null
+
+    private fun nightLayer(): TwilightOverlay {
+        nightLayer?.let { if (it.parent != null) return it }
+        val layer = TwilightOverlay.night(this)
+        (window.decorView as ViewGroup).addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        nightLayer = layer
+        return layer
     }
 
     private fun showTabState() {
@@ -1427,7 +1442,7 @@ class MainActivity : Activity() {
             applySecure()
             button.setOn(true)
             button.contentDescription = "Shield Mode, on"
-            showNotice(if (EngineAdapter.activeTab()?.stealth == true) "Stealth on. A separate session with no sign-ins." else "Shield Mode on. Your sign-ins stay.")
+            showNotice(if (EngineAdapter.activeTab()?.stealth == true) "Stealth mode activated. A separate session with no sign-ins." else "Shield Mode on. Your sign-ins stay.")
             return
         }
         when (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)) {

@@ -5,13 +5,14 @@ import android.content.Context
 import android.graphics.Color
 import android.view.View
 
-// The Twilight tint: a warm orange layer over the page, from faint (strength 1) to strong (10), that fades in and out and lets
-// every touch through (DECISIONS.md 207). It is shown over web pages only.
-class TwilightOverlay(context: Context) : View(context) {
+// A colour layer over the screen that lets every touch through and fades in and out (DECISIONS.md 207, 210). Twilight is the
+// warm orange one over web pages; Night mode is the black one that dims the whole screen. `percent` is 0 (off) to 100: the layer's
+// opacity grows in a line from nothing to `maxAlpha`.
+class TwilightOverlay(context: Context, tint: Int = ORANGE, private val maxAlpha: Float = 0.45f) : View(context) {
     private var shown = 0
 
     init {
-        setBackgroundColor(TINT)
+        setBackgroundColor(tint)
         isClickable = false
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -19,19 +20,27 @@ class TwilightOverlay(context: Context) : View(context) {
         visibility = GONE
     }
 
-    fun setStrength(strength: Int) {
-        val s = strength.coerceIn(0, 10)
-        if (s == shown) return
-        shown = s
-        val target = if (s == 0) 0f else 0.08f + 0.37f * (s / 10f)
+    // `instant`: no fade, for a preview that follows a finger.
+    fun setPercent(percent: Int, instant: Boolean = false) {
+        val p = percent.coerceIn(0, 100)
+        if (p == shown) return
+        shown = p
+        val target = maxAlpha * p / 100f
         animate().cancel()
-        if (s > 0) visibility = VISIBLE
-        val ms = if (ValueAnimator.areAnimatorsEnabled()) 260L else 0L
-        animate().alpha(target).setDuration(ms).withEndAction { if (shown == 0) visibility = GONE }.start()
+        if (p > 0) visibility = VISIBLE
+        if (instant || !ValueAnimator.areAnimatorsEnabled()) {
+            alpha = target
+            if (p == 0) visibility = GONE
+            return
+        }
+        animate().alpha(target).setDuration(260L).withEndAction { if (shown == 0) visibility = GONE }.start()
     }
 
-    private companion object {
+    companion object {
         // A fixed warm orange, not the accent: the tint must not change with the accent colour.
-        val TINT: Int = Color.rgb(255, 138, 26)
+        val ORANGE: Int = Color.rgb(255, 138, 26)
+
+        // Night mode: black, and at 100% dark enough that only a faint screen is left (DECISIONS.md 210).
+        fun night(context: Context) = TwilightOverlay(context, Color.BLACK, 0.92f)
     }
 }

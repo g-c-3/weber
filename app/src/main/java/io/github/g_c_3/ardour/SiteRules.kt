@@ -16,7 +16,8 @@ object SiteRules {
     const val TRACKERS = "trackers"
     const val ADS_LEVEL = "ads_level"
     const val TRACKERS_LEVEL = "trackers_level"
-    const val TWILIGHT = "twilight"
+    const val TWILIGHT = Prefs.TWILIGHT_PCT
+    const val NIGHT = Prefs.NIGHT_PCT
 
     const val LITE = "lite"
     const val STRONG = "strong"
@@ -32,6 +33,7 @@ object SiteRules {
     val BLOCKERS = listOf(ADS, TRACKERS)
     val LEVELS = listOf(ADS_LEVEL, TRACKERS_LEVEL)
     val LEVEL_VALUES = listOf(LITE, STRONG, EXTREME)
+    val EFFECTS = listOf(TWILIGHT, NIGHT)
 
     fun levelLabel(level: String) = level.replaceFirstChar { it.uppercase() }
 
@@ -158,11 +160,11 @@ object SiteRules {
     fun effective(context: Context, host: String?, name: String): String =
         (host?.let { siteChoice(context, it, name) }) ?: globalChoice(context, name)
 
-    // The Twilight strength on `host`: 0 for off, else 1 to 10. A site holds Off or its own strength (DECISIONS.md 207).
-    fun twilightStrength(context: Context, host: String?): Int {
-        val own = host?.let { siteChoice(context, it, TWILIGHT) }
-        if (own != null) return if (own == OFF) 0 else (own.toIntOrNull() ?: 0).coerceIn(0, 10)
-        return if (Prefs.get(context, Prefs.TWILIGHT, false)) Prefs.getInt(context, Prefs.TWILIGHT_LEVEL, 4).coerceIn(0, 9) + 1 else 0
+    // The strength of an effect (TWILIGHT or NIGHT) on `host`, 0 to 100 percent: the site's own value, else the default
+    // (DECISIONS.md 209, 210). A site holds a percent as text.
+    fun effectPct(context: Context, host: String?, name: String): Int {
+        val own = host?.let { siteChoice(context, it, name) }?.toIntOrNull()
+        return (own ?: Prefs.getInt(context, name, 0)).coerceIn(0, 100)
     }
 
     fun levelOf(blocker: String) = if (blocker == ADS) ADS_LEVEL else TRACKERS_LEVEL
@@ -203,18 +205,20 @@ object SiteRules {
         }
     }
 
-    // Every site that holds a choice of its own, sorted.
+    // Every site that holds a choice of its own, sorted. The first Twilight design (207) kept strengths under the name
+    // "twilight"; those are no longer read and do not count.
     fun sitesWithRules(context: Context): List<String> =
-        sites(context).all.keys.mapNotNull { it.substringBefore('|', "").ifEmpty { null } }.distinct().sorted()
+        sites(context).all.keys.filter { it.substringAfter('|', "") != "twilight" }
+            .mapNotNull { it.substringBefore('|', "").ifEmpty { null } }.distinct().sorted()
 
     fun clearSite(context: Context, host: String, sessionOnly: Boolean = false) {
         if (sessionOnly) {
-            for (name in PERMISSIONS + BLOCKERS + LEVELS + TWILIGHT) sessionChoices[key(host) + "|" + name] = ""
+            for (name in PERMISSIONS + BLOCKERS + LEVELS + EFFECTS) sessionChoices[key(host) + "|" + name] = ""
             changed()
             return
         }
         val edit = sites(context).edit()
-        for (name in PERMISSIONS + BLOCKERS + LEVELS + TWILIGHT) edit.remove(key(host) + "|" + name)
+        for (name in PERMISSIONS + BLOCKERS + LEVELS + EFFECTS) edit.remove(key(host) + "|" + name)
         edit.apply()
         changed()
     }

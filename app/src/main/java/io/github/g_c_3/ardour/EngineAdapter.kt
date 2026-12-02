@@ -1309,9 +1309,21 @@ object EngineAdapter {
     // Returns true when the tab's view was ended for a Stealth session and must be built again with `select` (DECISIONS.md 208).
     fun startShield(tab: Tab): Boolean {
         tab.shield = true
-        if (tab.blank && !tab.stealth && stealthWanted()) {
+        val mode = stealthMode()
+        // New Tab: only a fresh start page. Enforced: any tab, which loses its page and starts again as a fresh start page (DECISIONS.md 211).
+        if (!tab.stealth && (mode == Prefs.STEALTH_ENFORCED || (mode == Prefs.STEALTH_NEW && tab.blank))) {
             tab.stealth = true
             var rebuild = false
+            if (!tab.blank) {
+                rebuild = true
+                tab.hosts.clear()
+                tab.blank = true
+                tab.url = null
+                tab.title = null
+                tab.home = false
+                tab.startBack = false
+                tab.savedState = null
+            }
             tab.engineView?.let { view ->
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
@@ -1333,9 +1345,10 @@ object EngineAdapter {
         return false
     }
 
-    private fun stealthWanted(): Boolean {
-        val context = appContext ?: return false
-        return Prefs.get(context, Prefs.STEALTH, false) && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+    // The Stealth setting, Off when the engine cannot keep separate profiles.
+    private fun stealthMode(): String {
+        val context = appContext ?: return Prefs.STEALTH_OFF
+        return if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) Prefs.stealthMode(context) else Prefs.STEALTH_OFF
     }
 
     // A profile left over from an earlier run is deleted before any view exists, when the engine has not loaded it (DECISIONS.md 208).

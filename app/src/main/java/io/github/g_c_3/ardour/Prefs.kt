@@ -12,9 +12,12 @@ object Prefs {
     const val ADDRESS_SELECT = "select"
     const val ADDRESS_DEFAULT = ADDRESS_SELECT // DECISIONS.md 196
     const val FADE_PAGES = "fade_pages"
-    const val TWILIGHT = "twilight" // warm tint over pages, off by default (DECISIONS.md 207)
-    const val TWILIGHT_LEVEL = "twilight_level" // stop 0 to 9, strength 10% to 100%
-    const val STEALTH = "stealth" // a Shield tab on a fresh start page runs in its own session (DECISIONS.md 208); off by default
+    const val TWILIGHT_PCT = "twilight_pct" // warm tint over pages, 0 (off, the default) to 100 percent (DECISIONS.md 207, 209)
+    const val NIGHT_PCT = "night_pct" // dimming of the screen, 0 (off, the default) to 100 percent (DECISIONS.md 210)
+    const val STEALTH_MODE = "stealth_mode" // when Shield Mode runs in its own session: STEALTH_OFF (default), STEALTH_NEW or STEALTH_ENFORCED (DECISIONS.md 208, 211)
+    const val STEALTH_OFF = "off"
+    const val STEALTH_NEW = "newtab"
+    const val STEALTH_ENFORCED = "enforced"
     const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val ICON_DARK = "icon_dark"
     const val TAB_MAX = "tab_max" // the most tabs open at once, 1 to 26 (DECISIONS.md 181)
@@ -61,6 +64,10 @@ object Prefs {
     fun getInt(context: Context, key: String, default: Int): Int = store(context).getInt(key, default)
 
     fun setInt(context: Context, key: String, value: Int) = store(context).edit().putInt(key, value).apply()
+
+    fun stealthMode(context: Context): String =
+        // The first design (208) was a switch kept under "stealth": left on, it counts as New Tab until a choice is made.
+        store(context).getString(STEALTH_MODE, null) ?: if (store(context).getBoolean("stealth", false)) STEALTH_NEW else STEALTH_OFF
 
     fun getString(context: Context, key: String, default: String): String = store(context).getString(key, default) ?: default
 

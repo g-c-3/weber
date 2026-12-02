@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -28,6 +29,7 @@ class SiteSettingsActivity : Activity() {
 
     private val infoSheet = ConfirmSheet(this) { refreshBack() }
     private val picker = PickerSheet(this)
+    private val preview by lazy { EffectPreview(this) }
     private var backCallback: Any? = null
     private var searchField: SearchField? = null
     private var siteCard: LinearLayout? = null
@@ -69,7 +71,12 @@ class SiteSettingsActivity : Activity() {
                 insets
             }
         }
-        setContentView(scroll)
+        // The preview of Twilight and Night mode lies over the scrolling page (DECISIONS.md 210).
+        val frame = FrameLayout(this).apply {
+            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        setContentView(frame)
         Ui.styleWindow(window)
         if (savedInstanceState == null) Ui.enter((0 until column.childCount).map { column.getChildAt(it) })
     }
@@ -157,7 +164,19 @@ class SiteSettingsActivity : Activity() {
         }
         column.addView(Ui.sectionLabel(this, "Display"))
         column.addView(
-            Ui.card(this).apply { SiteSettingsUi.addTwilightRow(this@SiteSettingsActivity, picker, this, host, session, show) },
+            Ui.card(this).apply {
+                SiteSettingsUi.addEffectRow(
+                    this@SiteSettingsActivity, this, host, session, SiteRules.TWILIGHT, "Twilight",
+                    "A warm orange tint over this site's pages. Slide to set how strong it is: 0% is off. The arrow at the end is dim while the site follows the app's value; it lights when you move the slider, and a tap returns the site to the app's value.",
+                    preview, show,
+                )
+                addView(Ui.divider(this@SiteSettingsActivity))
+                SiteSettingsUi.addEffectRow(
+                    this@SiteSettingsActivity, this, host, session, SiteRules.NIGHT, "Night mode",
+                    "Dims the whole screen while this site shows. Slide to set how dark: 0% is off. The arrow at the end is dim while the site follows the app's value; it lights when you move the slider, and a tap returns the site to the app's value.",
+                    preview, show,
+                )
+            },
             wide,
         )
         column.addView(

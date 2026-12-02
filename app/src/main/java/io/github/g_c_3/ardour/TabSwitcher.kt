@@ -24,6 +24,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+private const val PICTURE_VEIL = 0x1C3A3A44 // light mode: a grey veil over a tab picture (DECISIONS.md 212)
+
 // The open tabs over the whole browser screen (DECISIONS.md 162, 163): a translucent sheet that fades in from the bottom.
 // At the top two buttons, the tab square with the number of tabs (all) and the ember shield with the number of Shield
 // tabs, filter the list; a + at the right adds a tab, a long press on it a Shield tab. Cards show a picture of the page.
@@ -571,6 +573,10 @@ private class TabCard(
             letter.textSize = Ui.textPx(context, 22f)
             canvas.drawText(initialOf(), pill.centerX(), pill.centerY() - (letter.ascent() + letter.descent()) / 2f, letter)
         }
+        if (!Ui.dark) {
+            fill.color = PICTURE_VEIL
+            canvas.drawRect(pill, fill)
+        }
         canvas.restore()
         val left = pill.right + d(12)
         val room = (box.right - pad - (if (item.shield) d(30) else 0f) - left).coerceAtLeast(1f)
@@ -620,6 +626,10 @@ private class TabCard(
             letter.textSize = Ui.textPx(context, 44f)
             val cy = (box.top + pictureBottom) / 2f
             canvas.drawText(initialOf(), box.centerX(), cy - (letter.ascent() + letter.descent()) / 2f, letter)
+        }
+        if (!Ui.dark) {
+            fill.color = PICTURE_VEIL
+            canvas.drawRect(box.left, box.top, box.right, pictureBottom, fill)
         }
         fill.clearShadowLayer()
         fill.color = Ui.CARD
