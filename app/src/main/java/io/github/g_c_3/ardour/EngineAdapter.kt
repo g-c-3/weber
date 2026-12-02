@@ -636,6 +636,7 @@ object EngineAdapter {
             tab.savedState = null
         }
         WebBridge.stopSpeakingExcept(view)
+        Listen.stopUnless(tab)
         activeTab = tab
         webView = view
         return view
@@ -904,6 +905,7 @@ object EngineAdapter {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 releaseHold(view, "started")
                 WebBridge.stopSpeaking(view)
+                if (view === webView) Listen.stop()
                 // Only web pages count as loading; an address handed to another app must not leave the bar running.
                 val scheme = url?.substringBefore(':', "")
                 if (view !== webView) {
@@ -1233,6 +1235,16 @@ object EngineAdapter {
 
     // Reader mode: loads the rest of the page's text, then runs the extraction script. The callback (UI thread) gets the
     // JSON string literal the engine returns, "null", or null when there is no view.
+    // The language tag the page declares for itself, or empty text (Listen reads in it when the phone can).
+    fun pageLanguage(onResult: (String) -> Unit) {
+        val view = webView
+        if (view == null) {
+            onResult("")
+            return
+        }
+        view.evaluateJavascript("(document.documentElement.lang||'')") { raw -> onResult(raw?.trim('"')?.take(35) ?: "") }
+    }
+
     fun extractArticle(onResult: (String?) -> Unit) {
         val view = webView
         if (view == null) {

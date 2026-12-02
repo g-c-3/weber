@@ -189,7 +189,7 @@ object WebBridge {
     }
 
     // Pieces no longer than `limit`, cut at a space or a full stop where there is one.
-    private fun chunk(text: String, limit: Int): List<String> {
+    fun chunk(text: String, limit: Int): List<String> {
         val out = ArrayList<String>()
         var rest = text.trim()
         while (rest.length > limit) {

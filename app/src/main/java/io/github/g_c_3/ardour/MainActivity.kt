@@ -312,6 +312,8 @@ class MainActivity : Activity() {
         saveTabState()
         if (finding) closeFind()
         if (reader != null) closeReader()
+        Listen.stop()
+        hideListenBar()
         sheet.dismiss()
         widthAnim?.cancel()
         noticeView = null
@@ -1218,6 +1220,10 @@ class MainActivity : Activity() {
                 MenuItem("Share", enabled = hasPage) { share() },
                 MenuItem("Find in page", enabled = hasPage) { openFind() },
                 MenuItem("Reader mode", enabled = hasPage && errorView.visibility != View.VISIBLE) { openReader() },
+                MenuItem(
+                    if (Listen.phase != Listen.Phase.IDLE) "Stop listening" else "Listen",
+                    enabled = hasPage && errorView.visibility != View.VISIBLE,
+                ) { toggleListen() },
                 MenuItem("Print or save as PDF", enabled = hasPage) { printPage() },
                 MenuItem("Desktop site", toggle = EngineAdapter.desktopSite, dividerBefore = true) {
                     EngineAdapter.setDesktopSite(!EngineAdapter.desktopSite, hasPage)
@@ -1316,6 +1322,80 @@ class MainActivity : Activity() {
                 view.setArticle(article)
             }
         }
+    }
+
+    // Listen (DECISIONS.md 221): the page's main text, found the way Reader mode finds it, read aloud with a player over the page.
+    private var listenBar: ListenBar? = null
+
+    private fun toggleListen() {
+        if (Listen.phase != Listen.Phase.IDLE) {
+            Listen.stop()
+            return
+        }
+        if (listenBar != null) return // still preparing
+        val tab = EngineAdapter.activeTab() ?: return
+        val known = cachedArticle?.takeIf { cachedLoadId == loadId }
+        showListenBar()
+        if (known != null) {
+            beginListen(known, tab)
+            return
+        }
+        EngineAdapter.extractArticle { raw ->
+            if (isDestroyed || isFinishing || listenBar == null) return@extractArticle
+            val article = Article.parse(raw)
+            if (article != null && article.readable) {
+                if (!loading) {
+                    cachedArticle = article
+                    cachedLoadId = loadId
+                }
+                beginListen(article, tab)
+            } else {
+                hideListenBar()
+                showNotice("Nothing to listen to on this page")
+            }
+        }
+    }
+
+    private fun beginListen(article: Article, tab: Any) {
+        EngineAdapter.pageLanguage { lang ->
+            if (isDestroyed || isFinishing || listenBar == null || EngineAdapter.activeTab() !== tab) {
+                hideListenBar()
+                return@pageLanguage
+            }
+            Listen.start(this, article, lang, tab)
+            if (Listen.phase == Listen.Phase.IDLE) {
+                hideListenBar()
+                showNotice("Nothing to listen to on this page")
+            }
+        }
+    }
+
+    // The bar shows at once, "preparing" while the text is gathered; it goes when Listen ends, however it ends.
+    private fun showListenBar() {
+        if (listenBar != null) return
+        val bar = ListenBar(this, onSpeed = { Listen.cycleSpeed(this) }, onClose = { if (Listen.phase == Listen.Phase.IDLE) hideListenBar() else Listen.stop() })
+        listenBar = bar
+        Listen.onChange = ::onListenChanged
+        val lp = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        lp.bottomMargin = rootLayout.paddingBottom + Ui.dp(this, 20)
+        lp.marginStart = Ui.dp(this, 16)
+        lp.marginEnd = Ui.dp(this, 16)
+        findViewById<ViewGroup>(android.R.id.content).addView(bar, lp)
+        bar.alpha = 0f
+        bar.translationY = Ui.dp(this, 40).toFloat()
+        bar.animate().alpha(1f).translationY(0f).setDuration(260L).start()
+        // Until Listen has started, the bar shows the preparing state.
+    }
+
+    private fun hideListenBar() {
+        val bar = listenBar ?: return
+        listenBar = null
+        bar.animate().alpha(0f).translationY(Ui.dp(this, 40).toFloat()).setDuration(200L)
+            .withEndAction { (bar.parent as? ViewGroup)?.removeView(bar) }.start()
+    }
+
+    private fun onListenChanged() {
+        if (Listen.phase == Listen.Phase.IDLE) hideListenBar() else listenBar?.refresh()
     }
 
     // Long press on the reader's title: copies a report about the page's structure and slow requests (no page text).
@@ -1739,6 +1819,8 @@ class MainActivity : Activity() {
         Clipboard.unwatch(this, clipListener)
         if (::searchBlock.isInitialized) searchBlock.stopVoice()
         WebBridge.release()
+        Listen.stop()
+        hideListenBar()
         super.onPause()
     }
 
