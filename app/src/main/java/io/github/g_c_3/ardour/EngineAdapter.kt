@@ -635,6 +635,7 @@ object EngineAdapter {
             tab.savedState?.let { made.restoreState(it) }
             tab.savedState = null
         }
+        WebBridge.stopSpeakingExcept(view)
         activeTab = tab
         webView = view
         return view

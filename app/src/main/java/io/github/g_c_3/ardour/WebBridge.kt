@@ -210,6 +210,11 @@ object WebBridge {
         if (says.values.any { it.owner === owner }) cancelAll("canceled")
     }
 
+    // Another tab becomes the open one: reading that belongs to any other page stops (DECISIONS.md 218).
+    fun stopSpeakingExcept(owner: Any) {
+        if (says.values.any { it.owner !== owner }) cancelAll("canceled")
+    }
+
     // The app leaves the screen: reading stops and the speech service is let go.
     fun release() {
         if (tts == null) return
