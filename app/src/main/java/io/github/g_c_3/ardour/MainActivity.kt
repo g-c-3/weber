@@ -932,6 +932,7 @@ class MainActivity : Activity() {
         refreshClipboardButtons()
         if (!::pageArea.isInitialized) return
         pageArea.enabledPull = Prefs.get(this, Prefs.PULL)
+        EngineAdapter.refreshIdentity(this)
         applyEffects()
         EngineAdapter.maxTabs = Prefs.getInt(this, Prefs.TAB_MAX, 12).coerceIn(1, 26)
         if (::tabStrip.isInitialized) {

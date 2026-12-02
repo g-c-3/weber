@@ -103,6 +103,8 @@ class SettingsActivity : Activity() {
             addView(switchRow("Wrap text when zoomed", "Pinch changes the text size and fits it to the screen width instead of scaling the page. Replaces force zoom.", Prefs.WRAP))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Third-party cookies", "Lets content embedded in a page, such as ads and sign-in frames, set cookies. This also lets those sites recognise you across the pages that embed them. Off by default; some sites need them to work. Applies to pages you open next.", Prefs.THIRD_PARTY))
+            addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
         }
         column.addView(browsing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Site settings"))

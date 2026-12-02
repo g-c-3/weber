@@ -1036,6 +1036,29 @@ object EngineAdapter {
         return view
     }
 
+    // The reduced agent Chrome itself sends (DECISIONS.md 214): the phone's model and firmware build become "Android 10; K",
+    // the WebView markers (`wv`, `Version/4.0`) go, and the engine version keeps only its major number.
+    private fun reducedAgent(full: String): String =
+        full.replace(Regex("\\(Linux; Android[^)]*\\)"), "(Linux; Android 10; K)")
+            .replace(" Version/4.0", "")
+            .replace(Regex("Chrome/(\\d+)\\.[\\d.]+"), "Chrome/\$1.0.0.0")
+
+    // The matching client hints: no model, and no "Android WebView" brand. The brand list keeps Chromium and the filler brand.
+    private fun reducedMetadata(o: UserAgentMetadata): UserAgentMetadata =
+        UserAgentMetadata.Builder(o)
+            .setBrandVersionList(o.brandVersionList.filter { it.brand != "Android WebView" })
+            .setModel("")
+            .build()
+
+    // The reduced or full identity that was last applied; a change in Settings is applied to every open tab (DECISIONS.md 214).
+    private var identityReduced: Boolean? = null
+
+    fun refreshIdentity(context: Context) {
+        val now = Prefs.get(context, Prefs.HIDE_DEVICE, true)
+        if (identityReduced == null || identityReduced == now) return
+        for (tab in tabList) tab.engineView?.let { applyDesktop(it) }
+    }
+
     // Desktop agent: the phone's own string with the Android token and "Mobile" removed; the engine version is kept.
     private fun desktopAgent(mobile: String): String =
         mobile.replace(Regex("\\(Linux; Android[^)]*\\)"), "(X11; Linux x86_64)").replace(" Mobile", "")
@@ -1043,7 +1066,9 @@ object EngineAdapter {
     // The user-agent string and the client hints sent with every request (mobile or not, platform) must agree: many
     // sites decide on the hints, not the string (DECISIONS.md 74).
     private fun applyDesktop(view: WebView) {
-        val base = defaultAgent
+        val reduce = Prefs.get(view.context, Prefs.HIDE_DEVICE, true)
+        identityReduced = reduce
+        val base = defaultAgent?.let { if (reduce) reducedAgent(it) else it }
         view.settings.apply {
             userAgentString = if (desktopSite && base != null) desktopAgent(base) else base
         }
@@ -1060,7 +1085,8 @@ object EngineAdapter {
         Trace.log("ENGINE", "applied desktop=$desktopSite script=${desktopViewportScript != null} agent=${view.settings.userAgentString}")
         val original = defaultMetadata ?: return
         try {
-            WebSettingsCompat.setUserAgentMetadata(view.settings, if (desktopSite) desktopMetadata(original) else original)
+            val shown = if (reduce) reducedMetadata(original) else original
+            WebSettingsCompat.setUserAgentMetadata(view.settings, if (desktopSite) desktopMetadata(shown) else shown)
         } catch (e: Exception) {
             // Hints stay as they were; the user-agent string still changed.
             Trace.log("ENGINE", "client hints not changed: ${e.javaClass.simpleName}")

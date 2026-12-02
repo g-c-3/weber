@@ -14,6 +14,7 @@ object Prefs {
     const val FADE_PAGES = "fade_pages"
     const val TWILIGHT_PCT = "twilight_pct" // warm tint over pages, 0 (off, the default) to 100 percent (DECISIONS.md 207, 209)
     const val NIGHT_PCT = "night_pct" // dimming of the screen, 0 (off, the default) to 100 percent (DECISIONS.md 210)
+    const val HIDE_DEVICE = "hide_device_details" // sites see a reduced agent and client hints, not the phone model and build; on by default (DECISIONS.md 214)
     const val STEALTH_MODE = "stealth_mode" // when Shield Mode runs in its own session: STEALTH_OFF (default), STEALTH_NEW or STEALTH_ENFORCED (DECISIONS.md 208, 211)
     const val STEALTH_OFF = "off"
     const val STEALTH_NEW = "newtab"
