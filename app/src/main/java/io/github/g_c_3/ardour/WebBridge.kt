@@ -238,7 +238,10 @@ var n=0,sh={},sp={};
 function act(){var u=navigator.userActivation;return !u||u.isActive;}
 function ever(){var u=navigator.userActivation;return !u||u.hasBeenActive;}
 function send(o){B.postMessage(JSON.stringify(o));}
-function def(o,k,v){try{Object.defineProperty(o,k,{value:v,writable:true,configurable:true,enumerable:true});}catch(x){return;}}
+var nat=new WeakMap(),ts=Function.prototype.toString;
+function mask(f,k){nat.set(f,"function "+k+"() { [native code] }");try{Object.defineProperty(f,"name",{value:k,configurable:true});}catch(x){return;}}
+function def(o,k,v,hid){if(typeof v==="function")mask(v,k);try{Object.defineProperty(o,k,{value:v,writable:true,configurable:true,enumerable:!hid});}catch(x){return;}}
+def(Function.prototype,"toString",function(){var r=nat.get(this);return r!==undefined?r:ts.call(this);},true);
 function fire(u,t,e){try{u.dispatchEvent(e||new Event(t));}catch(x){return;}}
 B.onmessage=function(ev){var m;try{m=JSON.parse(ev.data);}catch(x){return;}
 if(m.t==="share"){var p=sh[m.id];delete sh[m.id];if(p){if(m.s==="ok")p.ok();else p.no(new DOMException("Share was not completed","AbortError"));}}
@@ -273,6 +276,7 @@ speak:function(u){if(!u)return;if(!ever()){Promise.resolve().then(function(){var
 var id=++n;sp[id]=u;send({t:"speak",id:id,text:String(u.text||""),lang:String(u.lang||(u.voice&&u.voice.lang)||navigator.language||""),rate:u.rate,pitch:u.pitch,volume:u.volume});},
 cancel:function(){send({t:"cancel"});},pause:function(){},resume:function(){},
 getVoices:function(){return [voice];},onvoiceschanged:null,addEventListener:function(){},removeEventListener:function(){}};
+["speak","cancel","pause","resume","getVoices","addEventListener","removeEventListener"].forEach(function(k){mask(synth[k],k);});
 def(window,"speechSynthesis",synth);}
 """
 }
