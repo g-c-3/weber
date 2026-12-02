@@ -52,6 +52,7 @@ object WebBridge {
         } catch (_: JSONException) {
             return // not from the script
         }
+        Trace.log("BRIDGE", "message t=${o.optString("t")} scheme=${origin.scheme}")
         main.post {
             when (o.optString("t")) {
                 "share" -> if (Prefs.get(context, Prefs.WEB_SHARE, true)) share(context, o, reply)
@@ -102,6 +103,7 @@ object WebBridge {
     private val progress = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) {
             val key = utteranceId?.substringBefore(':') ?: return
+            Trace.log("BRIDGE", "engine start")
             main.post {
                 val say = says[key] ?: return@post
                 if (!say.started) {
@@ -113,6 +115,7 @@ object WebBridge {
 
         override fun onDone(utteranceId: String?) {
             val key = utteranceId?.substringBefore(':') ?: return
+            Trace.log("BRIDGE", "engine done")
             main.post {
                 val say = says[key] ?: return@post
                 say.left--
@@ -130,6 +133,7 @@ object WebBridge {
 
         private fun failed(utteranceId: String?) {
             val key = utteranceId?.substringBefore(':') ?: return
+            Trace.log("BRIDGE", "engine error")
             main.post {
                 val say = says.remove(key) ?: return@post
                 answer(say.reply, "ev", say.jsId, "error")
@@ -173,6 +177,7 @@ object WebBridge {
         val key = "a${++counter}"
         val longest = (TextToSpeech.getMaxSpeechInputLength() - 1).coerceIn(500, 3900)
         val chunks = chunk(text, longest)
+        Trace.log("BRIDGE", "speak chars=${text.length} chunks=${chunks.size} lang=$tag")
         says[key] = Say(owner, reply, id, chunks.size, false)
         withEngine(context) { engine ->
             if (engine.setLanguage(Locale.forLanguageTag(tag)) < TextToSpeech.LANG_AVAILABLE) engine.setLanguage(Locale.getDefault())
@@ -199,6 +204,7 @@ object WebBridge {
     }
 
     private fun cancelAll(status: String) {
+        Trace.log("BRIDGE", "stop says=${says.size} status=$status engine=${tts != null}")
         tts?.stop()
         val all = says.values.toList()
         says.clear()
@@ -212,11 +218,13 @@ object WebBridge {
 
     // Another tab becomes the open one: reading that belongs to any other page stops (DECISIONS.md 218).
     fun stopSpeakingExcept(owner: Any) {
+        Trace.log("BRIDGE", "tab change says=${says.size}")
         if (says.values.any { it.owner !== owner }) cancelAll("canceled")
     }
 
     // The app leaves the screen: reading stops and the speech service is let go.
     fun release() {
+        Trace.log("BRIDGE", "app left the screen engine=${tts != null} says=${says.size}")
         if (tts == null) return
         cancelAll("canceled")
         tts?.shutdown()
