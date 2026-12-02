@@ -1735,6 +1735,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         Clipboard.unwatch(this, clipListener)
         if (::searchBlock.isInitialized) searchBlock.stopVoice()
+        WebBridge.release()
         super.onPause()
     }
 

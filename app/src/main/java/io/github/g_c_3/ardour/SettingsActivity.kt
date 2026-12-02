@@ -107,6 +107,10 @@ class SettingsActivity : Activity() {
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Trim language list", "Pages that read your list of languages see only the main one, so the list does not single you out. A page's own script is changed; the language header the engine sends with every request is not. Open pages change when they load again. Off by default.", Prefs.TRIM_LANGUAGES))
+            addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Share from pages", "Lets a page open your phone's share sheet when you tap its share button. The page only asks: you pick where it goes, and nothing is sent until you do. Sites that offer a share button then use it instead of a copy link. Open pages change when they load again. On by default.", Prefs.WEB_SHARE, true))
+            addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Read aloud for pages", "Lets a page read text aloud through your phone's speech service, after you have tapped the page. Reading stops when the page changes or the app leaves the screen. Ardour sends nothing itself; the phone's speech service does the speaking and may use the network for some voices, which Ardour does not control. Pages see one voice named Default. Open pages change when they load again. On by default.", Prefs.WEB_SPEECH, true))
         }
         column.addView(browsing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Site settings"))

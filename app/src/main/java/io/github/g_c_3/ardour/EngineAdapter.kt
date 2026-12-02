@@ -902,6 +902,7 @@ object EngineAdapter {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 releaseHold(view, "started")
+                WebBridge.stopSpeaking(view)
                 // Only web pages count as loading; an address handed to another app must not leave the bar running.
                 val scheme = url?.substringBefore(':', "")
                 if (view !== webView) {
@@ -1055,10 +1056,46 @@ object EngineAdapter {
     private var languagesTrimmed: Boolean? = null
     private val languageScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
 
+    private val bridgeListening = java.util.WeakHashMap<WebView, Boolean>()
+    private val bridgeScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+
+    // Web Share and speech reading for pages (DECISIONS.md 216): one message listener and the script that makes the two APIs.
+    // The logic is in WebBridge; the engine calls are here.
+    private fun applyBridge(view: WebView) {
+        val context = view.context
+        WebBridge.markApplied(context)
+        val share = Prefs.get(context, Prefs.WEB_SHARE, true)
+        val speech = Prefs.get(context, Prefs.WEB_SPEECH, true)
+        bridgeScripts.remove(view)?.remove()
+        if (!share && !speech) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) return
+        try {
+            if (bridgeListening.put(view, true) == null) {
+                // "*" is the only rule that reaches every https site; each message is checked in WebBridge.
+                WebViewCompat.addWebMessageListener(view, WebBridge.name, setOf("*")) { v, message, origin, _, reply ->
+                    WebBridge.handle(v.context, message.data, origin, v) { text ->
+                        try {
+                            reply.postMessage(text)
+                        } catch (_: IllegalStateException) {
+                            // The frame is gone.
+                        }
+                    }
+                }
+            }
+            bridgeScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, WebBridge.script(share, speech), setOf("*"))
+        } catch (_: IllegalArgumentException) {
+            // A rule or name was refused; pages keep working without these two features.
+            bridgeListening.remove(view)
+            Trace.log("ENGINE", "web bridge refused")
+        }
+    }
+
     // The language list a page reads (DECISIONS.md 215): `navigator.languages` holds only the page's main language. A script
     // can change what the page's own script reads, not the Accept-Language header the engine sends. Best effort; off by default.
     private const val TRIM_LANGUAGES_JS = "(function(){try{var l=navigator.language;if(!l)return;var a=Object.freeze([l]);" +
-        "Object.defineProperty(Navigator.prototype,'languages',{get:function(){return a;},configurable:true,enumerable:true});}catch(e){}})();"
+        "Object.defineProperty(Navigator.prototype,'languages',{get:function(){return a;},configurable:true,enumerable:true});}catch(e){return;}})();"
 
     private fun applyLanguages(view: WebView) {
         val on = Prefs.get(view.context, Prefs.TRIM_LANGUAGES)
@@ -1077,7 +1114,7 @@ object EngineAdapter {
     fun refreshIdentity(context: Context) {
         val reduced = Prefs.get(context, Prefs.HIDE_DEVICE, true)
         val trimmed = Prefs.get(context, Prefs.TRIM_LANGUAGES)
-        if ((identityReduced == null || identityReduced == reduced) && (languagesTrimmed == null || languagesTrimmed == trimmed)) return
+        if ((identityReduced == null || identityReduced == reduced) && (languagesTrimmed == null || languagesTrimmed == trimmed) && !WebBridge.changed(context)) return
         for (tab in tabList) tab.engineView?.let { applyDesktop(it) }
     }
 
@@ -1091,6 +1128,7 @@ object EngineAdapter {
         val reduce = Prefs.get(view.context, Prefs.HIDE_DEVICE, true)
         identityReduced = reduce
         applyLanguages(view)
+        applyBridge(view)
         val base = defaultAgent?.let { if (reduce) reducedAgent(it) else it }
         view.settings.apply {
             userAgentString = if (desktopSite && base != null) desktopAgent(base) else base

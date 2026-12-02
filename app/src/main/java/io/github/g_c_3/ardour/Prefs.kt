@@ -16,6 +16,8 @@ object Prefs {
     const val NIGHT_PCT = "night_pct" // dimming of the screen, 0 (off, the default) to 100 percent (DECISIONS.md 210)
     const val HIDE_DEVICE = "hide_device_details" // sites see a reduced agent and client hints, not the phone model and build; on by default (DECISIONS.md 214)
     const val TRIM_LANGUAGES = "trim_languages" // pages read one language, not the whole list, through a script; off by default (DECISIONS.md 215)
+    const val WEB_SHARE = "web_share" // navigator.share and canShare for pages, on by default (DECISIONS.md 216)
+    const val WEB_SPEECH = "web_speech" // speechSynthesis for pages through the phone's speech service, on by default (DECISIONS.md 216)
     const val STEALTH_MODE = "stealth_mode" // when Shield Mode runs in its own session: STEALTH_OFF (default), STEALTH_NEW or STEALTH_ENFORCED (DECISIONS.md 208, 211)
     const val STEALTH_OFF = "off"
     const val STEALTH_NEW = "newtab"
