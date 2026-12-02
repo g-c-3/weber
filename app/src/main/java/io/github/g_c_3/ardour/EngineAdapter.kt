@@ -1052,10 +1052,32 @@ object EngineAdapter {
 
     // The reduced or full identity that was last applied; a change in Settings is applied to every open tab (DECISIONS.md 214).
     private var identityReduced: Boolean? = null
+    private var languagesTrimmed: Boolean? = null
+    private val languageScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
 
+    // The language list a page reads (DECISIONS.md 215): `navigator.languages` holds only the page's main language. A script
+    // can change what the page's own script reads, not the Accept-Language header the engine sends. Best effort; off by default.
+    private const val TRIM_LANGUAGES_JS = "(function(){try{var l=navigator.language;if(!l)return;var a=Object.freeze([l]);" +
+        "Object.defineProperty(Navigator.prototype,'languages',{get:function(){return a;},configurable:true,enumerable:true});}catch(e){}})();"
+
+    private fun applyLanguages(view: WebView) {
+        val on = Prefs.get(view.context, Prefs.TRIM_LANGUAGES)
+        languagesTrimmed = on
+        languageScripts.remove(view)?.remove()
+        if (!on || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        try {
+            languageScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, TRIM_LANGUAGES_JS, setOf("*"))
+        } catch (_: IllegalArgumentException) {
+            // The origin rule was refused; pages keep their full list.
+            Trace.log("ENGINE", "language script refused")
+        }
+    }
+
+    // A change of either switch in Settings is applied to every open tab when the browser comes back to the screen.
     fun refreshIdentity(context: Context) {
-        val now = Prefs.get(context, Prefs.HIDE_DEVICE, true)
-        if (identityReduced == null || identityReduced == now) return
+        val reduced = Prefs.get(context, Prefs.HIDE_DEVICE, true)
+        val trimmed = Prefs.get(context, Prefs.TRIM_LANGUAGES)
+        if ((identityReduced == null || identityReduced == reduced) && (languagesTrimmed == null || languagesTrimmed == trimmed)) return
         for (tab in tabList) tab.engineView?.let { applyDesktop(it) }
     }
 
@@ -1068,6 +1090,7 @@ object EngineAdapter {
     private fun applyDesktop(view: WebView) {
         val reduce = Prefs.get(view.context, Prefs.HIDE_DEVICE, true)
         identityReduced = reduce
+        applyLanguages(view)
         val base = defaultAgent?.let { if (reduce) reducedAgent(it) else it }
         view.settings.apply {
             userAgentString = if (desktopSite && base != null) desktopAgent(base) else base
