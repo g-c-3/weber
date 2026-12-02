@@ -24,7 +24,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-private const val PICTURE_VEIL = 0x1C3A3A44 // light mode: a grey veil over a tab picture (DECISIONS.md 212)
+private const val PICTURE_VEIL = 0x383A3A44 // light mode: a grey veil over a tab picture (DECISIONS.md 212)
 
 // The open tabs over the whole browser screen (DECISIONS.md 162, 163): a translucent sheet that fades in from the bottom.
 // At the top two buttons, the tab square with the number of tabs (all) and the ember shield with the number of Shield
@@ -512,6 +512,8 @@ private class TabCard(
     private val onShut: () -> Unit,
 ) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    // A paint of its own for the veil: `fill` may carry the active card's glow, which would show through the veil (DECISIONS.md 212, 220).
+    private val veil = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PICTURE_VEIL }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val picture = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val letter = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -574,8 +576,7 @@ private class TabCard(
             canvas.drawText(initialOf(), pill.centerX(), pill.centerY() - (letter.ascent() + letter.descent()) / 2f, letter)
         }
         if (!Ui.dark) {
-            fill.color = PICTURE_VEIL
-            canvas.drawRect(pill, fill)
+            canvas.drawRect(pill, veil)
         }
         canvas.restore()
         val left = pill.right + d(12)
@@ -628,8 +629,7 @@ private class TabCard(
             canvas.drawText(initialOf(), box.centerX(), cy - (letter.ascent() + letter.descent()) / 2f, letter)
         }
         if (!Ui.dark) {
-            fill.color = PICTURE_VEIL
-            canvas.drawRect(box.left, box.top, box.right, pictureBottom, fill)
+            canvas.drawRect(box.left, box.top, box.right, pictureBottom, veil)
         }
         fill.clearShadowLayer()
         fill.color = Ui.CARD

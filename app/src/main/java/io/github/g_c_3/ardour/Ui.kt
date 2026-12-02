@@ -42,7 +42,17 @@ object Ui {
     var dark = false
         private set
 
+    // The tone (DECISIONS.md 219): 0 pure (white or black), then three softer, greyer steps. Read with the theme, once per screen.
+    var tone = 0
+        private set
+
     fun applyTheme(context: Context) {
+        tone = when (Prefs.getString(context, Prefs.TONE, Prefs.TONE_PURE)) {
+            Prefs.TONE_SOFT -> 1
+            Prefs.TONE_MUTED -> 2
+            Prefs.TONE_ASH -> 3
+            else -> 0
+        }
         dark = when (Prefs.getString(context, Prefs.THEME, Prefs.THEME_SYSTEM)) {
             Prefs.THEME_DARK -> true
             Prefs.THEME_LIGHT -> false
@@ -98,9 +108,16 @@ object Ui {
         accentColor = c
         amberColor = if (choice.key == Accents.DEFAULT) 0xFFF2791A.toInt() else mix(c, 0xFFFFFFFF.toInt(), 0.25f)
     }
-    val PAPER: Int get() = if (dark) 0xFF111113.toInt() else 0xFFF6F5F3.toInt()
-    val CARD: Int get() = if (dark) 0xFF1F2026.toInt() else 0xFFFFFFFF.toInt()
-    val LINE: Int get() = if (dark) 0xFF3B3E49.toInt() else 0xFFE8E6E2.toInt()
+    // Page, card and line colours by tone: pure first, then softer and greyer. Dark steps lift toward grey, light steps sink toward it.
+    private val PAPER_LIGHT = intArrayOf(0xFFF6F5F3.toInt(), 0xFFEDECEA.toInt(), 0xFFE3E2DF.toInt(), 0xFFD8D7D4.toInt())
+    private val CARD_LIGHT = intArrayOf(0xFFFFFFFF.toInt(), 0xFFF7F6F4.toInt(), 0xFFEEEDEA.toInt(), 0xFFE4E3E0.toInt())
+    private val LINE_LIGHT = intArrayOf(0xFFE8E6E2.toInt(), 0xFFDAD8D4.toInt(), 0xFFCFCDC9.toInt(), 0xFFC4C2BE.toInt())
+    private val PAPER_DARK = intArrayOf(0xFF111113.toInt(), 0xFF18181B.toInt(), 0xFF1F1F23.toInt(), 0xFF27272C.toInt())
+    private val CARD_DARK = intArrayOf(0xFF1F2026.toInt(), 0xFF25262D.toInt(), 0xFF2C2D34.toInt(), 0xFF34353C.toInt())
+    private val LINE_DARK = intArrayOf(0xFF3B3E49.toInt(), 0xFF42454F.toInt(), 0xFF4A4D58.toInt(), 0xFF52555F.toInt())
+    val PAPER: Int get() = if (dark) PAPER_DARK[tone] else PAPER_LIGHT[tone]
+    val CARD: Int get() = if (dark) CARD_DARK[tone] else CARD_LIGHT[tone]
+    val LINE: Int get() = if (dark) LINE_DARK[tone] else LINE_LIGHT[tone]
     val MUTED: Int get() = if (dark) 0xFF9A9CA8.toInt() else 0xFF646875.toInt()
 
     // Look of one button in a row of choices (DECISIONS.md 154). Selected: ember fill with white text in light; in dark an

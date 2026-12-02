@@ -56,6 +56,7 @@ class MainActivity : Activity() {
     private lateinit var buttonGroup: LinearLayout
     private var builtDark = false
     private var builtAccent = 0
+    private var builtTone = 0
     private val accentSheet = PickerSheet(this)
     // Shield Mode of the active tab (DECISIONS.md 134, 163); the Shield button shows it.
     private val privateOn: Boolean get() = EngineAdapter.activeTab()?.shield == true
@@ -241,6 +242,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
+        builtTone = Ui.tone
         CrashLog.install(this)
         // The ad and tracker host lists load once, off the main thread (DECISIONS.md 189).
         Thread { Blocker.load(applicationContext) }.start()
@@ -299,12 +301,12 @@ class MainActivity : Activity() {
         return gateMessage
     }
 
-    // The screen was built with the other theme (Settings choice, or the phone's setting while the choice is System) or the other
-    // accent colour (the colour menu, DECISIONS.md 197).
+    // The screen was built with the other theme (Settings choice, or the phone's setting while the choice is System), the other
+    // accent colour (the colour menu, DECISIONS.md 197) or the other tone (DECISIONS.md 219).
     private fun restyleIfNeeded(): Boolean {
         Ui.applyTheme(this)
         val darkStale = ::pageArea.isInitialized && EngineAdapter.darkPagesStale(this)
-        if ((Ui.dark == builtDark && Ui.EMBER == builtAccent && !darkStale) || !::pageArea.isInitialized) return false
+        if ((Ui.dark == builtDark && Ui.EMBER == builtAccent && Ui.tone == builtTone && !darkStale) || !::pageArea.isInitialized) return false
         // Built again in place: the page views are taken out of the old screen and put into the new one, so every tab
         // keeps its page, history and scroll (DECISIONS.md 164).
         saveTabState()
@@ -325,6 +327,7 @@ class MainActivity : Activity() {
         setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
+        builtTone = Ui.tone
         if (buildScreen() == null) {
             showTabState()
             refreshShield()

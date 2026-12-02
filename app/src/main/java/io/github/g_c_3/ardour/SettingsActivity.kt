@@ -155,6 +155,8 @@ class SettingsActivity : Activity() {
         column.addView(Ui.card(this).apply {
             addView(themeChoiceRow())
             addView(Ui.divider(this@SettingsActivity))
+            addView(toneChoiceRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(iconRow())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(bottomRow(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -345,6 +347,26 @@ class SettingsActivity : Activity() {
         buttonWidth = themeButtonWidth(),
     ) { key ->
         Prefs.setString(this, Prefs.THEME, key)
+        recreate()
+    }
+
+    // Tone (DECISIONS.md 219): how soft the whole app is, from the phone's clock to the bottom edge. Pure is white in the light theme and
+    // black in the dark one; the other three are softer and greyer, in both themes. The screen is built again at once.
+    private fun toneChoiceRow(): View = PickerRow.build(
+        this, picker, "Tone",
+        "Softens the white or the black of the whole app, the start page and the bars from the clock at the top to the bottom edge, in both themes. Pure is white in the light theme and black in the dark one. Soft, Muted and Ash grow softer and greyer. Web pages keep their own colours.",
+        "How soft the app's white or black is.",
+        listOf(
+            PickOption(Prefs.TONE_PURE, "Pure", "White in the light theme, black in the dark one."),
+            PickOption(Prefs.TONE_SOFT, "Soft", "A little softer and greyer."),
+            PickOption(Prefs.TONE_MUTED, "Muted", "Softer and greyer again."),
+            PickOption(Prefs.TONE_ASH, "Ash", "The softest, greyest tone."),
+        ),
+        Prefs.getString(this, Prefs.TONE, Prefs.TONE_PURE),
+        ::showInfo,
+        buttonWidth = themeButtonWidth(),
+    ) { key ->
+        Prefs.setString(this, Prefs.TONE, key)
         recreate()
     }
 

@@ -34,6 +34,11 @@ object Prefs {
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
     const val THEME_DARK = "dark"
+    const val TONE = "tone" // how soft the whole app's white or black is: TONE_PURE (default) to TONE_ASH (DECISIONS.md 219)
+    const val TONE_PURE = "pure"
+    const val TONE_SOFT = "soft"
+    const val TONE_MUTED = "muted"
+    const val TONE_ASH = "ash"
     const val FORCE_ZOOM = "force_zoom"
     const val WRAP = "wrap_on_zoom"
     const val THIRD_PARTY = "third_party_cookies"
