@@ -8,7 +8,7 @@ import android.view.View
 // A colour layer over the screen that lets every touch through and fades in and out (DECISIONS.md 207, 210). Twilight is the
 // warm orange one over web pages; Night mode is the black one that dims the whole screen. `percent` is 0 (off) to 100: the layer's
 // opacity grows in a line from nothing to `maxAlpha`.
-class TwilightOverlay(context: Context, tint: Int = ORANGE, private val maxAlpha: Float = 0.45f) : View(context) {
+class TwilightOverlay(context: Context, tint: Int = ORANGE, private val maxAlpha: Float = 0.135f) : View(context) {
     private var shown = 0
 
     init {
@@ -40,7 +40,7 @@ class TwilightOverlay(context: Context, tint: Int = ORANGE, private val maxAlpha
         // A fixed warm orange, not the accent: the tint must not change with the accent colour.
         val ORANGE: Int = Color.rgb(255, 138, 26)
 
-        // Night mode: black, and at 100% dark enough that only a faint screen is left (DECISIONS.md 210).
-        fun night(context: Context) = TwilightOverlay(context, Color.BLACK, 0.92f)
+        // Night mode: black. 100% is the strength the first scale showed at 88% (DECISIONS.md 213); Twilight's 100% is the one it showed at 30%.
+        fun night(context: Context) = TwilightOverlay(context, Color.BLACK, 0.81f)
     }
 }
