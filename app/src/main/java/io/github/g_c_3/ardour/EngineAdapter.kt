@@ -175,6 +175,12 @@ object EngineAdapter {
                 Trace.log("ENGINE", "element hiding site script refused")
             }
         }
+        try {
+            handlers.add(WebViewCompat.addDocumentStartJavaScript(view, VideoAds.script(view.context), VideoAds.ORIGINS))
+        } catch (_: IllegalArgumentException) {
+            // The origin rule was refused; YouTube shows its video ads.
+            Trace.log("ENGINE", "video ads script refused")
+        }
         hidingScripts[view] = handlers
         Trace.log("ENGINE", "element hiding scripts ${handlers.size} set in ${SystemClock.uptimeMillis() - began} ms")
     }

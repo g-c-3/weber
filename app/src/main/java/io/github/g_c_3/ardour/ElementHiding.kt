@@ -35,12 +35,12 @@ object ElementHiding {
     }
 
     // 0 nothing hidden, 1 the lists of EasyList, 2 those and the own rules (Extreme).
-    private fun mode(context: Context, host: String?): Int {
+    fun mode(context: Context, host: String?): Int {
         if (!hides(context, host)) return 0
         return if (SiteRules.effective(context, host, SiteRules.ADS_LEVEL) == SiteRules.EXTREME) 2 else 1
     }
 
-    private fun hostChoices(context: Context): String {
+    fun hostChoices(context: Context): String {
         val hosts = JSONObject()
         for (h in SiteRules.knownHosts(context)) hosts.put(h, mode(context, h))
         return hosts.toString()

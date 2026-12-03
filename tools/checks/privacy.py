@@ -17,6 +17,8 @@ ALLOWED_HOSTS = {
     "developer.android.com", "example.com", "www.example.com", "localhost",
     # the search pages the user can pick (DECISIONS.md 117); page visits, not connections of the app
     "duckduckgo.com", "www.google.com", "www.bing.com", "search.brave.com", "www.ecosia.org",
+    # origin rules of the YouTube video ads script (DECISIONS.md 223): which pages receive it, not connections of the app
+    "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com",
 }
 FORBIDDEN = [
     (r"allowFileAccess\s*=\s*true|setAllowFileAccess\(\s*true", "file access must stay off"),
