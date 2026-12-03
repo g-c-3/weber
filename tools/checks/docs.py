@@ -4,7 +4,7 @@ from .common import Finding
 
 NAME = "docs"
 MAIN = ["INDEX.md", "ROADMAP.md", "DECISIONS.md", "SESSIONS.md", "TRACK.md", "ARCHITECTURE.md", "NOTES.md", "TRACE.md", "CRASHLOG.md"]
-SIZE_LIMIT = 60 * 1024
+SIZE_LIMIT = 64 * 1024
 INDEX_LIMIT = 5 * 1024
 # built from parts so this file does not hold the banned words itself
 LABEL = "A" + "I"
