@@ -148,6 +148,8 @@ class PercentSlider(
     start: Int,
     private val onMove: (Int) -> Unit,
     private val onTouch: (Boolean) -> Unit,
+    // Labels under evenly spaced ticks along the track (the speed slider of Listen, DECISIONS.md 222); none for the others.
+    private val tickLabels: List<String> = emptyList(),
     private val onChange: (Int) -> Unit,
 ) : View(context) {
     private var value = start.coerceIn(0, 100)
@@ -161,6 +163,7 @@ class PercentSlider(
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tickText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     private fun d(n: Int) = Ui.dp(context, n).toFloat()
 
@@ -171,7 +174,7 @@ class PercentSlider(
     private fun x(percent: Float) = pad + trackLength() * (percent / 100f)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), Ui.dp(context, 36))
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), Ui.dp(context, if (tickLabels.isEmpty()) 36 else 58))
     }
 
     // Sets the percent without running any callback; the row's own value text is the caller's to change.
@@ -195,12 +198,22 @@ class PercentSlider(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val y = height / 2f
+        val y = if (tickLabels.isEmpty()) height / 2f else d(18)
         track.strokeWidth = d(4) * 0.6f
         track.color = Ui.LINE
         canvas.drawLine(x(0f), y, x(100f), y, track)
         track.color = Ui.EMBER
         canvas.drawLine(x(0f), y, x(pos), y, track)
+        if (tickLabels.size > 1) {
+            tickText.textSize = Ui.textPx(context, 11f)
+            tickText.color = Ui.MUTED
+            for (i in tickLabels.indices) {
+                val p = i * 100f / (tickLabels.size - 1)
+                dot.color = if (p <= pos) Ui.EMBER else Ui.MUTED
+                canvas.drawCircle(x(p), y, d(2), dot)
+                canvas.drawText(tickLabels[i], x(p), y + d(26), tickText)
+            }
+        }
         glow.color = (0x40 shl 24) or (Ui.EMBER and 0x00FFFFFF)
         canvas.drawCircle(x(pos), y, d(15) * 0.6f, glow)
         dot.color = Ui.EMBER

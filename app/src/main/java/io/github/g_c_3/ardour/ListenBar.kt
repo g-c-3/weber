@@ -10,11 +10,12 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 
-// The player over the page while Listen reads (DECISIONS.md 221), drawn by hand: back, play or pause, forward, speed, close, and a
-// thin line of progress along its bottom edge. It reads Listen's state in `onDraw`; the owner calls `refresh` after a change.
+// The player over the page while Listen reads (DECISIONS.md 221, 222), drawn by hand: back, play or pause, forward, the list, the
+// speed and close, and a thin line of progress along its bottom edge. It reads Listen's state in `onDraw`; the owner calls `refresh` after a change.
 @SuppressLint("ViewConstructor")
 class ListenBar(
     context: Context,
+    private val onList: () -> Unit,
     private val onSpeed: () -> Unit,
     private val onClose: () -> Unit,
 ) : View(context) {
@@ -48,8 +49,8 @@ class ListenBar(
         setMeasuredDimension(w, Ui.dp(context, 60))
     }
 
-    // Slots, left to right: back, play or pause, forward, speed, close.
-    private fun slotWidth() = (width - 2 * d(8)) / 5f
+    // Slots, left to right: back, play or pause, forward, the list, the speed, close.
+    private fun slotWidth() = (width - 2 * d(8)) / 6f
 
     private fun cx(slot: Int) = d(8) + slotWidth() * (slot + 0.5f)
 
@@ -98,14 +99,23 @@ class ListenBar(
             path.close()
             canvas.drawPath(path, ink)
         }
+        // The list: three lines with a dot before each.
+        ink.color = Ui.INK
+        stroke.color = Ui.INK
+        stroke.strokeWidth = d(2)
+        for (k in -1..1) {
+            val ly = cy + k * d(6)
+            canvas.drawCircle(cx(3) - d(8), ly, d(1.5f), ink)
+            canvas.drawLine(cx(3) - d(3), ly, cx(3) + d(9), ly, stroke)
+        }
         // Speed.
         label.color = Ui.EMBER
-        label.textSize = Ui.textPx(context, 14f)
-        canvas.drawText(Listen.speedLabel(context), cx(3), cy + d(5), label)
+        label.textSize = Ui.textPx(context, 13f)
+        canvas.drawText(speedText(Listen.speed), cx(4), cy + d(5), label)
         // Close.
         stroke.color = Ui.MUTED
-        canvas.drawLine(cx(4) - d(6), cy - d(6), cx(4) + d(6), cy + d(6), stroke)
-        canvas.drawLine(cx(4) - d(6), cy + d(6), cx(4) + d(6), cy - d(6), stroke)
+        canvas.drawLine(cx(5) - d(6), cy - d(6), cx(5) + d(6), cy + d(6), stroke)
+        canvas.drawLine(cx(5) - d(6), cy + d(6), cx(5) + d(6), cy - d(6), stroke)
         // Progress along the bottom edge.
         if (Listen.total > 0) {
             val left = d(26)
@@ -120,17 +130,18 @@ class ListenBar(
         }
     }
 
+    // dir -1: back, a bar on the left and a triangle pointing left; dir 1: forward, a triangle pointing right and a bar on the right.
     private fun skipIcon(canvas: Canvas, x: Float, y: Float, dir: Float) {
         path.reset()
-        path.moveTo(x + dir * d(7), y - d(8))
-        path.lineTo(x - dir * d(3), y)
-        path.lineTo(x + dir * d(7), y + d(8))
+        path.moveTo(x - dir * d(3), y - d(8))
+        path.lineTo(x + dir * d(7), y)
+        path.lineTo(x - dir * d(3), y + d(8))
         path.close()
         canvas.drawPath(path, ink)
-        canvas.drawLine(x - dir * d(7), y - d(8), x - dir * d(7), y + d(8), stroke)
+        canvas.drawLine(x + dir * d(7) + dir * d(0.5f), y - d(8), x + dir * d(7) + dir * d(0.5f), y + d(8), stroke)
     }
 
-    private fun slotAt(x: Float): Int = ((x - d(8)) / slotWidth()).toInt().coerceIn(0, 4)
+    private fun slotAt(x: Float): Int = ((x - d(8)) / slotWidth()).toInt().coerceIn(0, 5)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -151,10 +162,11 @@ class ListenBar(
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     when (slot) {
                         0 -> Listen.skip(-1)
-                        1 -> if (Listen.phase == Listen.Phase.PLAYING) Listen.pause() else Listen.resume()
+                        1 -> if (Listen.phase == Listen.Phase.PLAYING) Listen.pause() else Listen.resume(context)
                         2 -> Listen.skip(1)
-                        3 -> onSpeed()
-                        4 -> onClose()
+                        3 -> onList()
+                        4 -> onSpeed()
+                        5 -> onClose()
                     }
                 }
             }
@@ -164,5 +176,10 @@ class ListenBar(
             }
         }
         return true
+    }
+
+    companion object {
+        // 1×, 1.25×, 0.93×: two decimals at most.
+        fun speedText(speed: Float): String = String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.') + "×"
     }
 }

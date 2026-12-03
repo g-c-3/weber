@@ -636,7 +636,7 @@ object EngineAdapter {
             tab.savedState = null
         }
         WebBridge.stopSpeakingExcept(view)
-        Listen.stopUnless(tab)
+        Listen.pauseUnless(tab)
         activeTab = tab
         webView = view
         return view
@@ -665,6 +665,7 @@ object EngineAdapter {
     fun closeTab(index: Int) {
         if (index !in tabList.indices) return
         val tab = tabList.removeAt(index)
+        Listen.tabClosed(tab)
         tab.engineView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

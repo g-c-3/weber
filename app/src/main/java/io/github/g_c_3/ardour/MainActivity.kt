@@ -953,6 +953,7 @@ class MainActivity : Activity() {
         }
         if (::address.isInitialized) address.refreshAddressText()
         applyEnginePrefs()
+        syncListenDock()
     }
 
     // The Settings choices that live on the page view; applied to the active tab each time the screen resumes or the
@@ -1055,6 +1056,7 @@ class MainActivity : Activity() {
         pageArea.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         pageView = view
         applyEnginePrefs()
+        syncListenDock()
         showTabState()
         refreshShield()
         if (wakeUrl != null) {
@@ -1221,7 +1223,7 @@ class MainActivity : Activity() {
                 MenuItem("Find in page", enabled = hasPage) { openFind() },
                 MenuItem("Reader mode", enabled = hasPage && errorView.visibility != View.VISIBLE) { openReader() },
                 MenuItem(
-                    if (Listen.phase != Listen.Phase.IDLE) "Stop listening" else "Listen",
+                    if (EngineAdapter.activeTab()?.let { Listen.isOwner(it) } == true) "Stop listening" else "Listen",
                     enabled = hasPage && errorView.visibility != View.VISIBLE,
                 ) { toggleListen() },
                 MenuItem("Print or save as PDF", enabled = hasPage) { printPage() },
@@ -1324,16 +1326,20 @@ class MainActivity : Activity() {
         }
     }
 
-    // Listen (DECISIONS.md 221): the page's main text, found the way Reader mode finds it, read aloud with a player over the page.
+    // Listen (DECISIONS.md 221, 222): the page's main text, found the way Reader mode finds it, read aloud with a player over the page.
+    // The player and its speed card live in one dock at the bottom; the list view is the Reader's screen with the text marked.
+    private var listenDock: LinearLayout? = null
     private var listenBar: ListenBar? = null
+    private var speedPanel: SpeedPanel? = null
+    private var listenList: ReaderView? = null
 
     private fun toggleListen() {
-        if (Listen.phase != Listen.Phase.IDLE) {
+        val tab = EngineAdapter.activeTab() ?: return
+        if (Listen.isOwner(tab)) {
             Listen.stop()
             return
         }
-        if (listenBar != null) return // still preparing
-        val tab = EngineAdapter.activeTab() ?: return
+        if (listenDock != null && Listen.phase == Listen.Phase.IDLE) return // still preparing
         val known = cachedArticle?.takeIf { cachedLoadId == loadId }
         showListenBar()
         if (known != null) {
@@ -1341,7 +1347,7 @@ class MainActivity : Activity() {
             return
         }
         EngineAdapter.extractArticle { raw ->
-            if (isDestroyed || isFinishing || listenBar == null) return@extractArticle
+            if (isDestroyed || isFinishing || listenDock == null) return@extractArticle
             val article = Article.parse(raw)
             if (article != null && article.readable) {
                 if (!loading) {
@@ -1358,11 +1364,11 @@ class MainActivity : Activity() {
 
     private fun beginListen(article: Article, tab: Any) {
         EngineAdapter.pageLanguage { lang ->
-            if (isDestroyed || isFinishing || listenBar == null || EngineAdapter.activeTab() !== tab) {
+            if (isDestroyed || isFinishing || listenDock == null || EngineAdapter.activeTab() !== tab) {
                 hideListenBar()
                 return@pageLanguage
             }
-            Listen.start(this, article, lang, tab)
+            Listen.start(this, article, lang, tab, if (privateOn) 1f else ListenSpeeds.get(this, siteHost()))
             if (Listen.phase == Listen.Phase.IDLE) {
                 hideListenBar()
                 showNotice("Nothing to listen to on this page")
@@ -1370,32 +1376,104 @@ class MainActivity : Activity() {
         }
     }
 
-    // The bar shows at once, "preparing" while the text is gathered; it goes when Listen ends, however it ends.
+    // The dock shows at once, "preparing" while the text is gathered; it goes when Listen ends, however it ends. While another
+    // tab is open the dock is hidden and Listen is paused; it comes back with its tab.
     private fun showListenBar() {
-        if (listenBar != null) return
-        val bar = ListenBar(this, onSpeed = { Listen.cycleSpeed(this) }, onClose = { if (Listen.phase == Listen.Phase.IDLE) hideListenBar() else Listen.stop() })
+        if (listenDock != null) return
+        val width = minOf(resources.displayMetrics.widthPixels - Ui.dp(this, 32), Ui.dp(this, 340))
+        val dock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bar = ListenBar(this, onList = ::toggleListenList, onSpeed = ::toggleSpeedPanel, onClose = {
+            if (Listen.phase == Listen.Phase.IDLE) hideListenBar() else Listen.stop()
+        })
+        dock.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        listenDock = dock
         listenBar = bar
         Listen.onChange = ::onListenChanged
-        val lp = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        val lp = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         lp.bottomMargin = rootLayout.paddingBottom + Ui.dp(this, 20)
-        lp.marginStart = Ui.dp(this, 16)
-        lp.marginEnd = Ui.dp(this, 16)
-        findViewById<ViewGroup>(android.R.id.content).addView(bar, lp)
-        bar.alpha = 0f
-        bar.translationY = Ui.dp(this, 40).toFloat()
-        bar.animate().alpha(1f).translationY(0f).setDuration(260L).start()
-        // Until Listen has started, the bar shows the preparing state.
+        findViewById<ViewGroup>(android.R.id.content).addView(dock, lp)
+        dock.alpha = 0f
+        dock.translationY = Ui.dp(this, 40).toFloat()
+        dock.animate().alpha(1f).translationY(0f).setDuration(260L).start()
     }
 
     private fun hideListenBar() {
-        val bar = listenBar ?: return
+        val dock = listenDock ?: return
+        listenDock = null
         listenBar = null
-        bar.animate().alpha(0f).translationY(Ui.dp(this, 40).toFloat()).setDuration(200L)
-            .withEndAction { (bar.parent as? ViewGroup)?.removeView(bar) }.start()
+        speedPanel = null
+        dock.animate().alpha(0f).translationY(Ui.dp(this, 40).toFloat()).setDuration(200L)
+            .withEndAction { (dock.parent as? ViewGroup)?.removeView(dock) }.start()
     }
 
     private fun onListenChanged() {
-        if (Listen.phase == Listen.Phase.IDLE) hideListenBar() else listenBar?.refresh()
+        if (Listen.phase == Listen.Phase.IDLE) {
+            if (listenList != null) closeReader()
+            hideListenBar()
+        } else {
+            listenBar?.refresh()
+        }
+    }
+
+    // After a tab change: the dock is shown for the tab Listen belongs to, and hidden (reading paused) for any other.
+    private fun syncListenDock() {
+        if (Listen.phase == Listen.Phase.IDLE) return
+        val tab = EngineAdapter.activeTab()
+        val mine = tab != null && Listen.isOwner(tab)
+        if (mine && listenDock == null) showListenBar()
+        if (!mine && listenDock != null) {
+            if (listenList != null) closeReader()
+            hideListenBar()
+        }
+    }
+
+    private fun toggleSpeedPanel() {
+        val dock = listenDock ?: return
+        val open = speedPanel
+        if (open != null) {
+            speedPanel = null
+            open.animate().alpha(0f).setDuration(140L).withEndAction { dock.removeView(open) }.start()
+            return
+        }
+        val panel = SpeedPanel(this, Listen.speed) { speed ->
+            Listen.setSpeed(speed)
+            if (!privateOn) ListenSpeeds.put(this, siteHost(), speed)
+            listenBar?.refresh()
+        }
+        speedPanel = panel
+        dock.addView(
+            panel, 0,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = Ui.dp(this@MainActivity, 8) },
+        )
+        panel.alpha = 0f
+        panel.translationY = Ui.dp(this, 16).toFloat()
+        panel.animate().alpha(1f).translationY(0f).setDuration(200L).start()
+    }
+
+    // The list: the article as the Reader shows it, the word being read marked, a tap on a word reading on from there.
+    private fun toggleListenList() {
+        if (listenList != null) {
+            closeReader()
+            return
+        }
+        val article = Listen.article ?: return
+        if (reader != null) closeReader()
+        val view = ReaderView(this, ::closeReader, ::onReaderStyle, ::reportPage)
+        view.listenTap = { block, offset -> Listen.seek(this, block, offset) }
+        reader = view
+        listenList = view
+        view.setPadding(rootLayout.paddingLeft, rootLayout.paddingTop, rootLayout.paddingRight, rootLayout.paddingBottom)
+        findViewById<ViewGroup>(android.R.id.content).addView(
+            view,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        view.start()
+        view.setArticle(article)
+        view.makeRoomForPlayer()
+        Listen.onMark = { block, start, end -> view.listenMark(block, start, end) }
+        view.listenMark(Listen.currentBlock, Listen.charPos, Listen.charPos)
+        listenDock?.bringToFront()
+        refreshBack()
     }
 
     // Long press on the reader's title: copies a report about the page's structure and slow requests (no page text).
@@ -1413,6 +1491,10 @@ class MainActivity : Activity() {
     private fun closeReader() {
         val view = reader ?: return
         reader = null
+        if (view === listenList) {
+            listenList = null
+            Listen.onMark = null
+        }
         (view.parent as? ViewGroup)?.removeView(view)
         onReaderStyle(!Ui.dark)
         refreshBack()
@@ -1819,8 +1901,7 @@ class MainActivity : Activity() {
         Clipboard.unwatch(this, clipListener)
         if (::searchBlock.isInitialized) searchBlock.stopVoice()
         WebBridge.release()
-        Listen.stop()
-        hideListenBar()
+        Listen.suspend(true)
         super.onPause()
     }
 

@@ -276,6 +276,15 @@ class ReaderView(
     private val serif = Typeface.create("serif", Typeface.NORMAL)
     private val serifBold = Typeface.create("serif", Typeface.BOLD)
 
+    // Listen's list view (DECISIONS.md 222): the blocks Listen reads can be tapped, and the one being read is marked.
+    var listenTap: ((block: Int, offset: Int) -> Unit)? = null
+    private val blockViews = HashMap<Int, TextView>()
+    private val blockTexts = HashMap<Int, String>()
+    private var titleView: TextView? = null
+    private var marked = -2
+    private var tapX = 0f
+    private var tapY = 0f
+
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply {
         isVerticalScrollBarEnabled = false
@@ -364,6 +373,10 @@ class ReaderView(
         pulse?.cancel()
         pulse = null
         restyle.clear()
+        blockViews.clear()
+        blockTexts.clear()
+        titleView = null
+        marked = -2
         column.removeAllViews()
         emptyBox.removeAllViews()
         readable = a != null && a.readable
@@ -536,7 +549,7 @@ class ReaderView(
                 reg { textSize = 12f; setTextColor(look.accent) }
             }, params(bottom = 10))
         }
-        column.addView(TextView(context).apply {
+        val titleTv = TextView(context).apply {
             text = a.title
             typeface = serifBold
             setLineSpacing(0f, 1.12f)
@@ -546,7 +559,11 @@ class ReaderView(
                 true
             }
             reg { textSize = body * 1.55f; setTextColor(look.text) }
-        }, params(bottom = 10))
+        }
+        column.addView(titleTv, params(bottom = 10))
+        titleView = titleTv
+        blockTexts[-1] = a.title
+        wireTap(titleTv, -1)
         val credit = listOf(a.byline, a.date).filter { it.isNotEmpty() }.joinToString("  \u00B7  ")
         if (credit.isNotEmpty()) {
             column.addView(TextView(context).apply {
@@ -561,7 +578,76 @@ class ReaderView(
             topMargin = Ui.dp(context, 14)
             bottomMargin = Ui.dp(context, 22)
         })
-        for (b in a.blocks) addBlock(b)
+        a.blocks.forEachIndexed { i, b ->
+            val before = column.childCount
+            addBlock(b)
+            registerListenBlock(i, b, before)
+        }
+    }
+
+    private fun registerListenBlock(i: Int, b: ReaderBlock, before: Int) {
+        if (b.kind !in "123pql" || column.childCount <= before) return
+        val added = column.getChildAt(before)
+        val tv = added as? TextView
+            ?: (added as? LinearLayout)?.let { row -> (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().lastOrNull() }
+            ?: return
+        blockViews[i] = tv
+        blockTexts[i] = b.text
+        wireTap(tv, i)
+    }
+
+    // A tap on a word of a block reads on from that word; the touch itself is left alone, so scrolling and pinching still work.
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun wireTap(tv: TextView, block: Int) {
+        if (listenTap == null) return
+        tv.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                tapX = e.x
+                tapY = e.y
+            }
+            false
+        }
+        tv.setOnClickListener {
+            val text = blockTexts[block] ?: tv.text.toString()
+            var at = tv.getOffsetForPosition(tapX, tapY).coerceIn(0, text.length)
+            while (at > 0 && !text[at - 1].isWhitespace()) at--
+            listenTap?.invoke(block, at)
+        }
+    }
+
+    // Marks the word being read (or the whole block when only the block is known) and keeps it in view.
+    fun listenMark(block: Int, start: Int, end: Int) {
+        val tv = (if (block < 0) titleView else blockViews[block]) ?: return
+        if (marked != block) {
+            val old = if (marked < 0) titleView else blockViews[marked]
+            val oldText = blockTexts[marked]
+            if (old != null && oldText != null) old.text = oldText
+            marked = block
+            keepInView(tv)
+        }
+        val full = blockTexts[block] ?: return
+        val text = android.text.SpannableString(full)
+        if (start in 0 until end && end <= full.length) {
+            text.setSpan(android.text.style.BackgroundColorSpan(Ui.accentA(0x66)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        } else {
+            text.setSpan(android.text.style.BackgroundColorSpan(Ui.accentA(0x22)), 0, full.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        tv.text = text
+    }
+
+    private fun keepInView(tv: View) {
+        tv.post {
+            val r = android.graphics.Rect(0, 0, tv.width, tv.height)
+            scroll.offsetDescendantRectToMyCoords(tv, r)
+            val top = scroll.scrollY + Ui.dp(context, 90)
+            val bottom = scroll.scrollY + scroll.height - Ui.dp(context, 190)
+            if (r.top < top || r.top > bottom) scroll.smoothScrollTo(0, (r.top - Ui.dp(context, 120)).coerceAtLeast(0))
+        }
+    }
+
+    // Space under the text for Listen's player.
+    fun makeRoomForPlayer() {
+        column.setPadding(column.paddingLeft, column.paddingTop, column.paddingRight, column.paddingBottom + Ui.dp(context, 130))
     }
 
     // Adds one article block (heading, quote or text) to the column in the current look.
