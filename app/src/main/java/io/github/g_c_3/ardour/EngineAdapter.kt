@@ -591,6 +591,15 @@ object EngineAdapter {
 
     private val pageRules: MutableMap<WebView, PageRules> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
 
+    // The ad and tracker switches of the page a main-frame address opens (DECISIONS.md 224). Set when the engine asks for the
+    // address and again when it reports the navigation, so a redirect to another host (a link through the search page, then
+    // the site's own address) is judged by the host it lands on. `via` names the call in the trace.
+    private fun applyPageRules(view: WebView, host: String, via: String) {
+        val r = SiteRules.pageFor(view.context, host)
+        pageRules[view] = r
+        Trace.log("RULES", "$via ${r.host} ads=${r.ads} level=${r.adsLevel} hiding=${ElementHiding.mode(view.context, host)}")
+    }
+
     // What was stopped on the open page so far: ads and trackers.
     fun stoppedOnPage(): Pair<Int, Int> {
         val rules = webView?.let { pageRules[it] } ?: return 0 to 0
@@ -868,6 +877,7 @@ object EngineAdapter {
                 val scheme = request.url.scheme
                 val web = scheme == "http" || scheme == "https"
                 // A tab in the background loads on its own; the screen hears only from the active one (DECISIONS.md 161).
+                if (web && request.isForMainFrame) request.url.host?.lowercase()?.let { applyPageRules(view, it, "override") }
                 if (view !== webView) return !web
                 val now = SystemClock.uptimeMillis()
                 if (web && request.isForMainFrame) mainFrameHost = request.url.host?.lowercase()
@@ -896,7 +906,7 @@ object EngineAdapter {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val host = request.url.host?.lowercase() ?: return null
                 if (request.isForMainFrame) {
-                    pageRules[view] = SiteRules.pageFor(view.context, host)
+                    applyPageRules(view, host, "request")
                     releaseHold(view, "main request")
                     return null
                 }
