@@ -88,6 +88,7 @@ class TabSwitcher(
         isClickable = true
         visibility = GONE
         val head = FrameLayout(context)
+        head.clipChildren = false
         headRow = head
         val filters = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -178,20 +179,22 @@ class TabSwitcher(
         if (showing) render()
     }
 
-    // The header takes the place of the address row behind the sheet: the same top, height and sides, so the four buttons stand
-    // exactly over where the address bar and its buttons are (DECISIONS.md 232). The sheet's own offset and padding are taken out.
+    // The header is centred on the address row behind the sheet and takes its sides, so the four buttons stand exactly over where the
+    // address bar and its buttons are (DECISIONS.md 232, 240). The sheet's own offset and padding are taken out.
     private fun alignHead() {
         val r = rowBounds?.invoke() ?: return
         if (width == 0) return
         val at = IntArray(2)
         getLocationOnScreen(at)
-        val top = (r.top - (at[1] - translationY.toInt()) - paddingTop).coerceAtLeast(0)
+        // Centred on the address row's middle, but never shorter than the buttons and their ring need (42 dp), so a ring is never cut.
+        val height = maxOf(r.height(), Ui.dp(context, 42))
+        val top = (r.top + r.height() / 2 - height / 2 - (at[1] - translationY.toInt()) - paddingTop).coerceAtLeast(0)
         val left = (r.left - at[0] - paddingLeft).coerceAtLeast(0)
         val right = (at[0] + width - paddingRight - r.right).coerceAtLeast(0)
         val lp = headRow.layoutParams as LinearLayout.LayoutParams
-        if (lp.topMargin == top && lp.height == r.height() && lp.leftMargin == left && lp.rightMargin == right) return
+        if (lp.topMargin == top && lp.height == height && lp.leftMargin == left && lp.rightMargin == right) return
         lp.setMargins(left, top, right, 0)
-        lp.height = r.height()
+        lp.height = height
         headRow.layoutParams = lp
     }
 
