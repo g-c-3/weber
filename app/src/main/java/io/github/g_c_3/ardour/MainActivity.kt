@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var errorSearch: View
     private var failedUrl: String? = null
     private lateinit var buttonGroup: LinearLayout
+    private lateinit var rowWave: RowWave
     private var builtDark = false
     private var builtAccent = 0
     private var builtTone = 0
@@ -483,10 +484,12 @@ class MainActivity : Activity() {
                 }
             }
         }
+        rowWave = RowWave(this, { buttonGroup }) { maxOf(buttonGroup.left, address.right).toFloat() }
         val bar = FrameLayout(this).apply {
             clipChildren = false
             addView(buttonGroup, FrameLayout.LayoutParams(px(150), Ui.sdp(this@MainActivity, ROW_HEIGHT), Gravity.END or Gravity.TOP))
             addView(address, FrameLayout.LayoutParams(px(150), Ui.sdp(this@MainActivity, ROW_HEIGHT), Gravity.START or Gravity.TOP))
+            addView(rowWave, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> sizeTopRow(r - l) }
         }
         val top = LinearLayout(this).apply {
@@ -1635,7 +1638,12 @@ class MainActivity : Activity() {
             return
         }
         // The bar that was pressed blinks its rim in the accent colour (DECISIONS.md 230).
-        if (fromStartBox) searchBlock.blinkBox() else address.blink()
+        if (fromStartBox) {
+            searchBlock.blinkBox()
+        } else {
+            address.blink()
+            rowWave.start()
+        }
         Trace.log("ACTION", "paste and go ${text.length} characters")
         submit(text)
     }

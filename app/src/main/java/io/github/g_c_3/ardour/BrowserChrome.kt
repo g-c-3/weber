@@ -158,9 +158,17 @@ class IconButton(context: Context, kind: Kind) : View(context) {
         }
     }
 
+    // The paste and go wave passing over the row turns the icon the accent colour by this much (DECISIONS.md 233).
+    private var wave = 0f
+
+    fun setWave(level: Float) {
+        wave = level.coerceIn(0f, 1f)
+        applyWarmth(warmth)
+    }
+
     private fun applyWarmth(w: Float) {
         warmth = w
-        val c = blend.evaluate(w, Ui.INK, Ui.EMBER) as Int
+        val c = blend.evaluate(maxOf(w, wave), Ui.INK, Ui.EMBER) as Int
         ink = c
         stroke.color = c
         dot.color = c
@@ -638,9 +646,6 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
 
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
-        if (blinkT in 0.001f..0.999f) {
-            RimRipple.draw(canvas, context, width, height, min(Ui.dp(context, 26).toFloat(), height / 2f), blinkT)
-        }
         if (trailAnim == null || rimAmount <= 0f || width == 0) return
         if (trailW != width || trailH != height) buildTrailPath()
         if (trailLength <= 0f) return
@@ -726,28 +731,25 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         }
     }
 
-    // A bright blink of the whole rim in the accent colour, with two rings leaving it outwards, for a paste and go
-    // (DECISIONS.md 230, 232): the rim lights fast and fades out while the rings widen and thin away.
+    // A bright blink of the whole rim in the accent colour, for a paste and go (DECISIONS.md 230): the rim lights fast and
+    // fades out. The wave over the row is RowWave (DECISIONS.md 233).
     fun blink() {
         blinkAnim?.cancel()
         blinkAnim = null
         if (!ValueAnimator.areAnimatorsEnabled()) return
-        val pad = Ui.dp(context, RimRipple.REACH_DP)
         blinkAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 760L
             addUpdateListener {
                 blinkT = it.animatedValue as Float
                 blinkAmount = if (blinkT < 0.14f) blinkT / 0.14f else 1f - (blinkT - 0.14f) / 0.86f
                 applyRim(rimAmount)
-                invalidate(-pad, -pad, width + pad, height + pad)
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     blinkT = 0f
                     blinkAmount = 0f
                     applyRim(rimAmount)
-                    invalidate(-pad, -pad, width + pad, height + pad)
-                }
+                    }
             })
             start()
         }
