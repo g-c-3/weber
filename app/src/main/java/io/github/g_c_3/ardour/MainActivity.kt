@@ -1298,19 +1298,19 @@ class MainActivity : Activity() {
             anchor,
             listOf(
                 MenuItem("Share", enabled = hasPage) { share() },
-                MenuItem("Find in page", enabled = hasPage) { openFind() },
-                MenuItem("Reader mode", enabled = hasPage && errorView.visibility != View.VISIBLE) { openReader() },
+                MenuItem("Find", enabled = hasPage) { openFind() },
+                MenuItem("Read", enabled = hasPage && errorView.visibility != View.VISIBLE) { openReader() },
                 MenuItem(
                     if (EngineAdapter.activeTab()?.let { Listen.isOwner(it) } == true) "Stop listening" else "Listen",
                     enabled = hasPage && errorView.visibility != View.VISIBLE,
                 ) { toggleListen() },
-                MenuItem("Print or save as PDF", enabled = hasPage) { printPage() },
-                MenuItem("Desktop site", toggle = EngineAdapter.desktopSite, dividerBefore = true) {
+                MenuItem("Print", enabled = hasPage) { printPage() },
+                MenuItem("Desktop", toggle = EngineAdapter.desktopSite, dividerBefore = true) {
                     EngineAdapter.setDesktopSite(!EngineAdapter.desktopSite, hasPage)
                 },
                 *resetItems(),
-                MenuItem("Clear site data", enabled = hasPage && siteHost() != null, dividerBefore = true) { confirmClearSite() },
-                MenuItem("Site settings", enabled = hasPage && siteHost() != null) { openSiteSettings() },
+                MenuItem("Data", enabled = hasPage && siteHost() != null, dividerBefore = true) { confirmClearSite() },
+                MenuItem("Site", enabled = hasPage && siteHost() != null) { openSiteSettings() },
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
         )
