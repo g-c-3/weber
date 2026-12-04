@@ -29,7 +29,7 @@ private const val PICTURE_VEIL = 0x383A3A44 // light mode: a grey veil over a ta
 // The open tabs over the whole browser screen (DECISIONS.md 162, 163): a translucent sheet that fades in from the bottom.
 // At the top two buttons, the tab square with the number of tabs (all) and the ember shield with the number of Shield
 // tabs, filter the list; a + at the right adds a tab, a long press on it a Shield tab. Cards show a picture of the page.
-// Tap opens a tab, a swipe to either side closes it, a pull down on empty space or Back closes the sheet. The number of
+// Tap opens a tab, a swipe to either side closes it, a pull on empty space (ends chosen in Settings) or Back closes the sheet. The number of
 // columns follows the width: two on a phone held upright, more on a wide screen.
 class TabSwitcher(
     context: Context,
@@ -73,6 +73,9 @@ class TabSwitcher(
     private var pullX = 0f
     private var pulling = false
     private var pullEmpty = true
+    private var pullUpY = -1f
+    private var pullTop = true
+    private var pullBottom = true
     private var pulled = false
 
     init {
@@ -144,8 +147,8 @@ class TabSwitcher(
         items = list
         active = activeIndex
         shieldOnly = false
-        // Light mode lets more of the browser through than dark mode, but is clearly grey (not dark) and much less see-through.
-        setBackgroundColor(if (Ui.dark) ((0xEB shl 24) or (Ui.PAPER and 0x00FFFFFF)) else 0xF0C4C5CA.toInt())
+        // Light mode: a deeper grey than dark mode's veil and clearly see-through, so the page shows behind the cards (DECISIONS.md 229).
+        setBackgroundColor(if (Ui.dark) ((0xEB shl 24) or (Ui.PAPER and 0x00FFFFFF)) else 0xB89EA0A6.toInt())
         centreNext = true
         render()
         scroll.scrollTo(0, 0)
@@ -196,9 +199,10 @@ class TabSwitcher(
         if (showing && (w != oldw || h != oldh)) queueRender()
     }
 
-    // A pull down closes the sheet once the list is at its top: from empty space with a short pull, from a card with a longer
-    // one, so a card is not closed by accident. A pull that starts on a button does nothing. When the list is scrolled, the
-    // pull counts from the moment it reaches the top.
+    // A pull closes the sheet from the end the Settings choice allows (DECISIONS.md 229): down once the list is at its top, up once
+    // it is at its very end. From empty space a short pull is enough, from a card a longer one, so a card is not closed by
+    // accident. A pull that starts on a button does nothing. When the list is scrolled, the pull counts from the moment it
+    // reaches the end.
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -206,17 +210,28 @@ class TabSwitcher(
                 pulled = false
                 pulling = !onButton(e.rawX, e.rawY)
                 pullEmpty = !onCard(e.rawX, e.rawY)
-                pullY = if (scroll.scrollY == 0) e.rawY else -1f
+                val mode = Prefs.getString(context, Prefs.TAB_PULL, Prefs.TAB_PULL_BOTH)
+                pullTop = mode == Prefs.TAB_PULL_TOP || mode == Prefs.TAB_PULL_BOTH
+                pullBottom = mode == Prefs.TAB_PULL_BOTTOM || mode == Prefs.TAB_PULL_BOTH
+                pullY = if (!scroll.canScrollVertically(-1)) e.rawY else -1f
+                pullUpY = if (!scroll.canScrollVertically(1)) e.rawY else -1f
             }
             MotionEvent.ACTION_MOVE -> if (pulling && !pulled) {
-                if (scroll.scrollY == 0) {
+                if (!scroll.canScrollVertically(-1)) {
                     if (pullY < 0f) pullY = e.rawY
                 } else {
                     pullY = -1f
                 }
-                val dy = if (pullY < 0f) 0f else e.rawY - pullY
+                if (!scroll.canScrollVertically(1)) {
+                    if (pullUpY < 0f) pullUpY = e.rawY
+                } else {
+                    pullUpY = -1f
+                }
+                val down = if (pullTop && pullY >= 0f) e.rawY - pullY else 0f
+                val up = if (pullBottom && pullUpY >= 0f) pullUpY - e.rawY else 0f
                 val need = Ui.dp(context, if (pullEmpty) 64 else 150)
-                if (dy > need && dy > abs(e.rawX - pullX) * 1.5f) {
+                val across = abs(e.rawX - pullX) * 1.5f
+                if ((down > need && down > across) || (up > need && up > across)) {
                     pulled = true
                     val cancel = MotionEvent.obtain(e)
                     cancel.action = MotionEvent.ACTION_CANCEL

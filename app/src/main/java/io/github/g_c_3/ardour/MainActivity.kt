@@ -202,6 +202,21 @@ class MainActivity : Activity() {
 
         override fun onTabLimit() = showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
 
+        // Search from the text selection menu (DECISIONS.md 228): a new tab, a Shield tab when this one is, searching the text.
+        override fun onSearchSelection(text: String) {
+            val query = text.trim().replace(Regex("\\s+"), " ").take(300)
+            if (query.isEmpty()) return
+            if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
+                showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
+                return
+            }
+            openNewTab(EngineAdapter.activeTab()?.shield == true)
+            val target = UrlInput.searchUrl(query)
+            EngineAdapter.load(target)
+            leaveAddress()
+            beginNavigation(target)
+        }
+
         override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, done)
 
         override fun onPopupBlocked(host: String?) = showNotice("Pop-up blocked" + (host?.let { " on $it" } ?: ""))
@@ -316,7 +331,6 @@ class MainActivity : Activity() {
         hideListenBar()
         sheet.dismiss()
         widthAnim?.cancel()
-        noticeView = null
         topNoticeView = null
         // Sizes measured for the old top bar: the new one is sized again when its row width is known (DECISIONS.md 165).
         rowWidth = 0
@@ -455,7 +469,7 @@ class MainActivity : Activity() {
             // Swipe left copies the address, swipe right shares it, a long press pastes the clipboard and goes (DECISIONS.md 195).
             bar.onSwipeLeft = { bar.shownUrl?.let { copyText(it, if (bar.hasAddress) "Address copied" else "Copied") } }
             bar.onSwipeRight = { bar.shownUrl?.let { shareText(it) } }
-            bar.onHold = { pasteAndGo() }
+            bar.onHold = { pasteAndGo(false) }
             bar.onSwipeUp = {
                 if (EngineAdapter.currentUrl() != null && siteHost() != null) {
                     openSiteSettings()
@@ -601,59 +615,30 @@ class MainActivity : Activity() {
     // Copy action of the floating bar over the page while the address is edited.
     private fun copyAddress() = Clipboard.copy(this, address.input.text.toString())
 
-    private var noticeView: TextView? = null
-
-    // A short pill at the bottom of the page, for example when a link has no app to open it.
-    private fun showNotice(text: String) {
-        val v = noticeView ?: TextView(this).apply {
-            textSize = 14f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setTextColor(Ui.INK)
-            gravity = Gravity.CENTER
-            setPadding(px(18), px(10), px(18), px(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Ui.cardAlpha(0xF2))
-                cornerRadius = px(22).toFloat()
-                setStroke(px(1), Ui.accentA(0x40))
-            }
-            elevation = px(8).toFloat()
-            outlineSpotShadowColor = Ui.accentA(0x70)
-            visibility = View.GONE
-            pageArea.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(56) })
-        }.also { noticeView = it }
-        v.text = text
-        v.animate().cancel()
-        v.removeCallbacks(hideNotice)
-        v.visibility = View.VISIBLE
-        v.alpha = 0f
-        v.translationY = px(12).toFloat()
-        v.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(SpringInterpolator()).withEndAction {
-            v.postDelayed(hideNotice, 1800)
-        }.start()
-    }
-
     private var topNoticeView: TextView? = null
     private var bubbleDrop = 0f
     private var bubbleGrow = 0f
     private var bubbleFold = 0f
     private var bubbleAnims = ArrayList<ValueAnimator>()
 
-    // A bubble drops from the top edge as a small ember-rimmed circle, bubbles out into a pill with the text, holds, then
-    // folds back to a circle and rises away (DECISIONS.md 166, 171). For a new tab made by the Tabs button's long press.
-    private fun showTopNotice(text: String) {
+    // Every notice (DECISIONS.md 166, 171, 227): a bubble drops from the top edge as a small circle, a good way down the page,
+    // bubbles out into a pill with the text, holds, then folds back to a circle and fades away where it is. Semi-transparent, a
+    // thin accent rim.
+    private fun showNotice(text: String) {
         val v = topNoticeView ?: TextView(this).apply {
             textSize = 14f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(Ui.INK)
             gravity = Gravity.CENTER
+            maxWidth = resources.displayMetrics.widthPixels - px(56)
             setPadding(px(18), px(9), px(18), px(9))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Ui.cardAlpha(0xF2))
+                setColor(Ui.cardAlpha(0xBF))
                 cornerRadius = px(22).toFloat()
-                setStroke(Ui.dp(this@MainActivity, 1.5f).toInt(), Ui.EMBER)
+                setStroke(px(1), Ui.accentA(0x66))
             }
-            elevation = px(8).toFloat()
-            outlineSpotShadowColor = Ui.accentA(0x70)
+            elevation = px(6).toFloat()
+            outlineSpotShadowColor = Ui.accentA(0x50)
             visibility = View.INVISIBLE
             pageArea.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(12) })
         }.also { topNoticeView = it }
@@ -665,15 +650,16 @@ class MainActivity : Activity() {
         bubbleFold = 0f
         v.alpha = 0f
         v.visibility = View.INVISIBLE
+        val hold = 1300L + minOf(text.length, 80) * 25L
         // Started once the pill has its size: the circle it starts from is worked out from it.
         v.post {
             applyBubble()
             v.visibility = View.VISIBLE
-            val drop = bubbleAnimator(0f, 1f, 380L, 0L, SpringInterpolator()) { bubbleDrop = it }
-            val grow = bubbleAnimator(0f, 1f, 520L, 230L, SpringInterpolator()) { bubbleGrow = it }
+            val drop = bubbleAnimator(0f, 1f, 460L, 0L, SpringInterpolator()) { bubbleDrop = it }
+            val grow = bubbleAnimator(0f, 1f, 520L, 260L, SpringInterpolator()) { bubbleGrow = it }
             grow.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (bubbleAnims.contains(grow) && bubbleGrow >= 1f) v.postDelayed(hideTopNotice, 1300)
+                    if (bubbleAnims.contains(grow) && bubbleGrow >= 1f) v.postDelayed(hideTopNotice, hold)
                 }
             })
             bubbleAnims.addAll(listOf(drop, grow))
@@ -699,26 +685,28 @@ class MainActivity : Activity() {
     }
 
     // The three stages decide everything the bubble shows: dropping in (position, fade), growing from a circle into the
-    // pill (size, then the text), folding back (the same in reverse, then up and out).
+    // pill (size, then the text), folding back (the same in reverse), then fading out where it stopped.
     private fun applyBubble() {
         val v = topNoticeView ?: return
         if (v.width == 0 || v.height == 0) return
         val round = px(26).toFloat()
         val smallX = (round / v.width).coerceAtMost(1f)
         val smallY = (round / v.height).coerceAtMost(1f)
-        val fold = bubbleFold * bubbleFold * (3f - 2f * bubbleFold)
+        val foldT = (bubbleFold / 0.65f).coerceIn(0f, 1f)
+        val fold = foldT * foldT * (3f - 2f * foldT)
         val open = bubbleGrow * (1f - fold)
         v.scaleX = smallX + (1f - smallX) * open
         v.scaleY = smallY + (1f - smallY) * open
-        v.translationY = -px(36) * (1f - bubbleDrop) - px(24) * bubbleFold
-        v.alpha = minOf(bubbleDrop * 3f, 1f) * (1f - ((bubbleFold - 0.7f) / 0.3f).coerceIn(0f, 1f))
+        // Starts above its place and comes to rest 90 dp lower (2.5 times the first drop of 36 dp); never moves again.
+        v.translationY = -px(36) + px(90) * bubbleDrop
+        v.alpha = minOf(bubbleDrop * 3f, 1f) * (1f - ((bubbleFold - 0.6f) / 0.4f).coerceIn(0f, 1f))
         val ink = (255 * ((open - 0.5f) / 0.4f).coerceIn(0f, 1f)).toInt()
         v.setTextColor((Ui.INK and 0x00FFFFFF) or (ink shl 24))
     }
 
     private val hideTopNotice = Runnable {
         val v = topNoticeView ?: return@Runnable
-        val fold = bubbleAnimator(0f, 1f, 480L, 0L, android.view.animation.AccelerateDecelerateInterpolator()) { bubbleFold = it }
+        val fold = bubbleAnimator(0f, 1f, 780L, 0L, android.view.animation.AccelerateDecelerateInterpolator()) { bubbleFold = it }
         fold.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (bubbleFold >= 1f) v.visibility = View.INVISIBLE
@@ -726,10 +714,6 @@ class MainActivity : Activity() {
         })
         bubbleAnims.add(fold)
         fold.start()
-    }
-
-    private val hideNotice = Runnable {
-        noticeView?.animate()?.alpha(0f)?.setDuration(260)?.withEndAction { noticeView?.visibility = View.GONE }?.start()
     }
 
     // Whether the clipboard holds text; the content is read once per copied clip (DECISIONS.md 124).
@@ -795,7 +779,7 @@ class MainActivity : Activity() {
             it.onEngineChanged = { address.refreshHint() }
             it.onCopyTyped = { text -> copyText(text, "Copied") }
             it.onShareTyped = { text -> shareText(text) }
-            it.onPasteAndGo = { pasteAndGo() }
+            it.onPasteAndGo = { pasteAndGo(true) }
             it.onBoxFocus = { focused -> fadeField(address, !focused, -1f) }
         }
         addView(searchBlock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1139,7 +1123,7 @@ class MainActivity : Activity() {
         tabsButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         saveTabState()
         activate(EngineAdapter.newTab())
-        showTopNotice("New Tab")
+        showNotice("New Tab")
     }
 
     // A tap on + opens a normal tab, a long press a Shield tab (DECISIONS.md 163).
@@ -1553,12 +1537,14 @@ class MainActivity : Activity() {
 
     // A long press on a bar (DECISIONS.md 195): the clipboard text is read once, here, on that press, and opened as an
     // address or searched, as if typed and sent. Nothing is stored. An empty clipboard says so in the notice at the top.
-    private fun pasteAndGo() {
+    private fun pasteAndGo(fromStartBox: Boolean) {
         val text = Clipboard.text(this).trim()
         if (text.isEmpty()) {
-            showTopNotice("No content to paste")
+            showNotice("No content to paste")
             return
         }
+        // The bar that was pressed blinks its rim in the accent colour (DECISIONS.md 230).
+        if (fromStartBox) searchBlock.blinkBox() else address.blink()
         Trace.log("ACTION", "paste and go ${text.length} characters")
         submit(text)
     }

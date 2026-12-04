@@ -11,6 +11,11 @@ object Prefs {
     const val ADDRESS_EDIT = "edit"
     const val ADDRESS_SELECT = "select"
     const val ADDRESS_DEFAULT = ADDRESS_SELECT // DECISIONS.md 196
+    const val TAB_PULL = "tab_pull" // which end of the tab list a pull closes it from: TAB_PULL_OFF, _TOP, _BOTTOM or _BOTH (DECISIONS.md 229)
+    const val TAB_PULL_OFF = "off"
+    const val TAB_PULL_TOP = "top"
+    const val TAB_PULL_BOTTOM = "bottom"
+    const val TAB_PULL_BOTH = "both"
     const val FADE_PAGES = "fade_pages"
     const val TWILIGHT_PCT = "twilight_pct" // warm tint over pages, 0 (off, the default) to 100 percent (DECISIONS.md 207, 209)
     const val NIGHT_PCT = "night_pct" // dimming of the screen, 0 (off, the default) to 100 percent (DECISIONS.md 210)

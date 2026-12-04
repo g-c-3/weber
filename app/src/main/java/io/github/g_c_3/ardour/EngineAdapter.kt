@@ -3,6 +3,9 @@ package io.github.g_c_3.ardour
 import android.annotation.SuppressLint
 import android.content.Context
 import android.print.PrintDocumentAdapter
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.animation.ValueAnimator
@@ -68,6 +71,9 @@ interface PageListener {
 
     // A tap asked for a new window while the tab limit is reached.
     fun onTabLimit() {}
+
+    // "Search" in the text selection menu (DECISIONS.md 228): the selected text, to be searched in a new tab.
+    fun onSearchSelection(text: String) {}
 
     // A page's upload button: `picker` is the system file picker's intent; the screen starts it and gives the result code and
     // data back through `done`. False when the screen cannot (DECISIONS.md 187).
@@ -725,7 +731,7 @@ object EngineAdapter {
         // Darker pages (DECISIONS.md 205): the engine darkens a page only under a dark app theme, which it takes from the context
         // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is.
         val dark = Prefs.get(context, Prefs.DARK_PAGES, false)
-        val view = WebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context)
+        val view = SelectionWebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context) { listener.onSearchSelection(it) }
         madeDark[view] = dark
         // Profile first: no other call on the view before it (ROADMAP 2). Named Space profiles arrive in Phase 12.
         // The Stealth profile (DECISIONS.md 208) is only asked for when the engine supports profiles (checked when the tab became one).
@@ -1907,5 +1913,57 @@ object EngineAdapter {
             privateSites = null
             privateSchemes.clear()
         }
+    }
+}
+
+// The engine's view with one more entry, "Search", at the end of its text selection menu, after Read aloud (DECISIONS.md 228). The
+// engine builds that menu; its callback is wrapped so the entry is added after the engine has filled the menu, each time it is
+// filled again. A tap reads the selected text from the page once and hands it on; nothing is stored or sent.
+private class SelectionWebView(context: Context, private val onSearch: (String) -> Unit) : WebView(context) {
+    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
+        super.startActionMode(callback?.let { SearchEntry(it) }, type)
+
+    override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =
+        super.startActionMode(callback?.let { SearchEntry(it) })
+
+    private inner class SearchEntry(private val wrapped: ActionMode.Callback) : ActionMode.Callback2() {
+        // True when the entry was added now, so the toolbar knows the menu changed.
+        private fun addEntry(menu: Menu): Boolean {
+            if (menu.findItem(SEARCH_ID) != null) return false
+            menu.add(Menu.NONE, SEARCH_ID, Menu.CATEGORY_SECONDARY + 1000, "Search")
+            return true
+        }
+
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            val ok = wrapped.onCreateActionMode(mode, menu)
+            if (ok) addEntry(menu)
+            return ok
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+            val changed = wrapped.onPrepareActionMode(mode, menu)
+            return addEntry(menu) || changed
+        }
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            if (item.itemId != SEARCH_ID) return wrapped.onActionItemClicked(mode, item)
+            mode.finish()
+            evaluateJavascript(SELECTED_TEXT_JS) { raw ->
+                val text = raw?.let { runCatching { org.json.JSONArray("[$it]").getString(0) }.getOrNull() }.orEmpty()
+                if (raw != "null" && text.isNotBlank()) onSearch(text)
+            }
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: ActionMode) = wrapped.onDestroyActionMode(mode)
+
+        override fun onGetContentRect(mode: ActionMode, view: View, outRect: android.graphics.Rect) {
+            if (wrapped is ActionMode.Callback2) wrapped.onGetContentRect(mode, view, outRect) else super.onGetContentRect(mode, view, outRect)
+        }
+    }
+
+    private companion object {
+        const val SEARCH_ID = 0x41524453 // not one of the engine's own item ids
+        const val SELECTED_TEXT_JS = "(function(){var a=document.activeElement;if(a&&typeof a.selectionStart==='number'&&a.selectionEnd>a.selectionStart&&a.type!=='password'){return a.value.substring(a.selectionStart,a.selectionEnd);}var s=window.getSelection();return s?s.toString():'';})()"
     }
 }

@@ -144,6 +144,9 @@ class StartSearch(private val activity: Activity, private val onSubmit: (String)
     var onShareTyped: ((String) -> Unit)? = null
     var onPasteAndGo: (() -> Unit)? = null
 
+    // The middle box blinks its rim for a paste and go (DECISIONS.md 230).
+    fun blinkBox() = box.blink()
+
     // Set by the activity: the top address bar follows an engine change made here.
     var onEngineChanged: (() -> Unit)? = null
 
@@ -451,6 +454,31 @@ class SearchBox(context: Context, private val onGo: (String) -> Unit) : FrameLay
             duration = 260
             interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
             addUpdateListener { ember.alpha = it.animatedValue as Int }
+            start()
+        }
+    }
+
+    // A bright blink of the rim for a paste and go (DECISIONS.md 230): up fast, then out; the rim returns to its focus state.
+    fun blink() {
+        rimAnim?.cancel()
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        val rest = if (input.hasFocus()) 255 else 0
+        rimAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 560L
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                val lit = if (t < 0.18f) t / 0.18f else 1f - (t - 0.18f) / 0.82f
+                ember.alpha = (rest + (255 - rest) * lit).toInt()
+                elevation = Ui.dp(context, 4) + Ui.dp(context, 4) * lit
+                outlineSpotShadowColor = ((0x59 + (0xCC - 0x59) * lit).toInt() shl 24) or (Ui.EMBER and 0x00FFFFFF)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    ember.alpha = rest
+                    elevation = Ui.dp(context, 4).toFloat()
+                    outlineSpotShadowColor = 0x59000000
+                }
+            })
             start()
         }
     }

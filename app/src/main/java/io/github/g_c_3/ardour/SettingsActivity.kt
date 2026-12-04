@@ -133,6 +133,8 @@ class SettingsActivity : Activity() {
             addView(widthRow)
             addView(Ui.divider(this@SettingsActivity))
             addView(heightRow)
+            addView(Ui.divider(this@SettingsActivity))
+            addView(tabPullRow())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         gateSizes(Prefs.get(this, Prefs.TOP_TABS, false))
         column.addView(Ui.sectionLabel(this, "Shield Mode"))
@@ -310,6 +312,22 @@ class SettingsActivity : Activity() {
         ::showInfo,
         buttonWidth = SiteSettingsUi.buttonWidth(this),
     ) { Prefs.setString(this, Prefs.ADDRESS_MODE, it) }
+
+    // Tab list pull (DECISIONS.md 229): which end of the list a pull closes it from.
+    private fun tabPullRow(): View = PickerRow.build(
+        this, picker, "Tab preview pull",
+        "Which end of the tab preview a pull closes it from. Top only: pull down from the top. Bottom only: pull up from the very end of the tabs. Both ends: either. Off: only Back and the buttons close it. A pull that starts on a button does nothing.",
+        "Where a pull closes the tab preview.",
+        listOf(
+            PickOption(Prefs.TAB_PULL_OFF, "Off", "A pull does not close the tab preview."),
+            PickOption(Prefs.TAB_PULL_TOP, "Top only", "Pull down while the list is at its top."),
+            PickOption(Prefs.TAB_PULL_BOTTOM, "Bottom only", "Pull up while the list is at its very end."),
+            PickOption(Prefs.TAB_PULL_BOTH, "Both ends", "Pull down at the top or up at the end."),
+        ),
+        Prefs.getString(this, Prefs.TAB_PULL, Prefs.TAB_PULL_BOTH),
+        ::showInfo,
+        buttonWidth = SiteSettingsUi.buttonWidth(this),
+    ) { Prefs.setString(this, Prefs.TAB_PULL, it) }
 
     // Stealth (DECISIONS.md 208, 211): when Shield Mode runs in a separate session with no sign-ins.
     private fun stealthRow(): View = PickerRow.build(

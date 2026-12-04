@@ -1,5 +1,7 @@
 package io.github.g_c_3.ardour
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
@@ -410,6 +412,8 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         private set
     private var rimAmount = 0f
     private var rimAnim: ValueAnimator? = null
+    private var blinkAnim: ValueAnimator? = null
+    private var blinkAmount = 0f
 
     // Travelling highlight on the ember rim while the bar is open for typing (DECISIONS.md 150): a short lighter-ember
     // stretch, brightest at its head and fading to nothing behind it, one lap in 4.2 s. Runs only while the rim is lit.
@@ -648,13 +652,18 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         }
     }
 
-    // The comet that runs round the rim while the bar is open: white on the dark theme and black on the light one, so it stands out
-    // from the accent rim whatever the accent is, with a fifth of the accent in it to tie it to the rim (DECISIONS.md 198).
+    // The comet that runs round the rim while the bar is open: the rim's own colour in its other version, so it stands out from
+    // the rim whatever the accent is (DECISIONS.md 230). A dark rim colour gets a very light version, a light one a dark version.
     private fun trailRgb(): Int {
-        val pole = if (Ui.dark) 0xFFFFFF else 0x000000
         val accent = Ui.EMBER
-        fun channel(shift: Int) = (((pole shr shift) and 255) * 0.8f + ((accent shr shift) and 255) * 0.2f).toInt()
-        return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+        val r = (accent shr 16) and 255
+        val g = (accent shr 8) and 255
+        val b = accent and 255
+        val light = (0.299f * r + 0.587f * g + 0.114f * b) / 255f > 0.5f
+        val pole = if (light) 0 else 255
+        val amount = if (light) 0.72f else 0.78f
+        fun channel(c: Int) = (c + (pole - c) * amount).toInt().coerceIn(0, 255)
+        return (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
     }
 
     private fun drawTrailPiece(canvas: Canvas, from: Float, to: Float) {
@@ -689,13 +698,36 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         }
     }
 
+    // A bright blink of the whole rim in the accent colour, for a paste and go (DECISIONS.md 230): up fast, then out.
+    fun blink() {
+        blinkAnim?.cancel()
+        blinkAnim = null
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        blinkAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 560L
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                blinkAmount = if (t < 0.18f) t / 0.18f else 1f - (t - 0.18f) / 0.82f
+                applyRim(rimAmount)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    blinkAmount = 0f
+                    applyRim(rimAmount)
+                }
+            })
+            start()
+        }
+    }
+
     // amount 0: plain rim, quiet glow. 1: ember rim, 2 dp, stronger glow.
     private fun applyRim(amount: Float) {
         rimAmount = amount
-        emberRim.alpha = (255 * amount).toInt()
+        val shown = maxOf(amount, blinkAmount)
+        emberRim.alpha = (255 * shown).toInt()
         if (amount > 0f) startTrail() else stopTrail()
-        elevation = Ui.dp(context, 4) + Ui.dp(context, 3) * amount
-        val alpha = (0x59 + (0x99 - 0x59) * amount).toInt()
+        elevation = Ui.dp(context, 4) + Ui.dp(context, 3) * shown + Ui.dp(context, 4) * blinkAmount
+        val alpha = (0x59 + (0xCC - 0x59) * shown).toInt()
         outlineSpotShadowColor = (alpha shl 24) or (Ui.EMBER and 0x00FFFFFF)
         outlineAmbientShadowColor = 0x22000000
     }
@@ -738,7 +770,8 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         val select = Prefs.getString(context, Prefs.ADDRESS_MODE, Prefs.ADDRESS_DEFAULT) == Prefs.ADDRESS_SELECT
         val at = {
             if (select) {
-                input.setSelection(0, input.text.length)
+                // Anchor at the end, moving end at the start: the field scrolls to show the moving end, so the text stays at its start.
+                input.setSelection(input.text.length, 0)
             } else {
                 input.setSelection(UrlInput.nameEnd(input.text.toString()).coerceIn(0, input.text.length))
             }
