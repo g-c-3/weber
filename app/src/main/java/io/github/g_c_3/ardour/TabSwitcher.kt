@@ -50,6 +50,12 @@ class TabSwitcher(
     var showing = false
         private set
 
+    // Set by the screen (DECISIONS.md 232): the address row's place on screen, which the four buttons take, and a call when the sheet
+    // opens (the top bar behind it is hidden then).
+    var rowBounds: (() -> android.graphics.Rect?)? = null
+    var onOpening: (() -> Unit)? = null
+    private lateinit var headRow: FrameLayout
+
     private var items: List<Item> = emptyList()
     private var active = 0
     private var shieldOnly = false
@@ -82,6 +88,7 @@ class TabSwitcher(
         isClickable = true
         visibility = GONE
         val head = FrameLayout(context)
+        headRow = head
         val filters = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             // Header sizes (DECISIONS.md 179): filter buttons 52 x 38 dp, list switch and + 23 dp, header 42 dp.
@@ -150,9 +157,11 @@ class TabSwitcher(
         // Light mode: a deeper grey than dark mode's veil and clearly see-through, so the page shows behind the cards (DECISIONS.md 229).
         setBackgroundColor(if (Ui.dark) ((0xEB shl 24) or (Ui.PAPER and 0x00FFFFFF)) else 0xB89EA0A6.toInt())
         centreNext = true
+        alignHead()
         render()
         scroll.scrollTo(0, 0)
         showing = true
+        onOpening?.invoke()
         animate().cancel()
         visibility = VISIBLE
         alpha = 0f
@@ -167,6 +176,23 @@ class TabSwitcher(
         items = list
         active = activeIndex
         if (showing) render()
+    }
+
+    // The header takes the place of the address row behind the sheet: the same top, height and sides, so the four buttons stand
+    // exactly over where the address bar and its buttons are (DECISIONS.md 232). The sheet's own offset and padding are taken out.
+    private fun alignHead() {
+        val r = rowBounds?.invoke() ?: return
+        if (width == 0) return
+        val at = IntArray(2)
+        getLocationOnScreen(at)
+        val top = (r.top - (at[1] - translationY.toInt()) - paddingTop).coerceAtLeast(0)
+        val left = (r.left - at[0] - paddingLeft).coerceAtLeast(0)
+        val right = (at[0] + width - paddingRight - r.right).coerceAtLeast(0)
+        val lp = headRow.layoutParams as LinearLayout.LayoutParams
+        if (lp.topMargin == top && lp.height == r.height() && lp.leftMargin == left && lp.rightMargin == right) return
+        lp.setMargins(left, top, right, 0)
+        lp.height = r.height()
+        headRow.layoutParams = lp
     }
 
     fun hide() {
@@ -292,6 +318,7 @@ class TabSwitcher(
     }
 
     private fun render() {
+        alignHead()
         activeCard = null
         allButton.set(items.size, !shieldOnly)
         shieldButton.set(items.count { it.shield }, shieldOnly)

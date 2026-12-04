@@ -458,29 +458,42 @@ class SearchBox(context: Context, private val onGo: (String) -> Unit) : FrameLay
         }
     }
 
-    // A bright blink of the rim for a paste and go (DECISIONS.md 230): up fast, then out; the rim returns to its focus state.
+    // A bright blink of the rim with two rings leaving it, for a paste and go (DECISIONS.md 230, 232); the rim returns to its
+    // focus state.
     fun blink() {
         rimAnim?.cancel()
         if (!ValueAnimator.areAnimatorsEnabled()) return
         val rest = if (input.hasFocus()) 255 else 0
+        val pad = Ui.dp(context, RimRipple.REACH_DP)
         rimAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 560L
+            duration = 760L
             addUpdateListener {
                 val t = it.animatedValue as Float
-                val lit = if (t < 0.18f) t / 0.18f else 1f - (t - 0.18f) / 0.82f
+                rippleT = t
+                val lit = if (t < 0.14f) t / 0.14f else 1f - (t - 0.14f) / 0.86f
                 ember.alpha = (rest + (255 - rest) * lit).toInt()
                 elevation = Ui.dp(context, 4) + Ui.dp(context, 4) * lit
                 outlineSpotShadowColor = ((0x59 + (0xCC - 0x59) * lit).toInt() shl 24) or (Ui.EMBER and 0x00FFFFFF)
+                invalidate(-pad, -pad, width + pad, height + pad)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    rippleT = 0f
                     ember.alpha = rest
                     elevation = Ui.dp(context, 4).toFloat()
                     outlineSpotShadowColor = 0x59000000
+                    invalidate(-pad, -pad, width + pad, height + pad)
                 }
             })
             start()
         }
+    }
+
+    private var rippleT = 0f
+
+    override fun onDrawForeground(canvas: Canvas) {
+        super.onDrawForeground(canvas)
+        if (rippleT in 0.001f..0.999f) RimRipple.draw(canvas, context, width, height, radius, rippleT)
     }
 
     fun focusAndShowKeyboard() {

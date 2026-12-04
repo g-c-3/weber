@@ -331,7 +331,12 @@ class MainActivity : Activity() {
         hideListenBar()
         sheet.dismiss()
         widthAnim?.cancel()
+        endBubble()
+        noticeToken++
         topNoticeView = null
+        noticeLive = false
+        noticeExiting = false
+        noticePending = null
         // Sizes measured for the old top bar: the new one is sized again when its row width is known (DECISIONS.md 165).
         rowWidth = 0
         idleWidth = 0
@@ -545,7 +550,31 @@ class MainActivity : Activity() {
                 topMargin = px(8) + Ui.sdp(this@MainActivity, 36) + px(10) + px(8)
             },
         )
-        tabSwitcher = TabSwitcher(this, ::switchTo, ::closeTabAt, ::openNewTab) { applySecure() }
+        tabSwitcher = TabSwitcher(this, ::switchTo, ::closeTabAt, ::openNewTab) {
+            applySecure()
+            // The sheet is closing: the top bar comes back (DECISIONS.md 232).
+            topBar.animate().cancel()
+            topBar.animate().alpha(1f).setDuration(220).start()
+        }.also { sheet ->
+            // The four buttons sit exactly where the address row is, and the top bar is hidden while the sheet is up, so the
+            // translucent sheet shows only the page behind it (DECISIONS.md 232).
+            sheet.rowBounds = {
+                val row = address.parent as? View
+                if (row == null || row.width == 0) {
+                    null
+                } else {
+                    val at = IntArray(2)
+                    address.getLocationOnScreen(at)
+                    val rowAt = IntArray(2)
+                    row.getLocationOnScreen(rowAt)
+                    android.graphics.Rect(rowAt[0], at[1], rowAt[0] + row.width, at[1] + address.height)
+                }
+            }
+            sheet.onOpening = {
+                topBar.animate().cancel()
+                topBar.animate().alpha(0f).setDuration(160).start()
+            }
+        }
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         findBar = FindBar(this, { EngineAdapter.findAll(it) }, { EngineAdapter.findNext(it) }, ::closeFind).apply { visibility = View.GONE }
@@ -621,45 +650,93 @@ class MainActivity : Activity() {
     private var bubbleFold = 0f
     private var bubbleAnims = ArrayList<ValueAnimator>()
 
-    // Every notice (DECISIONS.md 166, 171, 227): a bubble drops from the top edge as a small circle, a good way down the page,
-    // bubbles out into a pill with the text, holds, then folds back to a circle and fades away where it is. Semi-transparent, a
-    // thin accent rim.
-    private fun showNotice(text: String) {
-        val v = topNoticeView ?: TextView(this).apply {
-            textSize = 14f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setTextColor(Ui.INK)
-            gravity = Gravity.CENTER
-            maxWidth = resources.displayMetrics.widthPixels - px(56)
-            setPadding(px(18), px(9), px(18), px(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Ui.cardAlpha(0xBF))
-                cornerRadius = px(22).toFloat()
-                setStroke(px(1), Ui.accentA(0x66))
-            }
-            elevation = px(6).toFloat()
-            outlineSpotShadowColor = Ui.accentA(0x50)
-            visibility = View.INVISIBLE
-            pageArea.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(12) })
-        }.also { topNoticeView = it }
+    // One notice at a time (DECISIONS.md 227, 232). `noticeLive` while one is on screen or on its way in or out; a new one that
+    // arrives meanwhile waits in `noticePending` while the old one fades out quickly from wherever it is.
+    private var noticeLive = false
+    private var noticeBubble = false
+    private var noticeExiting = false
+    private var noticePending: Pair<String, Boolean>? = null
+    private var noticeToken = 0
+
+    // A notice fades in and out in one place, below the address bar. Only the New Tab notice (`bubble`) drops in as a circle,
+    // bubbles out into a pill, folds back and fades out where it is. Semi-transparent, a thin accent rim.
+    private fun showNotice(text: String, bubble: Boolean = false) {
+        val v = noticeTextView()
+        if (!noticeLive) {
+            playNotice(v, text, bubble)
+            return
+        }
+        noticePending = text to bubble
+        if (noticeExiting) return
+        noticeExiting = true
+        noticeToken++
+        endBubble()
+        v.removeCallbacks(hideTopNotice)
+        v.animate().cancel()
+        val ms = (130f * v.alpha).toLong().coerceAtLeast(40L)
+        v.animate().alpha(0f).setDuration(ms).withEndAction {
+            noticeExiting = false
+            noticeLive = false
+            val next = noticePending
+            noticePending = null
+            if (next != null) playNotice(v, next.first, next.second)
+        }.start()
+    }
+
+    private fun noticeTextView(): TextView = topNoticeView ?: TextView(this).apply {
+        textSize = 14f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        setTextColor(Ui.INK)
+        gravity = Gravity.CENTER
+        maxWidth = resources.displayMetrics.widthPixels - px(56)
+        setPadding(px(18), px(9), px(18), px(9))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Ui.cardAlpha(0xBF))
+            cornerRadius = px(22).toFloat()
+            setStroke(px(1), Ui.accentA(0x66))
+        }
+        elevation = px(6).toFloat()
+        outlineSpotShadowColor = Ui.accentA(0x50)
+        visibility = View.INVISIBLE
+        pageArea.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(12) })
+    }.also { topNoticeView = it }
+
+    private fun playNotice(v: TextView, text: String, bubble: Boolean) {
+        noticeLive = true
+        noticeBubble = bubble
+        val token = ++noticeToken
         v.text = text
         endBubble()
         v.removeCallbacks(hideTopNotice)
+        v.animate().cancel()
+        val hold = 1300L + minOf(text.length, 80) * 25L
+        v.alpha = 0f
+        v.visibility = View.INVISIBLE
+        if (!bubble) {
+            // The place the bubble comes to rest in, 90 dp below where it starts; nothing moves.
+            v.scaleX = 1f
+            v.scaleY = 1f
+            v.translationY = -px(36) + px(90).toFloat()
+            v.setTextColor(Ui.INK)
+            v.visibility = View.VISIBLE
+            v.animate().alpha(1f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction {
+                if (token == noticeToken) v.postDelayed(hideTopNotice, hold)
+            }.start()
+            return
+        }
         bubbleDrop = 0f
         bubbleGrow = 0f
         bubbleFold = 0f
-        v.alpha = 0f
-        v.visibility = View.INVISIBLE
-        val hold = 1300L + minOf(text.length, 80) * 25L
         // Started once the pill has its size: the circle it starts from is worked out from it.
         v.post {
+            if (token != noticeToken) return@post
             applyBubble()
             v.visibility = View.VISIBLE
             val drop = bubbleAnimator(0f, 1f, 460L, 0L, SpringInterpolator()) { bubbleDrop = it }
             val grow = bubbleAnimator(0f, 1f, 520L, 260L, SpringInterpolator()) { bubbleGrow = it }
             grow.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (bubbleAnims.contains(grow) && bubbleGrow >= 1f) v.postDelayed(hideTopNotice, hold)
+                    if (token == noticeToken && bubbleAnims.contains(grow) && bubbleGrow >= 1f) v.postDelayed(hideTopNotice, hold)
                 }
             })
             bubbleAnims.addAll(listOf(drop, grow))
@@ -680,8 +757,9 @@ class MainActivity : Activity() {
         }
 
     private fun endBubble() {
-        for (a in bubbleAnims) a.cancel()
+        val running = ArrayList(bubbleAnims)
         bubbleAnims.clear()
+        for (a in running) a.cancel()
     }
 
     // The three stages decide everything the bubble shows: dropping in (position, fade), growing from a circle into the
@@ -704,12 +782,25 @@ class MainActivity : Activity() {
         v.setTextColor((Ui.INK and 0x00FFFFFF) or (ink shl 24))
     }
 
+    // The end of a notice: the bubble folds and fades away where it is; any other notice just fades out.
     private val hideTopNotice = Runnable {
         val v = topNoticeView ?: return@Runnable
+        if (!noticeBubble) {
+            v.animate().alpha(0f).setDuration(320).withEndAction {
+                if (!noticeExiting) {
+                    v.visibility = View.INVISIBLE
+                    noticeLive = false
+                }
+            }.start()
+            return@Runnable
+        }
         val fold = bubbleAnimator(0f, 1f, 780L, 0L, android.view.animation.AccelerateDecelerateInterpolator()) { bubbleFold = it }
         fold.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                if (bubbleFold >= 1f) v.visibility = View.INVISIBLE
+                if (bubbleFold >= 1f && !noticeExiting) {
+                    v.visibility = View.INVISIBLE
+                    noticeLive = false
+                }
             }
         })
         bubbleAnims.add(fold)
@@ -1123,7 +1214,7 @@ class MainActivity : Activity() {
         tabsButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         saveTabState()
         activate(EngineAdapter.newTab())
-        showNotice("New Tab")
+        showNotice("New Tab", bubble = true)
     }
 
     // A tap on + opens a normal tab, a long press a Shield tab (DECISIONS.md 163).

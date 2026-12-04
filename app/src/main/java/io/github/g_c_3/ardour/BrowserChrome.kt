@@ -30,6 +30,7 @@ import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 // Toolbar icon drawn by hand; dimmed when disabled.
@@ -414,6 +415,7 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
     private var rimAnim: ValueAnimator? = null
     private var blinkAnim: ValueAnimator? = null
     private var blinkAmount = 0f
+    private var blinkT = 0f
 
     // Travelling highlight on the ember rim while the bar is open for typing (DECISIONS.md 150): a short lighter-ember
     // stretch, brightest at its head and fading to nothing behind it, one lap in 4.2 s. Runs only while the rim is lit.
@@ -422,6 +424,7 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         strokeWidth = Ui.dp(context, 2).toFloat()
     }
     private val trailPath = Path()
+    private val replaceMode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
     private val trailPiece = Path()
     private val trailMeasure = PathMeasure()
     private var trailLength = 0f
@@ -635,33 +638,58 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
 
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
+        if (blinkT in 0.001f..0.999f) {
+            RimRipple.draw(canvas, context, width, height, min(Ui.dp(context, 26).toFloat(), height / 2f), blinkT)
+        }
         if (trailAnim == null || rimAmount <= 0f || width == 0) return
         if (trailW != width || trailH != height) buildTrailPath()
         if (trailLength <= 0f) return
-        val span = trailLength * 0.28f
+        // A soft halo first, then the bright core on it (DECISIONS.md 232).
+        drawComet(canvas, Ui.dp(context, 6).toFloat(), 0.16f)
+        drawComet(canvas, Ui.dp(context, 2).toFloat(), 0.95f)
+    }
+
+    // One pass of the comet: a solid, round-ended rear and a front that melts away into the rim (the front leads, the rear
+    // follows it). Small pieces drawn in one layer with each replacing what is under it, so no seam shows where two meet.
+    private fun drawComet(canvas: Canvas, strokeW: Float, strength: Float) {
+        val layer = canvas.saveLayer(-strokeW, -strokeW, width + strokeW, height + strokeW, null)
+        trailPaint.strokeWidth = strokeW
+        trailPaint.strokeCap = Paint.Cap.ROUND
+        trailPaint.xfermode = replaceMode
+        val span = trailLength * 0.30f
         val head = trailPos * trailLength
-        val pieces = 28
         val rgb = trailRgb()
+        val pieces = 96
         for (i in 0 until pieces) {
-            val from = head - span + span * i / pieces
-            val to = head - span + span * (i + 1) / pieces + 0.5f
-            val t = (i + 1f) / pieces
-            val alpha = (255 * 0.92f * t * t * rimAmount).toInt()
+            // u runs from the soft front (0) to the solid rear (1).
+            val u = (i + 1f) / pieces
+            val eased = u * u * (3f - 2f * u)
+            val alpha = (255 * strength * eased * rimAmount).toInt().coerceIn(0, 255)
             trailPaint.color = (alpha shl 24) or rgb
-            drawTrailPiece(canvas, from, to)
+            val from = head - span * u
+            drawTrailPiece(canvas, from, from + span / pieces + 1f)
         }
+        trailPaint.xfermode = null
+        trailPaint.strokeCap = Paint.Cap.BUTT
+        canvas.restoreToCount(layer)
     }
 
     // The comet that runs round the rim while the bar is open: the rim's own colour in its other version, so it stands out from
-    // the rim whatever the accent is (DECISIONS.md 230). A dark rim colour gets a very light version, a light one a dark version.
+    // the rim whatever the accent is (DECISIONS.md 230, 232). A dark rim colour gets a much lighter version, a light one a darker
+    // version; the hue stays the rim's own.
     private fun trailRgb(): Int {
         val accent = Ui.EMBER
         val r = (accent shr 16) and 255
         val g = (accent shr 8) and 255
         val b = accent and 255
-        val light = (0.299f * r + 0.587f * g + 0.114f * b) / 255f > 0.5f
-        val pole = if (light) 0 else 255
-        val amount = if (light) 0.72f else 0.78f
+        fun lin(c: Int): Float {
+            val x = c / 255f
+            return if (x <= 0.03928f) x / 12.92f else ((x + 0.055f) / 1.055f).pow(2.4f)
+        }
+        val luminance = 0.2126f * lin(r) + 0.7152f * lin(g) + 0.0722f * lin(b)
+        val lighter = luminance < 0.4f
+        val pole = if (lighter) 255 else 0
+        val amount = if (lighter) 0.62f else 0.5f
         fun channel(c: Int) = (c + (pole - c) * amount).toInt().coerceIn(0, 255)
         return (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
     }
@@ -698,22 +726,27 @@ class AddressField(context: Context, private val onSubmit: (String) -> Unit, pri
         }
     }
 
-    // A bright blink of the whole rim in the accent colour, for a paste and go (DECISIONS.md 230): up fast, then out.
+    // A bright blink of the whole rim in the accent colour, with two rings leaving it outwards, for a paste and go
+    // (DECISIONS.md 230, 232): the rim lights fast and fades out while the rings widen and thin away.
     fun blink() {
         blinkAnim?.cancel()
         blinkAnim = null
         if (!ValueAnimator.areAnimatorsEnabled()) return
+        val pad = Ui.dp(context, RimRipple.REACH_DP)
         blinkAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 560L
+            duration = 760L
             addUpdateListener {
-                val t = it.animatedValue as Float
-                blinkAmount = if (t < 0.18f) t / 0.18f else 1f - (t - 0.18f) / 0.82f
+                blinkT = it.animatedValue as Float
+                blinkAmount = if (blinkT < 0.14f) blinkT / 0.14f else 1f - (blinkT - 0.14f) / 0.86f
                 applyRim(rimAmount)
+                invalidate(-pad, -pad, width + pad, height + pad)
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
+                    blinkT = 0f
                     blinkAmount = 0f
                     applyRim(rimAmount)
+                    invalidate(-pad, -pad, width + pad, height + pad)
                 }
             })
             start()
