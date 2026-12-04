@@ -1017,6 +1017,14 @@ class MainActivity : Activity() {
         pageArea.enabledPull = Prefs.get(this, Prefs.PULL)
         EngineAdapter.refreshIdentity(this)
         applyEffects()
+        EngineAdapter.applyTextSize(this)
+        // The Settings choice of screen direction (DECISIONS.md 235).
+        val turn = when (Prefs.getString(this, Prefs.ROTATION, Prefs.ROTATION_SYSTEM)) {
+            Prefs.ROTATION_PORTRAIT -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            Prefs.ROTATION_LANDSCAPE -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (requestedOrientation != turn) requestedOrientation = turn
         EngineAdapter.maxTabs = Prefs.getInt(this, Prefs.TAB_MAX, 12).coerceIn(1, 26)
         if (::tabStrip.isInitialized) {
             tabStrip.visibility = if (Prefs.get(this, Prefs.TOP_TABS)) View.VISIBLE else View.GONE

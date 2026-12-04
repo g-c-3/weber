@@ -195,6 +195,20 @@ object EngineAdapter {
     private var forceZoomOn = false
     private var textScale = 100f
 
+    // The page text size chosen in Settings, in percent (DECISIONS.md 235). The pinch size of the wrap mode starts from it.
+    private var baseText = 100
+
+    private fun baseTextOf(context: Context): Int = Prefs.getString(context, Prefs.TEXT_SIZE, "100").toIntOrNull()?.coerceIn(50, 300) ?: 100
+
+    // Called when the browser comes back to the screen: a new choice applies to every open page at once.
+    fun applyTextSize(context: Context) {
+        val base = baseTextOf(context)
+        if (base == baseText) return
+        baseText = base
+        textScale = base.toFloat()
+        for (tab in tabList) tab.engineView?.settings?.textZoom = base
+    }
+
     // Viewport rewrite for "Force zoom": drops user-scalable=no and any maximum-scale, now and when the page changes it.
     // Desktop site: pages are laid out 1024 px wide, as other browsers do, so the whole page fits the screen at first.
     // The engine always obeys a page's own viewport tags (the last one wins), so every one is rewritten as it appears and
@@ -733,6 +747,9 @@ object EngineAdapter {
         val dark = Prefs.get(context, Prefs.DARK_PAGES, false)
         val view = SelectionWebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context) { listener.onSearchSelection(it) }
         madeDark[view] = dark
+        baseText = baseTextOf(context)
+        if (textScale.toInt() == 100 || textScale.toInt() == baseText) textScale = baseText.toFloat()
+        view.settings.textZoom = textScale.toInt()
         // Profile first: no other call on the view before it (ROADMAP 2). Named Space profiles arrive in Phase 12.
         // The Stealth profile (DECISIONS.md 208) is only asked for when the engine supports profiles (checked when the tab became one).
         if (stealth) ProfileStore.getInstance().getOrCreateProfile(STEALTH_PROFILE)
@@ -1755,11 +1772,11 @@ object EngineAdapter {
     // Print adapter for the open page; the system print screen offers Save as PDF.
     fun printAdapter(jobName: String): PrintDocumentAdapter? = webView?.createPrintDocumentAdapter(jobName)
 
-    fun textSizeChanged(): Boolean = textScale.toInt() != 100
+    fun textSizeChanged(): Boolean = textScale.toInt() != baseText
 
     fun resetTextSize() {
-        textScale = 100f
-        webView?.settings?.textZoom = 100
+        textScale = baseText.toFloat()
+        webView?.settings?.textZoom = baseText
     }
 
     // True when the page is scrolled to its top (pull to refresh may start).
@@ -1801,8 +1818,8 @@ object EngineAdapter {
             }
         } else {
             view.setOnTouchListener(null)
-            textScale = 100f
-            view.settings.textZoom = 100
+            textScale = baseText.toFloat()
+            view.settings.textZoom = baseText
         }
     }
 

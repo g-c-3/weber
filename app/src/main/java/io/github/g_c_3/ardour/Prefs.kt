@@ -11,6 +11,11 @@ object Prefs {
     const val ADDRESS_EDIT = "edit"
     const val ADDRESS_SELECT = "select"
     const val ADDRESS_DEFAULT = ADDRESS_SELECT // DECISIONS.md 196
+    const val TEXT_SIZE = "text_size" // page text size in percent, as text: "80" to "200" (DECISIONS.md 235)
+    const val ROTATION = "rotation" // ROTATION_SYSTEM, _PORTRAIT or _LANDSCAPE (DECISIONS.md 235)
+    const val ROTATION_SYSTEM = "system"
+    const val ROTATION_PORTRAIT = "portrait"
+    const val ROTATION_LANDSCAPE = "landscape"
     const val TAB_PULL = "tab_pull" // which end of the tab list a pull closes it from: TAB_PULL_OFF, _TOP, _BOTTOM or _BOTH (DECISIONS.md 229)
     const val TAB_PULL_OFF = "off"
     const val TAB_PULL_TOP = "top"

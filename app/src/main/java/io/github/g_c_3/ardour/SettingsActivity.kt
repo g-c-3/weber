@@ -160,6 +160,10 @@ class SettingsActivity : Activity() {
             addView(toneChoiceRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(iconRow())
+            addView(Ui.divider(this@SettingsActivity))
+            addView(textSizeRow())
+            addView(Ui.divider(this@SettingsActivity))
+            addView(rotationRow())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(bottomRow(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = Ui.dp(this@SettingsActivity, 20)
@@ -367,6 +371,34 @@ class SettingsActivity : Activity() {
         Prefs.setString(this, Prefs.THEME, key)
         recreate()
     }
+
+    // Page text size (DECISIONS.md 235): applies to every open page at once and is the size Reset text size returns to.
+    private fun textSizeRow(): View = PickerRow.build(
+        this, picker, "Text size",
+        "How large text is on pages. It applies to every open page and is the size the pinch text mode returns to. Some pages set their own text size and ignore it.",
+        "The size of text on pages.",
+        listOf("80", "90", "100", "110", "125", "150", "175", "200").map {
+            PickOption(it, "$it%", if (it == "100") "The page's own size." else "Text at $it% of the page's own size.")
+        },
+        Prefs.getString(this, Prefs.TEXT_SIZE, "100"),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("100%", "200%")),
+    ) { Prefs.setString(this, Prefs.TEXT_SIZE, it) }
+
+    // Screen rotation (DECISIONS.md 235): the phone's own setting, or one fixed direction.
+    private fun rotationRow(): View = PickerRow.build(
+        this, picker, "Screen rotation",
+        "System follows the phone's auto-rotate. Portrait and Landscape keep the screen in that direction whatever the phone's setting is.",
+        "Which way the screen may turn.",
+        listOf(
+            PickOption(Prefs.ROTATION_SYSTEM, "System", "Follows the phone's auto-rotate."),
+            PickOption(Prefs.ROTATION_PORTRAIT, "Portrait", "Always upright."),
+            PickOption(Prefs.ROTATION_LANDSCAPE, "Landscape", "Always sideways."),
+        ),
+        Prefs.getString(this, Prefs.ROTATION, Prefs.ROTATION_SYSTEM),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("System", "Portrait", "Landscape")),
+    ) { Prefs.setString(this, Prefs.ROTATION, it) }
 
     // Tone (DECISIONS.md 219): how soft the whole app is, from the phone's clock to the bottom edge. Pure is white in the light theme and
     // black in the dark one; the other three are softer and greyer, in both themes. The screen is built again at once.
