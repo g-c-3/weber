@@ -112,6 +112,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Privacy signals", "Tells sites not to track or sell your data: Do Not Track and Global Privacy Control. Every page can read the flags; pages Ardour itself opens (typed, Home, search, reload) also carry them as a header. A link you tap inside a page carries no header. Sites may ignore the signals. Open pages read it after you reload them.", Prefs.PRIVACY_SIGNAL))
             addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Clean tapped links", "A link you tap loses known tracking parameters, such as utm_source or fbclid, before the page loads. Only tapped links change; typed addresses, redirects and forms do not. A site that needs one of them may look different. On by default.", Prefs.CLEAN_LINKS, true))
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Trim language list", "Pages that read your list of languages see only the main one, so the list does not single you out. A page's own script is changed; the language header the engine sends with every request is not. Open pages change when they load again. Off by default.", Prefs.TRIM_LANGUAGES))

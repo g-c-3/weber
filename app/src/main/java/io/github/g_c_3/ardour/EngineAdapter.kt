@@ -910,6 +910,18 @@ object EngineAdapter {
                 val tapped = request.isForMainFrame && (request.hasGesture() || (request.isRedirect && now - userNavAt < 8000L))
                 // A Play Store page opens in the Play Store app when there is one.
                 if (web && tapped && ExternalLinks.isStorePage(request.url) && listener.onExternal(request.url.toString())) return true
+                // A tapped GET link with listed tracking parameters loads without them (DECISIONS.md 250). The cleaned load
+                // is not a tap and carries none, so it is not cleaned again.
+                if (web && request.isForMainFrame && !request.isRedirect && request.hasGesture() && request.method == "GET" &&
+                    Prefs.get(view.context, Prefs.CLEAN_LINKS, true)) {
+                    LinkParams.clean(view.context, request.url.toString())?.let { cleaned ->
+                        Trace.log("LINK", "removed ${cleaned.removed} tracking parameters, host ${request.url.host}")
+                        listener.onNavigate(cleaned.url)
+                        navPending = true
+                        view.loadUrl(cleaned.url)
+                        return true
+                    }
+                }
                 // A tapped link: the app shows where it goes before the engine reports the page started.
                 if (web && request.isForMainFrame && !request.isRedirect) listener.onNavigate(request.url.toString())
                 if (!web && request.isForMainFrame) {

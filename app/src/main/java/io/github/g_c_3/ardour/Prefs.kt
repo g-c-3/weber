@@ -19,6 +19,7 @@ object Prefs {
     const val HOME_URL = "home_url" // address the Home button and new tabs open; empty means the start page (DECISIONS.md 243)
     const val HOME_OWN = "home_own_url" // the last own address, kept while the start page is chosen (DECISIONS.md 245)
     const val PRIVACY_SIGNAL = "privacy_signal" // Do Not Track and Global Privacy Control sent to sites; off by default (DECISIONS.md 246)
+    const val CLEAN_LINKS = "clean_links" // a tapped link loses known tracking parameters; on by default (DECISIONS.md 250)
     const val APP_LINKS = "open_links_in_apps" // links that leave for another app: APPS_ALWAYS (default), _ASK or _NEVER (DECISIONS.md 242)
     const val APPS_ALWAYS = "always"
     const val APPS_ASK = "ask"
