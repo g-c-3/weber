@@ -24,6 +24,7 @@ object Prefs {
     const val RESTORE_ALWAYS = "always"
     const val RESTORE_ASK = "ask"
     const val RESTORE_NEVER = "never"
+    const val CLOSE_OLD = "close_old_tabs" // days a restored tab may sit unused before it is closed; "0" never, the default (DECISIONS.md 254)
     const val EXIT_OFF = "off"
     const val EXIT_CACHE = "cache"
     const val EXIT_DATA = "data"

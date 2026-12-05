@@ -101,6 +101,9 @@ class Tab {
     var url: String? = null
     var title: String? = null
 
+    // When the tab was last on screen, for Close old tabs (DECISIONS.md 254).
+    var lastUsed: Long = System.currentTimeMillis()
+
     // Never navigated: the start screen shows.
     var blank = true
 
@@ -671,6 +674,9 @@ object EngineAdapter {
         }
         WebBridge.stopSpeakingExcept(view)
         Listen.pauseUnless(tab)
+        val now = System.currentTimeMillis()
+        activeTab?.lastUsed = now
+        tab.lastUsed = now
         activeTab = tab
         webView = view
         return view

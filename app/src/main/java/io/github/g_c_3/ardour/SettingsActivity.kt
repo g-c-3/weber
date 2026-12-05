@@ -116,6 +116,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(restoreTabsRow())
             addView(Ui.divider(this@SettingsActivity))
+            addView(closeOldRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(exitDeleteRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
@@ -400,6 +402,24 @@ class SettingsActivity : Activity() {
         Prefs.setString(this, Prefs.RESTORE_TABS, it)
         if (it == Prefs.RESTORE_NEVER) TabStore.clearSession(this)
     }
+
+    // Close old tabs (DECISIONS.md 254): a tab not opened for the chosen time is closed when the tabs come back at a start.
+    private fun closeOldRow(): View = PickerRow.build(
+        this, picker, "Close old tabs",
+        "Closes tabs you have not opened for a while when Ardour starts and brings your tabs back. The tab you were last on is never closed, and Shield Mode and Stealth tabs are not affected. A closed tab is gone. It works with Restore tabs on Always or Ask.",
+        "Tabs unused for a while.",
+        listOf(
+            PickOption("0", "Never", "No tab is closed for you."),
+            PickOption("1", "1 day", "Closed after a day unused."),
+            PickOption("3", "3 days", "Closed after three days unused."),
+            PickOption("7", "1 week", "Closed after a week unused."),
+            PickOption("14", "2 weeks", "Closed after two weeks unused."),
+            PickOption("30", "1 month", "Closed after a month unused."),
+        ),
+        Prefs.getString(this, Prefs.CLOSE_OLD, "0"),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("Never", "1 day", "3 days", "1 week", "2 weeks", "1 month")),
+    ) { Prefs.setString(this, Prefs.CLOSE_OLD, it) }
 
     // Delete on exit (DECISIONS.md 252): what the app deletes for every site when it closes, normal tabs only.
     private fun exitDeleteRow(): View = PickerRow.build(

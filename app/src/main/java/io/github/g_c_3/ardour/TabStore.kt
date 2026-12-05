@@ -52,14 +52,18 @@ object TabStore {
         val open = EngineAdapter.activeTab()
         for (tab in EngineAdapter.tabs) {
             if (tab.shield) continue
-            if (tab === open) active = list.length()
+            if (tab === open) {
+                tab.lastUsed = System.currentTimeMillis()
+                active = list.length()
+            }
             list.put(
                 JSONObject()
                     .put("url", tab.url ?: "")
                     .put("title", tab.title ?: "")
                     .put("blank", tab.blank)
                     .put("home", tab.home)
-                    .put("startBack", tab.startBack),
+                    .put("startBack", tab.startBack)
+                    .put("used", tab.lastUsed),
             )
         }
         val file = context.getFileStreamPath(name)
@@ -89,7 +93,8 @@ object TabStore {
         try {
             val root = JSONObject(text)
             val arr = root.getJSONArray("tabs")
-            val tabs = (0 until arr.length()).map {
+            val now = System.currentTimeMillis()
+            val all = (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
                 Tab().apply {
                     url = o.optString("url").ifEmpty { null }
@@ -97,9 +102,23 @@ object TabStore {
                     blank = o.optBoolean("blank", true)
                     home = o.optBoolean("home", false)
                     startBack = o.optBoolean("startBack", false)
+                    lastUsed = o.optLong("used", now)
                 }
             }
-            EngineAdapter.restoreTabs(tabs, root.optInt("active", 0))
+            // Close old tabs (DECISIONS.md 254): a tab unused for longer than the chosen time is left out; the open one stays.
+            val days = Prefs.getString(context, Prefs.CLOSE_OLD, "0").toLongOrNull() ?: 0L
+            if (all.isEmpty()) return
+            val open = root.optInt("active", 0).coerceIn(0, all.lastIndex)
+            val tabs = ArrayList<Tab>()
+            var active = 0
+            all.forEachIndexed { i, tab ->
+                if (i == open || days == 0L || now - tab.lastUsed <= days * 86_400_000L) {
+                    if (i == open) active = tabs.size
+                    tabs.add(tab)
+                }
+            }
+            if (tabs.size < all.size) Trace.log("TABS", "closed ${all.size - tabs.size} old tabs")
+            EngineAdapter.restoreTabs(tabs, active)
         } catch (e: Exception) {
             Trace.log("TABS", "restore failed: ${e.javaClass.simpleName}")
         }
