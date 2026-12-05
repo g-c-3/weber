@@ -29,6 +29,11 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
 
     val showing: Boolean get() = backdrop != null
 
+    // The text typed in the card's field, when it has one (DECISIONS.md 243).
+    var fieldText: String = ""
+        private set
+    private var fieldView: android.widget.EditText? = null
+
     // Builds the card and rises it in. Cancel, a tap outside and Back dismiss it; confirm hands back the ticked states.
     fun show(
         title: String,
@@ -39,9 +44,11 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         onCancelTap: (() -> Unit)? = null,
         dangerConfirm: Boolean = false,
         infoOnly: Boolean = false,
+        field: String? = null,
         onConfirm: (List<Boolean>) -> Unit,
     ) {
         if (backdrop != null) return
+        fieldText = field ?: ""
         val dim = FrameLayout(activity).apply {
             background = ColorDrawable(0x66101018)
             isClickable = true
@@ -68,6 +75,34 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
                 setPadding(0, Ui.dp(activity, 10), 0, Ui.dp(activity, if (choices.isEmpty()) 22 else 12))
             },
         )
+        if (field != null) {
+            val edit = android.widget.EditText(activity).apply {
+                setText(field)
+                setSelection(text.length)
+                setSingleLine(true)
+                textSize = 16f
+                setTextColor(Ui.INK)
+                setHintTextColor(Ui.MUTED)
+                hint = "example.com"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                background = GradientDrawable().apply {
+                    setColor(Ui.PAPER)
+                    cornerRadius = Ui.dp(activity, 16).toFloat()
+                    setStroke(Ui.dp(activity, 1), Ui.accentA(0x66))
+                }
+                setPadding(Ui.dp(activity, 16), Ui.dp(activity, 12), Ui.dp(activity, 16), Ui.dp(activity, 12))
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) { fieldText = s?.toString() ?: "" }
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                })
+            }
+            fieldView = edit
+            box.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(activity, 18)
+            })
+        }
         val states = choices.map { it.checked }.toMutableList()
         var confirmButton: TextView? = null
         val refreshConfirm = { confirmButton?.let { Ui.setBusy(it, choices.isNotEmpty() && states.none { on -> on }) } }
@@ -126,6 +161,10 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             }
         }
         confirmButton = go
+        fieldView?.setOnEditorActionListener { _, _, _ ->
+            go.performClick()
+            true
+        }
         refreshConfirm()
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val first = if (dangerConfirm) go else cancel
@@ -140,16 +179,23 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         val margin = Ui.dp(activity, 16)
         dim.addView(
             box,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
-                setMargins(margin, margin, margin, Ui.dp(activity, 28))
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, if (field != null) Gravity.TOP else Gravity.BOTTOM).apply {
+                // A card with a field sits near the top, so the keyboard never covers it.
+                setMargins(margin, if (field != null) Ui.dp(activity, 96) else margin, margin, Ui.dp(activity, 28))
             },
         )
         activity.addContentView(dim, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         backdrop = dim
         card = box
-        box.translationY = Ui.dp(activity, 48).toFloat()
+        box.translationY = Ui.dp(activity, if (field != null) -48 else 48).toFloat()
         dim.animate().alpha(1f).setDuration(220).start()
         box.animate().translationY(0f).setDuration(460).setInterpolator(SpringInterpolator()).start()
+        fieldView?.let { edit ->
+            edit.requestFocus()
+            edit.postDelayed({
+                (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.showSoftInput(edit, 0)
+            }, 300)
+        }
         onChange()
     }
 
@@ -200,7 +246,10 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         val box = card
         backdrop = null
         card = null
-        box?.animate()?.translationY(Ui.dp(activity, 48).toFloat())?.setDuration(220)?.start()
+        (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(dim.windowToken, 0)
+        val topCard = fieldView != null
+        fieldView = null
+        box?.animate()?.translationY(Ui.dp(activity, if (topCard) -48 else 48).toFloat())?.setDuration(220)?.start()
         dim.animate().alpha(0f).setDuration(220).withEndAction {
             (dim.parent as? ViewGroup)?.removeView(dim)
         }.start()

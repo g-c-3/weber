@@ -86,6 +86,8 @@ class SettingsActivity : Activity() {
         val browsing = Ui.card(this).apply {
             addView(searchEngineRow())
             addView(Ui.divider(this@SettingsActivity))
+            addView(homepageRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(appLinksRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Pull to refresh", "Pull a page down from its top to reload it.", Prefs.PULL))
@@ -321,6 +323,38 @@ class SettingsActivity : Activity() {
             SearchEngines.makeDefault(this, it)
             SearchEngines.use(it)
         }
+    }
+
+    // Homepage (DECISIONS.md 243): the start page, or an address typed in a card. Pick Own address again to change it.
+    private fun homepageRow(): View {
+        val now = Prefs.getString(this, Prefs.HOME_URL, "")
+        val where = if (now.isEmpty()) "The Ardour start page." else "Now: " + UrlInput.display(now) + "."
+        return PickerRow.build(
+            this, picker, "Homepage",
+            "What the Home button and a new tab open. Start page is Ardour's own start screen. Own address opens the web address you type. Shield tabs always open the start page. Pick Own address again to change the address.",
+            where,
+            listOf(
+                PickOption("start", "Start page", "Ardour's own start screen.", "Start page"),
+                PickOption("own", "Own address", "Opens the address you type.", "Own address"),
+            ),
+            if (now.isEmpty()) "start" else "own",
+            ::showInfo,
+            buttonWidth = PickerRow.width(this, listOf("Start page", "Own address")),
+            gate = { value, commit ->
+                if (value == "own") {
+                    infoSheet.show("Homepage", "Type the address of the page to open.", "Save", field = now) {
+                        val address = UrlInput.resolve(infoSheet.fieldText)
+                        if (address != null) {
+                            Prefs.setString(this, Prefs.HOME_URL, address)
+                            commit()
+                        }
+                    }
+                } else {
+                    Prefs.setString(this, Prefs.HOME_URL, "")
+                    commit()
+                }
+            },
+        ) { }
     }
 
     // Open links in apps (DECISIONS.md 242): links that leave the page for another app, such as a store or an app's own scheme.

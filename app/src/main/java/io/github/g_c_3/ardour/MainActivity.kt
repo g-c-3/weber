@@ -235,7 +235,7 @@ class MainActivity : Activity() {
                 showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
                 return
             }
-            openNewTab(EngineAdapter.activeTab()?.shield == true)
+            openNewTabBare(EngineAdapter.activeTab()?.shield == true)
             val target = UrlInput.searchUrl(query)
             EngineAdapter.load(target)
             leaveAddress()
@@ -452,8 +452,8 @@ class MainActivity : Activity() {
         }
         val homeButton = IconButton(this, IconButton.Kind.HOME).apply {
             contentDescription = "Home"
-            setOnClickListener { showHome() }
-            onSwipeDown = { showHome() }
+            setOnClickListener { goHome() }
+            onSwipeDown = { goHome() }
         }
         tabsButton = IconButton(this, IconButton.Kind.TABS).apply {
             contentDescription = "Tabs"
@@ -1251,20 +1251,57 @@ class MainActivity : Activity() {
         tabsButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         saveTabState()
         activate(EngineAdapter.newTab())
+        loadHomepage()
         showNotice("New Tab", bubble = true)
     }
 
     // A tap on + opens a normal tab, a long press a Shield tab (DECISIONS.md 163).
+    // The + of the tab list: a normal tab opens the homepage when one is set (DECISIONS.md 243).
     private fun openNewTab(shield: Boolean) {
+        if (openNewTabBare(shield) && !shield) loadHomepage()
+    }
+
+    private fun openNewTabBare(shield: Boolean): Boolean {
         if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
             tabSwitcher.limitNote()
-            return
+            return false
         }
         saveTabState()
         tabSwitcher.hide()
         val index = EngineAdapter.newTab()
         if (shield) EngineAdapter.startShield(EngineAdapter.tabs[index])
         activate(index)
+        return true
+    }
+
+    // Menu: the open page becomes the homepage (DECISIONS.md 243).
+    private fun setHomepageFromPage() {
+        val url = EngineAdapter.currentUrl() ?: return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        Prefs.setString(this, Prefs.HOME_URL, url)
+        showNotice("Homepage set")
+    }
+
+    // The homepage address of Settings or the menu, or null for the start page.
+    private fun homepage(): String? = Prefs.getString(this, Prefs.HOME_URL, "").takeIf { it.isNotEmpty() }
+
+    // Loads the homepage in the active tab, as a typed address would load.
+    private fun loadHomepage(): Boolean {
+        val url = homepage() ?: return false
+        EngineAdapter.load(url)
+        beginNavigation(url)
+        return true
+    }
+
+    // Home button (DECISIONS.md 243): the homepage when one is set, otherwise the start screen. A Shield tab always shows the start screen.
+    private fun goHome() {
+        if (EngineAdapter.activeTab()?.shield != true && homepage() != null) {
+            if (finding) closeFind()
+            if (address.input.hasFocus()) leaveAddress()
+            loadHomepage()
+        } else {
+            showHome()
+        }
     }
 
     // Closes a tab. A Shield tab first follows the Settings choice for leaving Shield Mode: delete what it added, keep, or ask.
@@ -1345,6 +1382,7 @@ class MainActivity : Activity() {
                 *resetItems(),
                 MenuItem("Data", enabled = hasPage && siteHost() != null, dividerBefore = true) { confirmClearSite() },
                 MenuItem("Site", enabled = hasPage && siteHost() != null) { openSiteSettings() },
+                MenuItem("Set home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { setHomepageFromPage() },
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
         )

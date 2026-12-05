@@ -16,6 +16,7 @@ object Prefs {
     const val ROTATION_SYSTEM = "system"
     const val ROTATION_PORTRAIT = "portrait"
     const val ROTATION_LANDSCAPE = "landscape"
+    const val HOME_URL = "home_url" // address the Home button and new tabs open; empty means the start page (DECISIONS.md 243)
     const val APP_LINKS = "open_links_in_apps" // links that leave for another app: APPS_ALWAYS (default), _ASK or _NEVER (DECISIONS.md 242)
     const val APPS_ALWAYS = "always"
     const val APPS_ASK = "ask"
