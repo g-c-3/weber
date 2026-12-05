@@ -86,6 +86,8 @@ class SettingsActivity : Activity() {
         val browsing = Ui.card(this).apply {
             addView(searchEngineRow())
             addView(Ui.divider(this@SettingsActivity))
+            addView(appLinksRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Pull to refresh", "Pull a page down from its top to reload it.", Prefs.PULL))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Show full address", "Shows the whole web address in the bar instead of only the site name.", Prefs.FULL_URL))
@@ -320,6 +322,21 @@ class SettingsActivity : Activity() {
             SearchEngines.use(it)
         }
     }
+
+    // Open links in apps (DECISIONS.md 242): links that leave the page for another app, such as a store or an app's own scheme.
+    private fun appLinksRow(): View = PickerRow.build(
+        this, picker, "Open links in apps",
+        "What happens when a link asks to open another app, such as an app's own link or a Play Store page. Always opens it. Ask shows a card first. Never keeps the link in Ardour and opens nothing. Ordinary web links always load in Ardour.",
+        "Links that open other apps.",
+        listOf(
+            PickOption(Prefs.APPS_ALWAYS, "Always", "Opens the other app at once."),
+            PickOption(Prefs.APPS_ASK, "Ask", "Shows a card first."),
+            PickOption(Prefs.APPS_NEVER, "Never", "Opens nothing."),
+        ),
+        Prefs.getString(this, Prefs.APP_LINKS, Prefs.APPS_ALWAYS),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("Always", "Ask", "Never")),
+    ) { Prefs.setString(this, Prefs.APP_LINKS, it) }
 
     // Address bar behaviour (DECISIONS.md 194): what a tap on the bar does. The button is as wide as the site settings buttons.
     private fun addressModeRow(): View = PickerRow.build(

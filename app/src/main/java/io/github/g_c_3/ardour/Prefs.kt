@@ -16,6 +16,10 @@ object Prefs {
     const val ROTATION_SYSTEM = "system"
     const val ROTATION_PORTRAIT = "portrait"
     const val ROTATION_LANDSCAPE = "landscape"
+    const val APP_LINKS = "open_links_in_apps" // links that leave for another app: APPS_ALWAYS (default), _ASK or _NEVER (DECISIONS.md 242)
+    const val APPS_ALWAYS = "always"
+    const val APPS_ASK = "ask"
+    const val APPS_NEVER = "never"
     const val TAB_PULL = "tab_pull" // which end of the tab list a pull closes it from: TAB_PULL_OFF, _TOP, _BOTTOM or _BOTH (DECISIONS.md 229)
     const val TAB_PULL_OFF = "off"
     const val TAB_PULL_TOP = "top"

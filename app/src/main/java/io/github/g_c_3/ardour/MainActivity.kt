@@ -183,7 +183,31 @@ class MainActivity : Activity() {
             maybePollDocument()
         }
 
+        // Open links in apps (DECISIONS.md 242): Always does what it did before; Ask shows a card first; Never keeps the link in Ardour.
         override fun onExternal(url: String): Boolean {
+            val storePage = ExternalLinks.isStorePage(android.net.Uri.parse(url))
+            when (Prefs.getString(this@MainActivity, Prefs.APP_LINKS, Prefs.APPS_ALWAYS)) {
+                Prefs.APPS_NEVER -> {
+                    if (storePage) return false
+                    pageArea.post { showNotice("Link to another app not opened") }
+                    return true
+                }
+                Prefs.APPS_ASK -> {
+                    val scheme = android.net.Uri.parse(url).scheme ?: "this"
+                    pageArea.post {
+                        sheet.show(
+                            title = "Open in another app?",
+                            body = "The page asks to open a \"$scheme\" link in another app.",
+                            confirm = "Open",
+                        ) { openExternalNow(url) }
+                    }
+                    return true
+                }
+            }
+            return openExternalNow(url)
+        }
+
+        private fun openExternalNow(url: String): Boolean {
             val uri = android.net.Uri.parse(url)
             if (ExternalLinks.isStorePage(uri)) return ExternalLinks.openInStore(this@MainActivity, url)
             val outcome = ExternalLinks.open(this@MainActivity, url)
