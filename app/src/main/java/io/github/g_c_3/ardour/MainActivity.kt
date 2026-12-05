@@ -462,6 +462,12 @@ class MainActivity : Activity() {
             contentDescription = "Home"
             setOnClickListener { goHome() }
             onSwipeDown = { goHome() }
+            // A long press is the exit button (DECISIONS.md 252): the chosen Delete on exit level runs, then the app closes.
+            setOnLongClickListener {
+                EngineAdapter.deleteOnExit(this@MainActivity)
+                this@MainActivity.finishAndRemoveTask()
+                true
+            }
         }
         tabsButton = IconButton(this, IconButton.Kind.TABS).apply {
             contentDescription = "Tabs"
@@ -553,7 +559,6 @@ class MainActivity : Activity() {
         twilight = TwilightOverlay(this)
         content.addView(twilight, fill)
         EngineAdapter.cleanLeftover(this)
-        EngineAdapter.exitDeleteAtStart(this)
         startView = startScreen()
         content.addView(startView, fill)
         errorView = errorScreen().apply { visibility = View.GONE }
@@ -2095,7 +2100,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
-        if (isFinishing) EngineAdapter.exitDeleteAtClose(this)
         saveTabState()
         TabStore.flush = null
         EngineAdapter.destroy(keepTabs = !isFinishing)

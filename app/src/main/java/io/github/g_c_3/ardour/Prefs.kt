@@ -19,8 +19,7 @@ object Prefs {
     const val HOME_URL = "home_url" // address the Home button and new tabs open; empty means the start page (DECISIONS.md 243)
     const val HOME_OWN = "home_own_url" // the last own address, kept while the start page is chosen (DECISIONS.md 245)
     const val PRIVACY_SIGNAL = "privacy_signal" // Do Not Track and Global Privacy Control sent to sites; off by default (DECISIONS.md 246)
-    const val EXIT_DELETE = "exit_delete" // browsing data deleted when the app closes: EXIT_OFF (default), _CACHE, _DATA or _ALL (DECISIONS.md 252)
-    const val EXIT_PENDING = "exit_delete_pending" // a session ran under a level and has not deleted yet: the next start does it
+    const val EXIT_DELETE = "exit_delete" // browsing data deleted when the owner exits with the Home button's long press: EXIT_OFF (default), _CACHE, _DATA or _ALL (DECISIONS.md 252)
     const val EXIT_OFF = "off"
     const val EXIT_CACHE = "cache"
     const val EXIT_DATA = "data"

@@ -384,8 +384,8 @@ class SettingsActivity : Activity() {
     // Delete on exit (DECISIONS.md 252): what the app deletes for every site when it closes, normal tabs only.
     private fun exitDeleteRow(): View = PickerRow.build(
         this, picker, "Delete on exit",
-        "What Ardour deletes for every site when the app closes. Cache: saved copies of pages and images; you stay signed in. Cache and data: also what sites store in the browser, so some sites forget their settings. Everything: also every cookie, so you are signed out of every site on this phone. If Android ends the app without telling it, the deletion runs the next time Ardour opens. Shield Mode and Stealth keep their own rules.",
-        "Deleted when the app closes.",
+        "What Ardour deletes for every site when you exit with a long press on the Home button, which closes the app. Cache: saved copies of pages and images; you stay signed in. Cache and data: also what sites store in the browser, so some sites forget their settings. Everything: also every cookie, so you are signed out of every site on this phone. Closing the app any other way, or Android ending it in the background, deletes nothing: your tabs come back as they were. Shield Mode and Stealth keep their own rules.",
+        "Deleted when you exit with a long press on Home.",
         listOf(
             PickOption(Prefs.EXIT_OFF, "Off", "Nothing is deleted."),
             PickOption(Prefs.EXIT_CACHE, "Cache", "Saved copies of pages and images. You stay signed in."),
@@ -395,10 +395,7 @@ class SettingsActivity : Activity() {
         Prefs.getString(this, Prefs.EXIT_DELETE, Prefs.EXIT_OFF),
         ::showInfo,
         buttonWidth = PickerRow.width(this, listOf("Off", "Cache", "Cache and data", "Everything")),
-    ) {
-        Prefs.setString(this, Prefs.EXIT_DELETE, it)
-        EngineAdapter.armExitDelete(this)
-    }
+    ) { Prefs.setString(this, Prefs.EXIT_DELETE, it) }
 
     // Open links in apps (DECISIONS.md 242): links that leave the page for another app, such as a store or an app's own scheme.
     private fun appLinksRow(): View = PickerRow.build(
