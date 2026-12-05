@@ -152,7 +152,6 @@ class MainActivity : Activity() {
             }
             backButton.isEnabled = if (homeOver) !startBack else canGoBack || hasPage
             forwardButton.isEnabled = canGoForward || (homeOver && startBack)
-            Trace.log("UI", "forward button=${forwardButton.isEnabled} engine=$canGoForward homeOver=$homeOver startBack=$startBack")
             reloadButton.isEnabled = hasPage
             refreshBack()
             refreshStrip()
@@ -1771,7 +1770,6 @@ class MainActivity : Activity() {
 
     private fun revealPage() {
         if (hasPage) return
-        Trace.log("UI", "page revealed forward button=${forwardButton.isEnabled} homeOver=$homeOver startBack=$startBack")
         hasPage = true
         homeOver = false
         startBack = false
