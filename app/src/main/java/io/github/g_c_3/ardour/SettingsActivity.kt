@@ -328,11 +328,15 @@ class SettingsActivity : Activity() {
     // Homepage (DECISIONS.md 243): the start page, or an address typed in a card. Pick Own address again to change it.
     private fun homepageRow(): View {
         val now = Prefs.getString(this, Prefs.HOME_URL, "")
-        val where = if (now.isEmpty()) "The Ardour start page." else "Now: " + UrlInput.display(now) + "."
+        // Read when the card opens, so it shows the address saved a moment ago.
+        val where = {
+            val saved = Prefs.getString(this, Prefs.HOME_URL, "")
+            if (saved.isEmpty()) "The Ardour start page." else "Now: " + UrlInput.display(saved) + "."
+        }
         return PickerRow.build(
             this, picker, "Homepage",
             "What the Home button and a new tab open. Start page is Ardour's own start screen. Own address opens the web address you type. Shield tabs always open the start page. Pick Own address again to change the address.",
-            where,
+            where(),
             listOf(
                 PickOption("start", "Start page", "Ardour's own start screen.", "Start page"),
                 PickOption("own", "Own address", "Opens the address you type.", "Own address"),
@@ -340,9 +344,11 @@ class SettingsActivity : Activity() {
             if (now.isEmpty()) "start" else "own",
             ::showInfo,
             buttonWidth = PickerRow.width(this, listOf("Start page", "Own address")),
+            repick = true,
+            introNow = where,
             gate = { value, commit ->
                 if (value == "own") {
-                    infoSheet.show("Homepage", "Type the address of the page to open.", "Save", field = now) {
+                    infoSheet.show("Homepage", "Type the address of the page to open.", "Save", field = Prefs.getString(this, Prefs.HOME_URL, "")) {
                         val address = UrlInput.resolve(infoSheet.fieldText)
                         if (address != null) {
                             Prefs.setString(this, Prefs.HOME_URL, address)

@@ -32,7 +32,8 @@ class PickerSheet(private val activity: Activity) {
 
     val showing: Boolean get() = backdrop != null
 
-    fun show(title: String, intro: String, options: List<PickOption>, current: String, onPick: (String) -> Unit) {
+    // `repick`: a tap on the value already chosen still runs `onPick` (the Homepage row opens its address card that way, DECISIONS.md 244).
+    fun show(title: String, intro: String, options: List<PickOption>, current: String, repick: Boolean = false, onPick: (String) -> Unit) {
         if (backdrop != null) return
         val tiles = options.map { PickTile(activity, it, it.value == current) }
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -44,7 +45,7 @@ class PickerSheet(private val activity: Activity) {
                 tiles.forEach { it.select(it === tile) }
                 // A moment to see the pick land; the pick is applied once the card has left.
                 list.postDelayed({
-                    dismiss { if (tile.option.value != current) onPick(tile.option.value) }
+                    dismiss { if (repick || tile.option.value != current) onPick(tile.option.value) }
                 }, 170)
             }
             list.addView(
@@ -253,6 +254,8 @@ object PickerRow {
         current: String,
         showInfo: (String, String) -> Unit,
         buttonWidth: Int = 0,
+        repick: Boolean = false,
+        introNow: (() -> String)? = null,
         gate: ((String, () -> Unit) -> Unit)? = null,
         onPick: (String) -> Unit,
     ): View {
@@ -272,7 +275,7 @@ object PickerRow {
         button.setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 8), Ui.dp(ctx, 14), Ui.dp(ctx, 8))
         Ui.springPress(button)
         fun open() {
-            sheet.show(label, intro, options, chosen) { value ->
+            sheet.show(label, introNow?.invoke() ?: intro, options, chosen, repick) { value ->
                 val commit = {
                     chosen = value
                     button.text = shortOf(value)
