@@ -1040,9 +1040,18 @@ class MainActivity : Activity() {
         (errorRetry as? TextView)?.text = if (kind == PageError.NOT_SECURE) "Open the https version" else "Try again"
         errorRetry.visibility = if (url == null) View.GONE else View.VISIBLE
         errorSearch.visibility = if (kind == PageError.NOT_FOUND && url != null) View.VISIBLE else View.GONE
-        errorView.alpha = 0f
+        // The screen itself is opaque at once, so the engine's own plain page never shows through; only its content fades in
+        // (DECISIONS.md 248). A screen already up (a retry that failed) keeps its background and swaps its content the same way.
+        errorView.animate().cancel()
+        errorView.alpha = 1f
         errorView.visibility = View.VISIBLE
-        errorView.animate().alpha(1f).setDuration(220).start()
+        for (i in 0 until errorView.childCount) {
+            val child = errorView.getChildAt(i)
+            val full = if (child === errorDetail) 0.7f else 1f
+            child.animate().cancel()
+            child.alpha = 0f
+            child.animate().alpha(full).setDuration(220).start()
+        }
     }
 
     // Android hides the clipboard from an app without window focus, so Paste is read again when focus returns.
