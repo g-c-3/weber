@@ -46,6 +46,10 @@ class MainActivity : Activity() {
     private lateinit var errorArt: ErrorArt
     private lateinit var errorDetail: TextView
     private var errorShownAt = 0L
+    // The error screen stays up while a load started from it runs, so the engine's own plain page of the failed load is never seen
+    // (DECISIONS.md 247). `errorSerial` counts shown errors; `coverHeldFor` is the one a running load waits behind.
+    private var errorSerial = 0
+    private var coverHeldFor = -1
     private var pendingFile: ((Int, Intent?) -> Unit)? = null
     private lateinit var errorTitle: TextView
     private lateinit var errorBody: TextView
@@ -180,6 +184,7 @@ class MainActivity : Activity() {
             // The bar shows the engine's own progress. It leaves when the engine reports the load finished, or earlier
             // when the engine is at 90% or more and the page's document is parsed (DECISIONS.md 66).
             lastPercent = percent
+            if (percent >= 40) releaseErrorCover()
             progress.update(percent / 100f)
             maybePollDocument()
         }
@@ -265,8 +270,10 @@ class MainActivity : Activity() {
                 beats = 0
                 progress.postDelayed(heartbeat, 2000L)
             }
-            // The engine can start a load of its own error page right after the error: that must not hide the error screen.
-            if (loading && SystemClock.uptimeMillis() - errorShownAt > 1500L) errorView.visibility = View.GONE
+            // A load that starts more than 1.5 s after the error is the person's retry; the engine's own error page loads right
+            // after the error and must not count. The screen goes when the new page is really loading or the load ends without a new error.
+            if (loading && errorView.visibility == View.VISIBLE && SystemClock.uptimeMillis() - errorShownAt > 1500L) coverHeldFor = errorSerial
+            if (!loading) releaseErrorCover()
             if (loading && finding) closeFind()
             if (!loading) pageArea.finish()
             if (!loading) refreshStrip()
@@ -1004,6 +1011,11 @@ class MainActivity : Activity() {
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    private fun releaseErrorCover() {
+        if (coverHeldFor == errorSerial && errorView.visibility == View.VISIBLE) errorView.visibility = View.GONE
+        coverHeldFor = -1
+    }
+
     private fun showError(url: String?, found: PageError) {
         failedUrl = url
         failedKind = found
@@ -1021,6 +1033,7 @@ class MainActivity : Activity() {
         errorDetail.text = if (kind == PageError.OTHER || kind == PageError.UNREACHABLE || kind == PageError.SECURITY || kind == PageError.UNAVAILABLE) EngineAdapter.lastErrorDetail else ""
         errorDetail.visibility = if (errorDetail.text.isEmpty()) View.GONE else View.VISIBLE
         errorShownAt = SystemClock.uptimeMillis()
+        errorSerial++
         errorTitle.text = title
         errorBody.text = body
         errorHost.text = url?.let { UrlInput.display(it) } ?: ""
