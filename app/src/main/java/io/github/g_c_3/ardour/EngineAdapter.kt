@@ -1652,6 +1652,39 @@ object EngineAdapter {
 
     val privateActive: Boolean get() = tabList.any { it.shield }
 
+    // Delete on exit (DECISIONS.md 252): the chosen level is deleted for every site when the app closes. A close Android does
+    // not announce leaves the pending mark set, so the next start deletes. Checked once per process, so a screen rebuilt in
+    // place never deletes.
+    private var exitChecked = false
+
+    fun armExitDelete(context: Context) {
+        Prefs.set(context, Prefs.EXIT_PENDING, Prefs.getString(context, Prefs.EXIT_DELETE, Prefs.EXIT_OFF) != Prefs.EXIT_OFF)
+    }
+
+    fun exitDeleteAtStart(context: Context) {
+        if (exitChecked) return
+        exitChecked = true
+        if (Prefs.get(context, Prefs.EXIT_PENDING)) runExitDelete(context, "next start")
+        armExitDelete(context)
+    }
+
+    fun exitDeleteAtClose(context: Context) {
+        runExitDelete(context, "close")
+        Prefs.set(context, Prefs.EXIT_PENDING, false)
+    }
+
+    private fun runExitDelete(context: Context, moment: String) {
+        val level = Prefs.getString(context, Prefs.EXIT_DELETE, Prefs.EXIT_OFF)
+        if (level == Prefs.EXIT_OFF) return
+        webView?.clearCache(true)
+        if (level == Prefs.EXIT_DATA || level == Prefs.EXIT_ALL) WebStorage.getInstance().deleteAllData()
+        if (level == Prefs.EXIT_ALL) {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        }
+        Trace.log("ACTION", "exit delete level=$level at $moment")
+    }
+
     // With the close option on (DECISIONS.md 137) the record (host, scheme, cookie names; no values) is kept in the app's
     // private storage, so a close Android does not announce can still be cleaned at the next launch.
     private fun persistPrivate() {

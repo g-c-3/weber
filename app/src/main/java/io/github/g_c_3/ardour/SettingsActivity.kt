@@ -114,6 +114,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Clean tapped links", "A link you tap loses known tracking parameters, such as utm_source or fbclid, before the page loads. Only tapped links change; typed addresses, redirects and forms do not. A site that needs one of them may look different. On by default.", Prefs.CLEAN_LINKS, true))
             addView(Ui.divider(this@SettingsActivity))
+            addView(exitDeleteRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Trim language list", "Pages that read your list of languages see only the main one, so the list does not single you out. A page's own script is changed; the language header the engine sends with every request is not. Open pages change when they load again. Off by default.", Prefs.TRIM_LANGUAGES))
@@ -377,6 +379,25 @@ class SettingsActivity : Activity() {
                 }
             },
         ) { }
+    }
+
+    // Delete on exit (DECISIONS.md 252): what the app deletes for every site when it closes, normal tabs only.
+    private fun exitDeleteRow(): View = PickerRow.build(
+        this, picker, "Delete on exit",
+        "What Ardour deletes for every site when the app closes. Cache: saved copies of pages and images; you stay signed in. Cache and data: also what sites store in the browser, so some sites forget their settings. Everything: also every cookie, so you are signed out of every site on this phone. If Android ends the app without telling it, the deletion runs the next time Ardour opens. Shield Mode and Stealth keep their own rules.",
+        "Deleted when the app closes.",
+        listOf(
+            PickOption(Prefs.EXIT_OFF, "Off", "Nothing is deleted."),
+            PickOption(Prefs.EXIT_CACHE, "Cache", "Saved copies of pages and images. You stay signed in."),
+            PickOption(Prefs.EXIT_DATA, "Cache and data", "Also what sites store in the browser. Some sites forget settings."),
+            PickOption(Prefs.EXIT_ALL, "Everything", "Also every cookie. You are signed out of every site."),
+        ),
+        Prefs.getString(this, Prefs.EXIT_DELETE, Prefs.EXIT_OFF),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("Off", "Cache", "Cache and data", "Everything")),
+    ) {
+        Prefs.setString(this, Prefs.EXIT_DELETE, it)
+        EngineAdapter.armExitDelete(this)
     }
 
     // Open links in apps (DECISIONS.md 242): links that leave the page for another app, such as a store or an app's own scheme.

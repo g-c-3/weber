@@ -553,6 +553,7 @@ class MainActivity : Activity() {
         twilight = TwilightOverlay(this)
         content.addView(twilight, fill)
         EngineAdapter.cleanLeftover(this)
+        EngineAdapter.exitDeleteAtStart(this)
         startView = startScreen()
         content.addView(startView, fill)
         errorView = errorScreen().apply { visibility = View.GONE }
@@ -2094,6 +2095,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
+        if (isFinishing) EngineAdapter.exitDeleteAtClose(this)
         saveTabState()
         TabStore.flush = null
         EngineAdapter.destroy(keepTabs = !isFinishing)
