@@ -84,6 +84,8 @@ class SettingsActivity : Activity() {
         column.addView(about, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Browsing"))
         val browsing = Ui.card(this).apply {
+            addView(searchEngineRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Pull to refresh", "Pull a page down from its top to reload it.", Prefs.PULL))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Show full address", "Shows the whole web address in the bar instead of only the site name.", Prefs.FULL_URL))
@@ -301,6 +303,22 @@ class SettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_DEFAULT_BROWSER) recreate()
+    }
+
+    // Search engine (DECISIONS.md 241): the default for every search, typed or spoken. The start page picker sets the same value.
+    private fun searchEngineRow(): View = PickerRow.build(
+        this, picker, "Search engine",
+        "The engine every search from the address bar and the start page goes to. Suggestions for Google, Brave Search and Ecosia come from DuckDuckGo. The start page's engine button can still switch the engine for the moment.",
+        "Where your searches go.",
+        SearchEngines.all.map { PickOption(it.id, it.name, "Searches open on " + it.base.removePrefix("https://").substringBefore("/") + ".", it.name.removeSuffix(" Search")) },
+        SearchEngines.default(this).id,
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, SearchEngines.all.map { it.name.removeSuffix(" Search") }),
+    ) { id ->
+        SearchEngines.all.firstOrNull { it.id == id }?.let {
+            SearchEngines.makeDefault(this, it)
+            SearchEngines.use(it)
+        }
     }
 
     // Address bar behaviour (DECISIONS.md 194): what a tap on the bar does. The button is as wide as the site settings buttons.

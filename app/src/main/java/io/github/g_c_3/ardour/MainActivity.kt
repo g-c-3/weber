@@ -1038,6 +1038,8 @@ class MainActivity : Activity() {
             refreshStrip()
         }
         if (::address.isInitialized) address.refreshAddressText()
+        if (::address.isInitialized) address.refreshHint()
+        if (::searchBlock.isInitialized) searchBlock.refreshEngine()
         applyEnginePrefs()
         syncListenDock()
     }

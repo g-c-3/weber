@@ -147,6 +147,9 @@ class StartSearch(private val activity: Activity, private val onSubmit: (String)
     // The middle box blinks its rim for a paste and go (DECISIONS.md 230).
     fun blinkBox() = box.blink()
 
+    // The engine changed in Settings: the box hint follows it (DECISIONS.md 241).
+    fun refreshEngine() = box.refreshHint()
+
     // Set by the activity: the top address bar follows an engine change made here.
     var onEngineChanged: (() -> Unit)? = null
 
