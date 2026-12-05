@@ -3,17 +3,49 @@ package io.github.g_c_3.ardour
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
-// The open tabs kept for one restart, when the Dark app icon switch makes Android close Ardour (DECISIONS.md 185). Nothing
-// else writes tabs: a normal close still starts fresh. The file is in the app's private folder, holds the address, title and
-// start-screen state of each tab that is not a Shield tab, is read once at the next start and removed then.
+// Open tabs kept in the app's private folder; the address, title and start-screen state of each tab that is not a Shield
+// tab, never sent anywhere. `tabs-restart.json` is kept for one restart when the Dark app icon switch makes Android close
+// Ardour (DECISIONS.md 185); it is read once and removed. `tabs-session.json` is written whenever the app leaves the screen
+// and read at a fresh start by the Restore tabs choice (DECISIONS.md 253); it stays until the next write.
 object TabStore {
-    private const val FILE = "tabs-restart.json"
+    private const val RESTART = "tabs-restart.json"
+    private const val SESSION = "tabs-session.json"
 
     // Set by the browser screen: brings the open tab's start-screen state into its tab before it is saved.
     var flush: (() -> Unit)? = null
 
-    fun save(context: Context) {
+    // The Ask card was accepted: the next screen start brings the saved session back.
+    var pendingRestore = false
+
+    fun save(context: Context) = write(context, RESTART, false)
+
+    fun saveSession(context: Context) {
+        if (Prefs.getString(context, Prefs.RESTORE_TABS, Prefs.RESTORE_ALWAYS) == Prefs.RESTORE_NEVER) return
+        write(context, SESSION, true)
+    }
+
+    fun clearSession(context: Context) {
+        context.getFileStreamPath(SESSION).delete()
+    }
+
+    // Puts the tabs kept for the icon change back on a fresh start, then removes the file. Does nothing when tabs exist.
+    fun restore(context: Context) = read(context, RESTART, true)
+
+    fun restoreSession(context: Context) = read(context, SESSION, false)
+
+    fun sessionCount(context: Context): Int {
+        val text = readText(context.getFileStreamPath(SESSION)) ?: return 0
+        return try {
+            JSONObject(text).getJSONArray("tabs").length()
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    private fun write(context: Context, name: String, skipWhenNoTabs: Boolean) {
+        if (skipWhenNoTabs && EngineAdapter.tabs.isEmpty()) return
         flush?.invoke()
         val list = JSONArray()
         var active = 0
@@ -30,26 +62,29 @@ object TabStore {
                     .put("startBack", tab.startBack),
             )
         }
-        val file = context.getFileStreamPath(FILE)
+        val file = context.getFileStreamPath(name)
         if (list.length() == 0) {
             file.delete()
             return
         }
-        context.openFileOutput(FILE, Context.MODE_PRIVATE).use {
+        context.openFileOutput(name, Context.MODE_PRIVATE).use {
             it.write(JSONObject().put("active", active).put("tabs", list).toString().toByteArray())
         }
     }
 
-    // Puts the saved tabs back on a fresh start, then removes the file. Does nothing when tabs already exist.
-    fun restore(context: Context) {
-        val file = context.getFileStreamPath(FILE)
-        if (!file.exists()) return
-        val text = try {
+    private fun readText(file: File): String? {
+        if (!file.exists()) return null
+        return try {
             file.readText()
         } catch (e: Exception) {
             null
         }
-        file.delete()
+    }
+
+    private fun read(context: Context, name: String, remove: Boolean) {
+        val file = context.getFileStreamPath(name)
+        val text = readText(file)
+        if (remove) file.delete()
         if (text == null || EngineAdapter.tabs.isNotEmpty()) return
         try {
             val root = JSONObject(text)

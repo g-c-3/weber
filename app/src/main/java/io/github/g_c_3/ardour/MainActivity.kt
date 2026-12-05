@@ -296,11 +296,36 @@ class MainActivity : Activity() {
         Thread { Blocker.load(applicationContext) }.start()
         SearchEngines.load(this)
         Screens.settingsOpen = false
-        // Tabs kept for one restart after an icon change come back before the screen is built (DECISIONS.md 185).
-        if (savedInstanceState == null) TabStore.restore(this)
+        // Tabs kept for one restart after an icon change come back before the screen is built (DECISIONS.md 185); the saved
+        // session comes back by the Restore tabs choice (DECISIONS.md 253).
+        if (TabStore.pendingRestore) {
+            TabStore.pendingRestore = false
+            EngineAdapter.destroy(keepTabs = false)
+            TabStore.restoreSession(this)
+        } else if (savedInstanceState == null) {
+            TabStore.restore(this)
+            val restoreChoice = Prefs.getString(this, Prefs.RESTORE_TABS, Prefs.RESTORE_ALWAYS)
+            if (EngineAdapter.tabs.isEmpty() && restoreChoice == Prefs.RESTORE_ALWAYS) TabStore.restoreSession(this)
+            askRestore = EngineAdapter.tabs.isEmpty() && restoreChoice == Prefs.RESTORE_ASK && TabStore.sessionCount(this) > 0
+        }
         TabStore.flush = { saveTabState() }
         val gateMessage = buildScreen()
         if (gateMessage == null) restoreTabState()
+        if (gateMessage == null && askRestore) {
+            askRestore = false
+            askOpen = true
+            val count = TabStore.sessionCount(this)
+            window.decorView.post {
+                sheet.show(
+                    "Restore your tabs?", if (count == 1) "1 tab from last time." else "$count tabs from last time.", "Restore",
+                    cancelLabel = "Start fresh", onCancelTap = { askOpen = false },
+                ) {
+                    askOpen = false
+                    TabStore.pendingRestore = true
+                    recreate()
+                }
+            }
+        }
         if (gateMessage == null && savedInstanceState == null) handleLink(intent)
     }
 
@@ -1425,6 +1450,8 @@ class MainActivity : Activity() {
     }
 
     private val sheet = ConfirmSheet(this) { refreshBack() }
+    private var askRestore = false
+    private var askOpen = false
 
     // The open page's host when it is a web address, else null.
     // The open site's own choices for permissions and blocking (DECISIONS.md 189); in a Shield tab they stay in memory (191).
@@ -2090,6 +2117,13 @@ class MainActivity : Activity() {
     }
 
     // The mic never keeps listening once the app leaves the screen.
+    // The open tabs are kept whenever the app leaves the screen (DECISIONS.md 253), except while the Ask card still waits for an
+    // answer: the saved session is what it offers back.
+    override fun onStop() {
+        if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
+        super.onStop()
+    }
+
     override fun onPause() {
         Clipboard.unwatch(this, clipListener)
         if (::searchBlock.isInitialized) searchBlock.stopVoice()

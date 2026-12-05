@@ -20,6 +20,10 @@ object Prefs {
     const val HOME_OWN = "home_own_url" // the last own address, kept while the start page is chosen (DECISIONS.md 245)
     const val PRIVACY_SIGNAL = "privacy_signal" // Do Not Track and Global Privacy Control sent to sites; off by default (DECISIONS.md 246)
     const val EXIT_DELETE = "exit_delete" // browsing data deleted when the owner exits with the Home button's long press: EXIT_OFF (default), _CACHE, _DATA or _ALL (DECISIONS.md 252)
+    const val RESTORE_TABS = "restore_tabs" // open tabs that come back at a fresh start: RESTORE_ALWAYS (default), _ASK or _NEVER (DECISIONS.md 253)
+    const val RESTORE_ALWAYS = "always"
+    const val RESTORE_ASK = "ask"
+    const val RESTORE_NEVER = "never"
     const val EXIT_OFF = "off"
     const val EXIT_CACHE = "cache"
     const val EXIT_DATA = "data"

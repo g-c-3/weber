@@ -114,6 +114,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Clean tapped links", "A link you tap loses known tracking parameters, such as utm_source or fbclid, before the page loads. Only tapped links change; typed addresses, redirects and forms do not. A site that needs one of them may look different. On by default.", Prefs.CLEAN_LINKS, true))
             addView(Ui.divider(this@SettingsActivity))
+            addView(restoreTabsRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(exitDeleteRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
@@ -379,6 +381,24 @@ class SettingsActivity : Activity() {
                 }
             },
         ) { }
+    }
+
+    // Restore tabs (DECISIONS.md 253): whether the open tabs come back at the next start. Shield and Stealth tabs are never kept.
+    private fun restoreTabsRow(): View = PickerRow.build(
+        this, picker, "Restore tabs",
+        "Whether the tabs you had open come back when Ardour starts again, also after Android closed it in the background. Always brings them back by itself. Ask shows a card first. Never keeps nothing. Only addresses and titles are kept, on this phone; Shield Mode and Stealth tabs are never kept.",
+        "Tabs that come back at start.",
+        listOf(
+            PickOption(Prefs.RESTORE_ALWAYS, "Always", "Tabs come back by themselves."),
+            PickOption(Prefs.RESTORE_ASK, "Ask", "Shows a card first."),
+            PickOption(Prefs.RESTORE_NEVER, "Never", "Starts fresh. Nothing is kept."),
+        ),
+        Prefs.getString(this, Prefs.RESTORE_TABS, Prefs.RESTORE_ALWAYS),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("Always", "Ask", "Never")),
+    ) {
+        Prefs.setString(this, Prefs.RESTORE_TABS, it)
+        if (it == Prefs.RESTORE_NEVER) TabStore.clearSession(this)
     }
 
     // Delete on exit (DECISIONS.md 252): what the app deletes for every site when it closes, normal tabs only.
