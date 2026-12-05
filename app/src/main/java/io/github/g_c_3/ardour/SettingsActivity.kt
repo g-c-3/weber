@@ -331,7 +331,10 @@ class SettingsActivity : Activity() {
         // Read when the card opens, so it shows the address saved a moment ago.
         val where = {
             val saved = Prefs.getString(this, Prefs.HOME_URL, "")
-            if (saved.isEmpty()) "The Ardour start page." else "Now: " + UrlInput.display(saved) + "."
+            val kept = Prefs.getString(this, Prefs.HOME_OWN, "")
+            if (saved.isNotEmpty()) "Now: " + UrlInput.display(saved) + "."
+            else if (kept.isNotEmpty()) "The Ardour start page. Your address " + UrlInput.display(kept) + " is kept."
+            else "The Ardour start page."
         }
         return PickerRow.build(
             this, picker, "Homepage",
@@ -347,15 +350,24 @@ class SettingsActivity : Activity() {
             repick = true,
             introNow = where,
             gate = { value, commit ->
-                if (value == "own") {
-                    infoSheet.show("Homepage", "Type the address of the page to open.", "Save", field = Prefs.getString(this, Prefs.HOME_URL, "")) {
+                val active = Prefs.getString(this, Prefs.HOME_URL, "")
+                val kept = Prefs.getString(this, Prefs.HOME_OWN, "")
+                if (value == "own" && active.isEmpty() && kept.isNotEmpty()) {
+                    // Back from the start page: the address kept earlier is used again. Pick Own address once more to change it.
+                    Prefs.setString(this, Prefs.HOME_URL, kept)
+                    commit()
+                } else if (value == "own") {
+                    infoSheet.show("Homepage", "Type the address of the page to open.", "Save", field = active.ifEmpty { kept }) {
                         val address = UrlInput.resolve(infoSheet.fieldText)
                         if (address != null) {
                             Prefs.setString(this, Prefs.HOME_URL, address)
+                            Prefs.setString(this, Prefs.HOME_OWN, address)
                             commit()
                         }
                     }
                 } else {
+                    // The start page: the address stays saved for the next time.
+                    if (active.isNotEmpty()) Prefs.setString(this, Prefs.HOME_OWN, active)
                     Prefs.setString(this, Prefs.HOME_URL, "")
                     commit()
                 }

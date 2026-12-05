@@ -1279,6 +1279,7 @@ class MainActivity : Activity() {
         val url = EngineAdapter.currentUrl() ?: return
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
         Prefs.setString(this, Prefs.HOME_URL, url)
+        Prefs.setString(this, Prefs.HOME_OWN, url)
         showNotice("Homepage set")
     }
 
