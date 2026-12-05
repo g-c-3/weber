@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var errorRetry: View
     private lateinit var errorSearch: View
     private var failedUrl: String? = null
+    private var failedKind: PageError? = null
     private lateinit var buttonGroup: LinearLayout
     private lateinit var rowWave: RowWave
     private var builtDark = false
@@ -959,7 +960,11 @@ class MainActivity : Activity() {
         }
         addView(errorDetail)
         errorRetry = Ui.pillButton(context, "Try again").apply {
-            setOnClickListener { failedUrl?.let { EngineAdapter.load(it); beginNavigation(it) } }
+            setOnClickListener {
+                // On the unencrypted-address page the button opens the https version of the address (DECISIONS.md 246).
+                val target = if (failedKind == PageError.NOT_SECURE) failedUrl?.replaceFirst("http://", "https://", ignoreCase = true) else failedUrl
+                target?.let { EngineAdapter.load(it); beginNavigation(it) }
+            }
         }
         addView(errorRetry, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         errorSearch = TextView(context).apply {
@@ -1001,6 +1006,7 @@ class MainActivity : Activity() {
 
     private fun showError(url: String?, found: PageError) {
         failedUrl = url
+        failedKind = found
         // A lookup or connection failure with no working network is "offline", whatever the engine says.
         val kind = if ((found == PageError.NOT_FOUND || found == PageError.UNREACHABLE) && !isOnline()) PageError.OFFLINE else found
         val (title, body) = when (kind) {
@@ -1008,7 +1014,7 @@ class MainActivity : Activity() {
             PageError.NOT_FOUND -> "We couldn't find that site" to "Check the address for typing mistakes, or search for it instead."
             PageError.UNREACHABLE -> "That page isn't answering" to "The site may be down, or your connection may be weak."
             PageError.SECURITY, PageError.UNAVAILABLE -> "Web page not available" to "The web page could not be loaded because:"
-            PageError.NOT_SECURE -> "Ardour won't open this page" to "The address uses an unencrypted connection (http)."
+            PageError.NOT_SECURE -> "Ardour won't open this page" to "The address uses an unencrypted connection (http). Ardour opens only encrypted pages."
             PageError.OTHER -> "This page didn't load" to "The site sent back something Ardour couldn't use. Try again in a moment."
         }
         errorArt.kind = kind
@@ -1018,7 +1024,8 @@ class MainActivity : Activity() {
         errorTitle.text = title
         errorBody.text = body
         errorHost.text = url?.let { UrlInput.display(it) } ?: ""
-        errorRetry.visibility = if (kind == PageError.NOT_SECURE || url == null) View.GONE else View.VISIBLE
+        (errorRetry as? TextView)?.text = if (kind == PageError.NOT_SECURE) "Open the https version" else "Try again"
+        errorRetry.visibility = if (url == null) View.GONE else View.VISIBLE
         errorSearch.visibility = if (kind == PageError.NOT_FOUND && url != null) View.VISIBLE else View.GONE
         errorView.alpha = 0f
         errorView.visibility = View.VISIBLE

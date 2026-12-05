@@ -1097,6 +1097,8 @@ object EngineAdapter {
     private var identityReduced: Boolean? = null
     private var languagesTrimmed: Boolean? = null
     private val languageScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+    private val signalScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+    private var signalOn: Boolean? = null
 
     private val bridgeListening = java.util.WeakHashMap<WebView, Boolean>()
     private val bridgeScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
@@ -1152,11 +1154,40 @@ object EngineAdapter {
         }
     }
 
+    // Do Not Track and Global Privacy Control (DECISIONS.md 246): the flags a page's own script reads. The header goes only with
+    // loads Ardour starts (`signalHeaders`); a link tapped inside a page carries none. Sites may ignore both. Off by default.
+    private const val SIGNAL_JS = "(function(){try{var d=Object.defineProperty;" +
+        "d(Navigator.prototype,'globalPrivacyControl',{get:function(){return true;},configurable:true,enumerable:true});" +
+        "d(Navigator.prototype,'doNotTrack',{get:function(){return '1';},configurable:true,enumerable:true});}catch(e){return;}})();"
+
+    private fun applyPrivacySignal(view: WebView) {
+        val on = Prefs.get(view.context, Prefs.PRIVACY_SIGNAL)
+        signalOn = on
+        signalScripts.remove(view)?.remove()
+        if (!on || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        try {
+            signalScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, SIGNAL_JS, setOf("*"))
+        } catch (_: IllegalArgumentException) {
+            // The origin rule was refused; pages read no flag.
+            Trace.log("ENGINE", "privacy signal script refused")
+        }
+    }
+
+    private fun signalHeaders(view: WebView): Map<String, String> =
+        if (Prefs.get(view.context, Prefs.PRIVACY_SIGNAL)) mutableMapOf("Sec-GPC" to "1", "DNT" to "1") else emptyMap()
+
+    private fun startLoad(view: WebView, address: String) {
+        val headers = signalHeaders(view)
+        Trace.log("ACTION", "start load signal-headers=${headers.isNotEmpty()}")
+        if (headers.isEmpty()) view.loadUrl(address) else view.loadUrl(address, headers)
+    }
+
     // A change of either switch in Settings is applied to every open tab when the browser comes back to the screen.
     fun refreshIdentity(context: Context) {
         val reduced = Prefs.get(context, Prefs.HIDE_DEVICE, true)
         val trimmed = Prefs.get(context, Prefs.TRIM_LANGUAGES)
-        if ((identityReduced == null || identityReduced == reduced) && (languagesTrimmed == null || languagesTrimmed == trimmed) && !WebBridge.changed(context)) return
+        val signal = Prefs.get(context, Prefs.PRIVACY_SIGNAL)
+        if ((identityReduced == null || identityReduced == reduced) && (languagesTrimmed == null || languagesTrimmed == trimmed) && (signalOn == null || signalOn == signal) && !WebBridge.changed(context)) return
         for (tab in tabList) tab.engineView?.let { applyDesktop(it) }
     }
 
@@ -1170,6 +1201,7 @@ object EngineAdapter {
         val reduce = Prefs.get(view.context, Prefs.HIDE_DEVICE, true)
         identityReduced = reduce
         applyLanguages(view)
+        applyPrivacySignal(view)
         applyBridge(view)
         val base = defaultAgent?.let { if (reduce) reducedAgent(it) else it }
         view.settings.apply {
@@ -1258,7 +1290,7 @@ object EngineAdapter {
         Trace.log("ACTION", "load for switch: ${if (address != null) Trace.safe(address) else "reload of open page"} cache=no-cache scale=${if (on) desktopFitPercent(view) else 0}")
         // The engine reports the start only when the server answers, which can take seconds; the bar starts now.
         pageListener?.onLoading(true)
-        if (address != null) view.loadUrl(address) else view.reload()
+        if (address != null) startLoad(view, address) else view.reload()
     }
 
     // True once the open page's document is parsed ("interactive" or "complete"); images, ads and frames may still load
@@ -1762,7 +1794,7 @@ object EngineAdapter {
         bypassCache = true
         Trace.progressReset()
         Trace.log("ACTION", "fresh load ${Trace.safe(address)} cache=no-cache")
-        view.loadUrl(address)
+        startLoad(view, address)
     }
 
     fun currentUrl(): String? = webView?.url
@@ -1836,7 +1868,7 @@ object EngineAdapter {
     fun load(url: String) {
         Trace.progressReset()
         Trace.log("ACTION", "load typed ${Trace.safe(url)}")
-        webView?.loadUrl(url)
+        webView?.let { startLoad(it, url) }
     }
 
     // Stops whatever still loads in the background first, so a reload tap always restarts the page at once.
