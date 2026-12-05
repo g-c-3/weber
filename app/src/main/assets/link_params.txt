@@ -2,6 +2,10 @@
 # Own work under MPL 2.0. One name per line, compared in lower case; a name ending in * matches every name that starts so.
 utm_*
 fbclid
+fb_source
+fb_ref
+fb_action_ids
+fb_action_types
 gclid
 gclsrc
 dclid
