@@ -94,7 +94,7 @@ object SiteRules {
         CAMERA -> "Whether a site may use the camera. Ask: a card asks each time. Allow: the site uses it without asking. Block: the site is refused. Android's own permission for Ardour is asked once on first use."
         MICROPHONE -> "Whether a site may use the microphone, for calls and voice recording. Ask: a card asks each time. Allow: no question. Block: refused."
         LOCATION -> "Whether a site may know where the phone is. Ask: a card asks each time. Allow: no question. Block: refused."
-        MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question. Block: refused; protected video may not play."
+        MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question; the default, as in Chrome. Block: refused; protected video may not play."
         POPUPS -> "A window a page opens without a tap. Ask: it is blocked and a notice says so. Allow: it opens as a tab. Block: it is blocked silently. Windows from your own taps always open."
         IMAGES -> "Pages load without their pictures, which saves data. Pictures the phone already stored on an earlier visit still show, because they cost no data; so do images that a page draws itself or keeps inside its own code. Applies when a page loads."
         FONTS -> "Stops the font files a page downloads, so it uses the phone's own fonts. A file is recognised by its ending (woff2, woff, ttf, otf, eot), so a font served under another ending still loads. Icons that a site draws with a font may show as empty boxes. Applies when a page loads."
@@ -105,6 +105,7 @@ object SiteRules {
 
     private fun defaultChoice(name: String) = when (name) {
         POPUPS -> BLOCK
+        MEDIA_ID -> ALLOW // DECISIONS.md 261
         IMAGES, FONTS -> OFF
         ADS_LEVEL, TRACKERS_LEVEL -> STRONG
         else -> ASK

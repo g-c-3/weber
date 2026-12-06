@@ -655,6 +655,8 @@ object EngineAdapter {
     // True while the open tab is a Shield tab.
     fun activeShield(): Boolean = activeTab?.shield == true
 
+    fun activeStealth(): Boolean = activeTab?.stealth == true
+
     // Private mode (DECISIONS.md 134): while on, each site first opened remembers the cookie names it had then (host to
     // names). Deleting removes only the names added since; a site that had none also loses its saved site data.
     private var privateSites: LinkedHashMap<String, Set<String>>? = null

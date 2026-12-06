@@ -248,7 +248,7 @@ class MainActivity : Activity() {
             beginNavigation(target)
         }
 
-        override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, done)
+        override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, EngineAdapter.activeStealth(), done)
 
         override fun onPopupBlocked(host: String?) = showNotice("Pop-up blocked" + (host?.let { " on $it" } ?: ""))
 
