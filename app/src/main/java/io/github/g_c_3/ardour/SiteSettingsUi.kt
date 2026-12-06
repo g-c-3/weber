@@ -15,7 +15,7 @@ object SiteSettingsUi {
     private fun defaultOption() = PickOption("", "Default", "Follows the choice in Settings > Site settings.")
 
     // One width for every button of both cards, so they line up.
-    fun buttonWidth(ctx: Context) = PickerRow.width(ctx, listOf("Default", "Ask", "Allow", "Block", "Off", "Lite", "Strong", "Extreme", "Medium"))
+    fun buttonWidth(ctx: Context) = PickerRow.width(ctx, listOf("Default", "Ask", "Allow", "Block", "Off", "Lite", "Strong", "Extreme", "Medium", "On"))
 
     private fun permissionOptions(name: String, site: Boolean): List<PickOption> {
         val list = ArrayList<PickOption>()
@@ -29,6 +29,16 @@ object SiteSettingsUi {
         if (site) list.add(defaultOption())
         list.add(PickOption(SiteRules.OFF, "Off", SiteRules.levelNote(blocker, SiteRules.OFF)))
         for (v in SiteRules.LEVEL_VALUES) list.add(PickOption(v, SiteRules.levelLabel(v), SiteRules.levelNote(blocker, v)))
+        return list
+    }
+
+    private fun saverOptions(name: String, site: Boolean): List<PickOption> {
+        val list = ArrayList<PickOption>()
+        if (site) list.add(defaultOption())
+        val what = if (name == SiteRules.IMAGES) "Pictures load as the page asks." else "Pages download their own fonts."
+        val stopped = if (name == SiteRules.IMAGES) "Pictures are not loaded; pages show empty spaces." else "Font files are not loaded; the phone's own fonts show."
+        list.add(PickOption(SiteRules.OFF, "Off", what))
+        list.add(PickOption(SiteRules.ON, "On", stopped))
         return list
     }
 
@@ -61,6 +71,23 @@ object SiteSettingsUi {
                     ctx, sheet, SiteRules.label(blocker), SiteRules.note(blocker), SiteRules.intro(blocker),
                     blockerOptions(blocker, host != null), current, showInfo, width,
                 ) { value -> SiteRules.setBlockMode(ctx, host, blocker, value, session) },
+            )
+        }
+    }
+
+    // Data saver: Block images and Block web fonts, each On or Off (DECISIONS.md 256).
+    fun addSaverRows(ctx: Context, sheet: PickerSheet, card: LinearLayout, host: String?, session: Boolean, first: Boolean, showInfo: (String, String) -> Unit) {
+        val width = buttonWidth(ctx)
+        SiteRules.SAVERS.forEachIndexed { i, name ->
+            if (i > 0 || first) card.addView(Ui.divider(ctx))
+            val current = if (host == null) SiteRules.globalChoice(ctx, name) else SiteRules.siteChoice(ctx, host, name) ?: ""
+            card.addView(
+                PickerRow.build(
+                    ctx, sheet, SiteRules.label(name), SiteRules.note(name), SiteRules.intro(name),
+                    saverOptions(name, host != null), current, showInfo, width,
+                ) { value ->
+                    if (host == null) SiteRules.setGlobal(ctx, name, value) else SiteRules.setSite(ctx, host, name, value.ifEmpty { null }, session)
+                },
             )
         }
     }
@@ -161,6 +188,7 @@ object SiteSettingsUi {
     fun globalCard(ctx: Context, sheet: PickerSheet, showInfo: (String, String) -> Unit): View = Ui.card(ctx).apply {
         addPermissionRows(ctx, sheet, this, null, false, showInfo)
         addBlockerRows(ctx, sheet, this, null, false, true, showInfo)
+        addSaverRows(ctx, sheet, this, null, false, true, showInfo)
         addView(Ui.divider(ctx))
         addView(sitesRow(ctx, showInfo))
     }

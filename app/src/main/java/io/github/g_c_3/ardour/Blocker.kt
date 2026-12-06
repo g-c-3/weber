@@ -7,7 +7,11 @@ import java.util.Arrays
 import java.util.concurrent.atomic.AtomicInteger
 
 // The blocking switches of one page and what was stopped on it so far (read from the engine's request thread).
-class PageRules(val host: String, val ads: Boolean, val trackers: Boolean, val adsLevel: String, val trackersLevel: String) {
+class PageRules(
+    val host: String, val ads: Boolean, val trackers: Boolean, val adsLevel: String, val trackersLevel: String,
+    val fonts: Boolean = false,
+) {
+    val fontsStopped = AtomicInteger()
     val adsStopped = AtomicInteger()
     val trackersStopped = AtomicInteger()
 }
@@ -93,6 +97,14 @@ object Blocker {
     }
 
     private fun looksLike(url: String, patterns: List<String>): Boolean = patterns.any { url.contains(it) }
+
+    // Data saver (DECISIONS.md 256): a font file is told by its file ending only, so a font served under another ending still loads.
+    private val FONT_ENDINGS = listOf(".woff2", ".woff", ".ttf", ".otf", ".eot")
+
+    fun isFont(path: String?): Boolean {
+        val p = path?.lowercase() ?: return false
+        return FONT_ENDINGS.any { p.endsWith(it) }
+    }
 
     private val SECOND_LEVEL = setOf("co", "com", "org", "net", "gov", "ac", "edu")
 

@@ -622,6 +622,16 @@ object EngineAdapter {
         pageRules[view] = r
     }
 
+    // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the
+    // host the page landed on. It applies to what the page asks for next; a change in Settings acts when a page loads.
+    private fun applySaver(view: WebView, url: String?) {
+        val host = url?.let { Uri.parse(it).host?.lowercase() }
+        val on = host != null && SiteRules.effective(view.context, host, SiteRules.IMAGES) == SiteRules.ON
+        if (view.settings.blockNetworkImage == on) return
+        view.settings.blockNetworkImage = on
+        Trace.log("SAVER", "images " + if (on) "blocked" else "allowed")
+    }
+
     // What was stopped on the open page so far: ads and trackers.
     fun stoppedOnPage(): Pair<Int, Int> {
         val rules = webView?.let { pageRules[it] } ?: return 0 to 0
@@ -955,11 +965,14 @@ object EngineAdapter {
                     return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 val rules = pageRules[view] ?: return null
-                Blocker.check(rules, host, request.url.toString()) ?: return null
+                // A font file of a page with Block web fonts on is answered empty (DECISIONS.md 256).
+                val font = rules.fonts && Blocker.isFont(request.url.path)
+                if (font) rules.fontsStopped.incrementAndGet() else Blocker.check(rules, host, request.url.toString()) ?: return null
                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                applySaver(view, url)
                 releaseHold(view, "started")
                 WebBridge.stopSpeaking(view)
                 if (view === webView) Listen.stop()
@@ -1003,6 +1016,7 @@ object EngineAdapter {
                 if (view !== webView) return
                 Trace.log("FINISHED", "${Trace.safe(url)} progress=${view.progress} bypassCache=$bypassCache")
                 pageRules[view]?.let { if (it.adsStopped.get() + it.trackersStopped.get() > 0) Trace.log("BLOCK", "ads=${it.adsStopped.get()} trackers=${it.trackersStopped.get()}") }
+                pageRules[view]?.let { if (it.fontsStopped.get() > 0) Trace.log("SAVER", "fonts=${it.fontsStopped.get()}") }
                 // A tap or a Desktop switch makes the engine end the replaced page (progress under 100), before or just after the new page starts: not the new load, so the bar and the no-cache mode stay (DECISIONS.md 97).
                 if ((bypassCache || navPending || SystemClock.uptimeMillis() - startedAt < 400L) && view.progress < 100) return
                 if (bypassCache) {

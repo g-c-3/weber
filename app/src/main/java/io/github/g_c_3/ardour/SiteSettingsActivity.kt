@@ -162,6 +162,11 @@ class SiteSettingsActivity : Activity() {
                 },
             )
         }
+        column.addView(Ui.sectionLabel(this, "Data saver"))
+        column.addView(
+            Ui.card(this).apply { SiteSettingsUi.addSaverRows(this@SiteSettingsActivity, picker, this, host, session, false, show) },
+            wide,
+        )
         column.addView(Ui.sectionLabel(this, "Display"))
         column.addView(
             Ui.card(this).apply {
