@@ -1468,7 +1468,10 @@ class MainActivity : Activity() {
                 .putExtra(SiteSettingsActivity.HOST, host)
                 .putExtra(SiteSettingsActivity.SHIELD, EngineAdapter.activeShield())
                 .putExtra(SiteSettingsActivity.ADS_STOPPED, ads)
-                .putExtra(SiteSettingsActivity.TRACKERS_STOPPED, trackers),
+                .putExtra(SiteSettingsActivity.TRACKERS_STOPPED, trackers)
+                .putExtra(SiteSettingsActivity.FONTS_STOPPED, EngineAdapter.fontsStoppedOnPage())
+                .putExtra(SiteSettingsActivity.COOKIES, EngineAdapter.cookieCountOnPage())
+                .putExtra(SiteSettingsActivity.SECURE, EngineAdapter.currentUrl()?.startsWith("https://") == true),
         )
     }
 

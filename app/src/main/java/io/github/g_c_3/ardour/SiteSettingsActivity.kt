@@ -24,6 +24,9 @@ class SiteSettingsActivity : Activity() {
         const val HOST = "host"
         const val ADS_STOPPED = "ads_stopped"
         const val TRACKERS_STOPPED = "trackers_stopped"
+        const val FONTS_STOPPED = "fonts_stopped"
+        const val COOKIES = "cookies"
+        const val SECURE = "secure"
         const val SHIELD = "shield"
     }
 
@@ -143,6 +146,16 @@ class SiteSettingsActivity : Activity() {
             )
         }
         val wide = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        // Site info (DECISIONS.md 259): only when the screen is opened from a page, so there are counts to show.
+        if (intent.getIntExtra(ADS_STOPPED, -1) >= 0) {
+            column.addView(Ui.sectionLabel(this, "Site info"))
+            column.addView(Ui.card(this).apply { SiteSettingsUi.addInfoRows(this@SiteSettingsActivity, this, intent, show) }, wide)
+            column.addView(
+                Ui.body(this, "Counts are for this page so far. Changes below apply when the page loads again.").apply {
+                    setPadding(Ui.dp(this@SiteSettingsActivity, 4), Ui.dp(this@SiteSettingsActivity, 10), Ui.dp(this@SiteSettingsActivity, 4), 0)
+                },
+            )
+        }
         column.addView(Ui.sectionLabel(this, "Permissions"))
         column.addView(
             Ui.card(this).apply { SiteSettingsUi.addPermissionRows(this@SiteSettingsActivity, picker, this, host, session, show) },
@@ -153,15 +166,6 @@ class SiteSettingsActivity : Activity() {
             Ui.card(this).apply { SiteSettingsUi.addBlockerRows(this@SiteSettingsActivity, picker, this, host, session, false, show) },
             wide,
         )
-        val ads = intent.getIntExtra(ADS_STOPPED, -1)
-        if (ads >= 0) {
-            val trackers = intent.getIntExtra(TRACKERS_STOPPED, 0)
-            column.addView(
-                Ui.body(this, "Stopped on this page so far: $ads from ad servers, $trackers from trackers. Changes apply when the page loads again.").apply {
-                    setPadding(Ui.dp(this@SiteSettingsActivity, 4), Ui.dp(this@SiteSettingsActivity, 14), Ui.dp(this@SiteSettingsActivity, 4), 0)
-                },
-            )
-        }
         column.addView(Ui.sectionLabel(this, "Data saver"))
         column.addView(
             Ui.card(this).apply { SiteSettingsUi.addSaverRows(this@SiteSettingsActivity, picker, this, host, session, false, show) },

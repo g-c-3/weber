@@ -638,6 +638,20 @@ object EngineAdapter {
         return rules.adsStopped.get() to rules.trackersStopped.get()
     }
 
+    // Site info (DECISIONS.md 259): read from the phone for the open page, nothing sent. Font files Block web fonts stopped so far.
+    fun fontsStoppedOnPage(): Int = webView?.let { pageRules[it]?.fontsStopped?.get() } ?: 0
+
+    // Cookies the engine would send for the open address (a Stealth tab asks its own session). Only the count is read, never a value.
+    fun cookieCountOnPage(): Int {
+        val url = webView?.url ?: return 0
+        return try {
+            val manager = if (activeTab?.stealth == true) ProfileStore.getInstance().getProfile(STEALTH_PROFILE)?.cookieManager else CookieManager.getInstance()
+            manager?.getCookie(url)?.split(';')?.count { it.isNotBlank() } ?: 0
+        } catch (e: Exception) {
+            0
+        }
+    }
+
     // True while the open tab is a Shield tab.
     fun activeShield(): Boolean = activeTab?.shield == true
 

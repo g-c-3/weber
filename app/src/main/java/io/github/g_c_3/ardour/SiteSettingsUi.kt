@@ -92,6 +92,37 @@ object SiteSettingsUi {
         }
     }
 
+    // Site info rows (DECISIONS.md 259): a title with its info button, the value at the end. Read-only.
+    fun addInfoRows(ctx: Context, card: LinearLayout, data: Intent, showInfo: (String, String) -> Unit) {
+        val secure = data.getBooleanExtra(SiteSettingsActivity.SECURE, false)
+        val rows = listOf(
+            Triple("Connection", "Secure: the page came over https and its certificate passed the phone's check. Not secure: a plain http page, which others on the network can read or change.", if (secure) "Secure" else "Not secure"),
+            Triple("Cookies stored", "Cookies kept on the phone for this address, as the page would send them. Only the count is read; the values are never looked at.", data.getIntExtra(SiteSettingsActivity.COOKIES, 0).toString()),
+            Triple("Ads stopped", "Requests to known ad servers that Ardour stopped on this page.", data.getIntExtra(SiteSettingsActivity.ADS_STOPPED, 0).toString()),
+            Triple("Trackers stopped", "Requests to known tracking servers that Ardour stopped on this page.", data.getIntExtra(SiteSettingsActivity.TRACKERS_STOPPED, 0).toString()),
+            Triple("Font files stopped", "Font files that Block web fonts stopped on this page.", data.getIntExtra(SiteSettingsActivity.FONTS_STOPPED, 0).toString()),
+        )
+        rows.forEachIndexed { i, (label, info, value) ->
+            if (i > 0) card.addView(Ui.divider(ctx))
+            card.addView(
+                LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, Ui.dp(ctx, 10), 0, Ui.dp(ctx, 10))
+                    addView(PickerRow.titleLine(ctx, label, info, showInfo), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(
+                        TextView(ctx).apply {
+                            text = value
+                            textSize = 14f
+                            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                            setTextColor(if (value == "Not secure") Ui.AMBER else Ui.MUTED)
+                        },
+                    )
+                },
+            )
+        }
+    }
+
     // A site's own Twilight or Night mode (DECISIONS.md 209, 210): the same slider as in Settings, with a round arrow at the end.
     // The arrow is dim while the site follows the default and lit once the slider has been moved; a tap returns the site to the
     // default. The screen previews both effects while the slider moves.
