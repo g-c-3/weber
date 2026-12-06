@@ -36,7 +36,7 @@ object SiteSettingsUi {
         val list = ArrayList<PickOption>()
         if (site) list.add(defaultOption())
         val what = if (name == SiteRules.IMAGES) "Pictures load as the page asks." else "Pages download their own fonts."
-        val stopped = if (name == SiteRules.IMAGES) "Pictures not yet stored on the phone are not loaded; pages show empty spaces." else "Font files are not loaded; the phone's own fonts show."
+        val stopped = if (name == SiteRules.IMAGES) "Pictures not yet stored on the phone are not loaded; pages show empty spaces." else "Font files not yet stored on the phone are not loaded; the phone's own fonts show."
         list.add(PickOption(SiteRules.OFF, "Off", what))
         list.add(PickOption(SiteRules.ON, "On", stopped))
         return list
@@ -100,7 +100,7 @@ object SiteSettingsUi {
             Triple("Cookies stored", "Cookies kept on the phone for this address, as the page would send them. Only the count is read; the values are never looked at.", data.getIntExtra(SiteSettingsActivity.COOKIES, 0).toString()),
             Triple("Ads stopped", "Requests to known ad servers that Ardour stopped on this page.", data.getIntExtra(SiteSettingsActivity.ADS_STOPPED, 0).toString()),
             Triple("Trackers stopped", "Requests to known tracking servers that Ardour stopped on this page.", data.getIntExtra(SiteSettingsActivity.TRACKERS_STOPPED, 0).toString()),
-            Triple("Font files stopped", "Font files that Block web fonts stopped on this page.", data.getIntExtra(SiteSettingsActivity.FONTS_STOPPED, 0).toString()),
+            Triple("Font files stopped", "Font files that Block web fonts stopped on this page. Fonts stored from an earlier visit are not asked for again, so they are not counted; a font asked for after you opened this screen is not counted yet.", data.getIntExtra(SiteSettingsActivity.FONTS_STOPPED, 0).toString()),
         )
         rows.forEachIndexed { i, (label, info, value) ->
             if (i > 0) card.addView(Ui.divider(ctx))
