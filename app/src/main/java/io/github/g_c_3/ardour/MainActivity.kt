@@ -636,6 +636,11 @@ class MainActivity : Activity() {
                     android.graphics.Rect(rowAt[0], at[1], rowAt[0] + row.width, at[1] + address.height)
                 }
             }
+            sheet.barEdge = {
+                val at = IntArray(2)
+                topBar.getLocationOnScreen(at)
+                if (topBar.height == 0) null else at[1] + topBar.height
+            }
             sheet.onOpening = {
                 topBar.animate().cancel()
                 topBar.animate().alpha(0f).setDuration(160).start()

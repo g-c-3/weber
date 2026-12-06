@@ -53,6 +53,9 @@ class TabSwitcher(
     // Set by the screen (DECISIONS.md 232): the address row's place on screen, which the four buttons take, and a call when the sheet
     // opens (the top bar behind it is hidden then).
     var rowBounds: (() -> android.graphics.Rect?)? = null
+
+    // Set by the screen (DECISIONS.md 255): the screen y of the top bar's bottom edge, where the page begins.
+    var barEdge: (() -> Int?)? = null
     var onOpening: (() -> Unit)? = null
     private lateinit var headRow: FrameLayout
 
@@ -188,7 +191,10 @@ class TabSwitcher(
         getLocationOnScreen(at)
         // Centred on the address row's middle, but never shorter than the buttons and their ring need (42 dp), so a ring is never cut.
         val height = maxOf(r.height(), Ui.dp(context, 42))
-        val top = (r.top + r.height() / 2 - height / 2 - (at[1] - translationY.toInt()) - paddingTop).coerceAtLeast(0)
+        // The filter buttons end exactly on the top bar's bottom edge (DECISIONS.md 255); without the edge they stay centred on the row.
+        val edge = barEdge?.invoke()
+        val centre = if (edge != null) edge - Ui.dp(context, 38) / 2 else r.top + r.height() / 2
+        val top = (centre - height / 2 - (at[1] - translationY.toInt()) - paddingTop).coerceAtLeast(0)
         val left = (r.left - at[0] - paddingLeft).coerceAtLeast(0)
         val right = (at[0] + width - paddingRight - r.right).coerceAtLeast(0)
         val lp = headRow.layoutParams as LinearLayout.LayoutParams
