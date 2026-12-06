@@ -980,7 +980,9 @@ object EngineAdapter {
                 }
                 val rules = pageRules[view] ?: return null
                 // A font file of a page with Block web fonts on is answered empty (DECISIONS.md 256).
-                val font = rules.fonts && Blocker.isFont(request.url.path)
+                val isFont = Blocker.isFont(request.url.path)
+                if (isFont) rules.fontsSeen.incrementAndGet()
+                val font = rules.fonts && isFont
                 if (font) rules.fontsStopped.incrementAndGet() else Blocker.check(rules, host, request.url.toString()) ?: return null
                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
@@ -1030,7 +1032,8 @@ object EngineAdapter {
                 if (view !== webView) return
                 Trace.log("FINISHED", "${Trace.safe(url)} progress=${view.progress} bypassCache=$bypassCache")
                 pageRules[view]?.let { if (it.adsStopped.get() + it.trackersStopped.get() > 0) Trace.log("BLOCK", "ads=${it.adsStopped.get()} trackers=${it.trackersStopped.get()}") }
-                pageRules[view]?.let { if (it.fontsStopped.get() > 0) Trace.log("SAVER", "fonts=${it.fontsStopped.get()}") }
+                // Font requests the engine reported, and how many were stopped (DECISIONS.md 260).
+                pageRules[view]?.let { if (it.fontsSeen.get() > 0) Trace.log("SAVER", "fonts switch=${if (it.fonts) "on" else "off"} seen=${it.fontsSeen.get()} stopped=${it.fontsStopped.get()}") }
                 // A tap or a Desktop switch makes the engine end the replaced page (progress under 100), before or just after the new page starts: not the new load, so the bar and the no-cache mode stay (DECISIONS.md 97).
                 if ((bypassCache || navPending || SystemClock.uptimeMillis() - startedAt < 400L) && view.progress < 100) return
                 if (bypassCache) {

@@ -12,6 +12,7 @@ class PageRules(
     val fonts: Boolean = false,
 ) {
     val fontsStopped = AtomicInteger()
+    val fontsSeen = AtomicInteger()
     val adsStopped = AtomicInteger()
     val trackersStopped = AtomicInteger()
 }
