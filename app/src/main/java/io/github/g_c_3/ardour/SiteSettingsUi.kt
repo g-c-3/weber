@@ -36,7 +36,7 @@ object SiteSettingsUi {
         val list = ArrayList<PickOption>()
         if (site) list.add(defaultOption())
         val what = if (name == SiteRules.IMAGES) "Pictures load as the page asks." else "Pages download their own fonts."
-        val stopped = if (name == SiteRules.IMAGES) "Pictures are not loaded; pages show empty spaces." else "Font files are not loaded; the phone's own fonts show."
+        val stopped = if (name == SiteRules.IMAGES) "Pictures not yet stored on the phone are not loaded; pages show empty spaces." else "Font files are not loaded; the phone's own fonts show."
         list.add(PickOption(SiteRules.OFF, "Off", what))
         list.add(PickOption(SiteRules.ON, "On", stopped))
         return list

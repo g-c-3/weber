@@ -965,14 +965,6 @@ object EngineAdapter {
                     return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 val rules = pageRules[view] ?: return null
-                if (rules.images || rules.fonts) {
-                    rules.seen.incrementAndGet()
-                    val accept = request.requestHeaders.entries.firstOrNull { it.key.equals("accept", true) }?.value ?: ""
-                    if (accept.startsWith("image/")) {
-                        rules.imagesSeen.incrementAndGet()
-                        if (rules.acceptSample.isEmpty()) rules.acceptSample = accept.take(60)
-                    }
-                }
                 // A font file of a page with Block web fonts on is answered empty (DECISIONS.md 256).
                 val font = rules.fonts && Blocker.isFont(request.url.path)
                 if (font) rules.fontsStopped.incrementAndGet() else Blocker.check(rules, host, request.url.toString()) ?: return null
@@ -1025,9 +1017,6 @@ object EngineAdapter {
                 Trace.log("FINISHED", "${Trace.safe(url)} progress=${view.progress} bypassCache=$bypassCache")
                 pageRules[view]?.let { if (it.adsStopped.get() + it.trackersStopped.get() > 0) Trace.log("BLOCK", "ads=${it.adsStopped.get()} trackers=${it.trackersStopped.get()}") }
                 pageRules[view]?.let { if (it.fontsStopped.get() > 0) Trace.log("SAVER", "fonts=${it.fontsStopped.get()}") }
-                pageRules[view]?.let {
-                    if (it.images || it.fonts) Trace.log("SAVER", "probe requests=${it.seen.get()} imagesSeen=${it.imagesSeen.get()} fontsStopped=${it.fontsStopped.get()} accept=${it.acceptSample} blockNetworkImage=${view.settings.blockNetworkImage}")
-                }
                 // A tap or a Desktop switch makes the engine end the replaced page (progress under 100), before or just after the new page starts: not the new load, so the bar and the no-cache mode stay (DECISIONS.md 97).
                 if ((bypassCache || navPending || SystemClock.uptimeMillis() - startedAt < 400L) && view.progress < 100) return
                 if (bypassCache) {

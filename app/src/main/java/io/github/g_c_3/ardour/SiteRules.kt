@@ -57,7 +57,7 @@ object SiteRules {
         LOCATION -> "Whether a site may know where the phone is."
         MEDIA_ID -> "Lets a site play protected video such as paid streaming."
         POPUPS -> "A window a page opens without a tap. Windows from your own taps always open."
-        IMAGES -> "Pages load without their pictures. Saves data. Applies when a page loads."
+        IMAGES -> "Pages load without their pictures. Saves data. Pictures kept from an earlier visit still show: they cost no data. Applies when a page loads."
         FONTS -> "Pages use the phone's own fonts instead of downloading theirs. Saves data. Applies when a page loads."
         ADS -> "Stops requests to known ad servers. The page itself is never stopped. Applies when a page loads."
         else -> "Stops requests to known tracking servers. Only content from other sites is stopped. Applies when a page loads."
@@ -96,7 +96,7 @@ object SiteRules {
         LOCATION -> "Whether a site may know where the phone is. Ask: a card asks each time. Allow: no question. Block: refused."
         MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question. Block: refused; protected video may not play."
         POPUPS -> "A window a page opens without a tap. Ask: it is blocked and a notice says so. Allow: it opens as a tab. Block: it is blocked silently. Windows from your own taps always open."
-        IMAGES -> "Pages load without their pictures, which saves data. Images that a page draws itself or keeps inside its own code still show. Applies when a page loads."
+        IMAGES -> "Pages load without their pictures, which saves data. Pictures the phone already stored on an earlier visit still show, because they cost no data; so do images that a page draws itself or keeps inside its own code. Applies when a page loads."
         FONTS -> "Stops the font files a page downloads, so it uses the phone's own fonts. A file is recognised by its ending (woff2, woff, ttf, otf, eot), so a font served under another ending still loads. Icons that a site draws with a font may show as empty boxes. Applies when a page loads."
         ADS -> "Stops requests to known ad servers. Off, or a level: Lite, Strong or Extreme. The page itself is never stopped. Applies when a page loads."
         ADS_LEVEL, TRACKERS_LEVEL -> "Lite stops only a few of the biggest names, so sites that object to blockers mostly leave you alone. Strong stops every known server. Extreme adds the other list, any address that looks like an ad or a tracker, and hides boxes that look like adverts, sponsored content or deals; some pages may break."
@@ -243,6 +243,5 @@ object SiteRules {
         effective(context, host, ADS_LEVEL),
         effective(context, host, TRACKERS_LEVEL),
         effective(context, host, FONTS) == ON,
-        effective(context, host, IMAGES) == ON,
     )
 }
