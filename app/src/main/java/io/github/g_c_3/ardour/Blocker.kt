@@ -10,8 +10,13 @@ import java.util.concurrent.atomic.AtomicInteger
 class PageRules(
     val host: String, val ads: Boolean, val trackers: Boolean, val adsLevel: String, val trackersLevel: String,
     val fonts: Boolean = false,
+    val images: Boolean = false,
 ) {
     val fontsStopped = AtomicInteger()
+    // Temporary probe (DECISIONS.md 257): what the request callback sees while a data saver switch is on.
+    val seen = AtomicInteger()
+    val imagesSeen = AtomicInteger()
+    @Volatile var acceptSample = ""
     val adsStopped = AtomicInteger()
     val trackersStopped = AtomicInteger()
 }

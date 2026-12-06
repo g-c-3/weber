@@ -243,5 +243,6 @@ object SiteRules {
         effective(context, host, ADS_LEVEL),
         effective(context, host, TRACKERS_LEVEL),
         effective(context, host, FONTS) == ON,
+        effective(context, host, IMAGES) == ON,
     )
 }
