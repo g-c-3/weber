@@ -114,6 +114,10 @@ class Tab {
     // A small picture of the tab for the tab list (DECISIONS.md 162); memory only, gone with the app.
     var preview: Bitmap? = null
 
+    // The page's small icon and the host it came from, memory only, for Pin to home (DECISIONS.md 267).
+    var icon: Bitmap? = null
+    var iconHost: String? = null
+
     // Shield Mode for this tab, and the hosts it opened while shielded (DECISIONS.md 134, 163).
     var shield = false
 
@@ -837,6 +841,16 @@ object EngineAdapter {
                 if (view !== webView) return
                 Trace.progress(newProgress)
                 listener.onProgress(newProgress)
+            }
+
+            // The page's small icon, kept for Pin to home (DECISIONS.md 267); a Shield or Stealth tab keeps none. The trace line
+            // records its size only.
+            override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+                val tab = tabOf(view) ?: return
+                if (tab.shield) return
+                tab.icon = icon
+                tab.iconHost = view.url?.let { Uri.parse(it).host?.lowercase() }
+                if (view === webView) Trace.log("ICON", "${icon?.width}x${icon?.height}")
             }
 
             // An upload button: the system file picker opens (createIntent), and what it returns, which is untrusted, is cut down to
@@ -1958,6 +1972,13 @@ object EngineAdapter {
     }
 
     fun currentUrl(): String? = webView?.url
+
+    // The open tab's page icon, only while it belongs to the host the page shows now (DECISIONS.md 267).
+    fun pageIcon(): Bitmap? {
+        val tab = activeTab ?: return null
+        val host = webView?.url?.let { Uri.parse(it).host?.lowercase() } ?: return null
+        return if (tab.iconHost == host) tab.icon else null
+    }
 
     fun pageTitle(): String? = webView?.title
 

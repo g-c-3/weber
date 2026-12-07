@@ -1349,6 +1349,21 @@ class MainActivity : Activity() {
         showNotice("Homepage set")
     }
 
+    // Pin to home (DECISIONS.md 267): offered only when the launcher can pin; not in a Shield or Stealth tab, whose address would
+    // stay on the home screen.
+    private fun pinItems(): Array<MenuItem> {
+        if (!HomeShortcut.supported(this)) return emptyArray()
+        return arrayOf(
+            MenuItem("Pin to home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { pinPage() },
+        )
+    }
+
+    private fun pinPage() {
+        val url = EngineAdapter.currentUrl() ?: return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        if (!HomeShortcut.pin(this, url, EngineAdapter.pageTitle(), EngineAdapter.pageIcon())) showNotice("Could not pin")
+    }
+
     // The homepage address of Settings or the menu, or null for the start page.
     private fun homepage(): String? = Prefs.getString(this, Prefs.HOME_URL, "").takeIf { it.isNotEmpty() }
 
@@ -1450,6 +1465,7 @@ class MainActivity : Activity() {
                 MenuItem("Data", enabled = hasPage && siteHost() != null, dividerBefore = true) { confirmClearSite() },
                 MenuItem("Site", enabled = hasPage && siteHost() != null) { openSiteSettings() },
                 MenuItem("Set home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { setHomepageFromPage() },
+                *pinItems(),
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
         )
