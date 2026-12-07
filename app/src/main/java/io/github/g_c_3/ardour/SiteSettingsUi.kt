@@ -229,11 +229,20 @@ object SiteSettingsUi {
         }
     }
 
+    private var reportBox: java.lang.ref.WeakReference<TextView>? = null
+
+    private fun reportTotal(ctx: Context): String = java.text.NumberFormat.getIntegerInstance().format(PrivacyReport.stoppedTotal(ctx))
+
+    // Back from the report screen: its Clear report may have emptied the numbers the row shows.
+    fun refreshReport(ctx: Context) {
+        reportBox?.get()?.text = reportTotal(ctx)
+    }
+
     // "Privacy report" (DECISIONS.md 263): title, info button and, at the end, the number of ads, trackers and font files stopped
     // so far in a box like the one of the sites row. The box and the row open the report.
     private fun reportRow(ctx: Context, showInfo: (String, String) -> Unit): View {
         val box = TextView(ctx).apply {
-            text = java.text.NumberFormat.getIntegerInstance().format(PrivacyReport.stoppedTotal(ctx))
+            text = reportTotal(ctx)
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
@@ -245,6 +254,7 @@ object SiteSettingsUi {
         Ui.choiceLook(ctx, box, true)
         box.setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 8), Ui.dp(ctx, 14), Ui.dp(ctx, 8))
         Ui.springPress(box)
+        reportBox = java.lang.ref.WeakReference(box)
         val open = { ctx.startActivity(Intent(ctx, PrivacyReportActivity::class.java)) }
         box.setOnClickListener { open() }
         return LinearLayout(ctx).apply {

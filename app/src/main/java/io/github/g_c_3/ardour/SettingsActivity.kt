@@ -307,6 +307,7 @@ class SettingsActivity : Activity() {
     // Back from the phone's settings: redraw so the card shows the current state.
     override fun onResume() {
         super.onResume()
+        SiteSettingsUi.refreshReport(this)
         if (awaitingDefaults) {
             awaitingDefaults = false
             recreate()
