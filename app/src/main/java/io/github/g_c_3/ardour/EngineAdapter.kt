@@ -156,7 +156,10 @@ object EngineAdapter {
     private val hidingScripts = java.util.WeakHashMap<WebView, List<ScriptHandler>>()
 
     init {
-        SiteRules.onChanged = { refreshHiding() }
+        SiteRules.onChanged = {
+            refreshHiding()
+            syncAutoCookies()
+        }
     }
 
     // Every live view gets the script built again; it takes effect from the next page load (the engine's rule for scripts).
@@ -740,6 +743,7 @@ object EngineAdapter {
         if (index !in tabList.indices) return
         val tab = tabList.removeAt(index)
         Listen.tabClosed(tab)
+        syncAutoCookies()
         tab.engineView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()
@@ -758,6 +762,7 @@ object EngineAdapter {
         val tab = tabOf(view) ?: return
         view.url?.let { tab.url = it }
         tab.title = view.title
+        syncAutoCookies()
     }
 
     // True when the tab was opened before, but its page view ended with an earlier screen: it must load its address again.
@@ -1704,6 +1709,82 @@ object EngineAdapter {
     }
 
     val privateActive: Boolean get() = tabList.any { it.shield }
+
+    // Delete cookies on leaving (DECISIONS.md 264): a site whose choice is On loses its cookies 20 seconds after no tab shows it
+    // (a tab went to another site, or closed). A tab that shows it again within that time cancels the delete. Stealth tabs are not
+    // followed: their cookies live in their own session. Main thread only.
+    private const val LEAVE_GRACE_MS = 20_000L
+    private val autoSeen = HashMap<String, LinkedHashSet<String>>() // site key -> addresses shown while its choice was On
+    private val autoPending = HashMap<String, Runnable>()
+    private val autoHandler = Handler(Looper.getMainLooper())
+    private var autoContext: Context? = null
+    private var autoSwept = false
+
+    private fun syncAutoCookies() {
+        val context = (webView?.context ?: tabList.firstNotNullOfOrNull { it.engineView?.context })?.applicationContext ?: autoContext ?: return
+        autoContext = context
+        val shown = HashMap<String, MutableList<String>>()
+        for (tab in tabList) {
+            if (tab.stealth) continue
+            val url = tab.url ?: continue
+            val uri = Uri.parse(url)
+            val host = uri.host?.lowercase() ?: continue
+            if (uri.scheme != "http" && uri.scheme != "https") continue
+            shown.getOrPut(SiteRules.key(host)) { ArrayList() }.add(url)
+        }
+        for ((key, urls) in shown) {
+            autoPending.remove(key)?.let { autoHandler.removeCallbacks(it) }
+            for (url in urls) {
+                val host = Uri.parse(url).host ?: continue
+                if (SiteRules.effective(context, host, SiteRules.AUTO_COOKIES) != SiteRules.ON) continue
+                val seen = autoSeen.getOrPut(key) { LinkedHashSet() }
+                if (seen.size < 20) seen.add(url)
+            }
+        }
+        for (key in autoSeen.keys.toList()) {
+            if (key in shown || key in autoPending) continue
+            val task = Runnable {
+                autoPending.remove(key)
+                autoSeen.remove(key)?.let { deleteSiteCookies(context, it) }
+            }
+            autoPending[key] = task
+            autoHandler.postDelayed(task, LEAVE_GRACE_MS)
+        }
+    }
+
+    // Each address's cookies, and the site root's; a site whose choice was turned Off meanwhile keeps its cookies.
+    private fun deleteSiteCookies(context: Context, addresses: Collection<String>) {
+        val roots = LinkedHashSet<String>()
+        var sites = 0
+        for (url in addresses) {
+            val uri = Uri.parse(url)
+            val host = uri.host?.lowercase() ?: continue
+            if (SiteRules.effective(context, host, SiteRules.AUTO_COOKIES) != SiteRules.ON) continue
+            clearCookies(url, uri, host)
+            roots.add("${uri.scheme}://$host/")
+            sites++
+        }
+        for (root in roots) {
+            val uri = Uri.parse(root)
+            clearCookies(root, uri, uri.host ?: continue)
+        }
+        if (sites > 0) Trace.log("ACTION", "auto cookie delete $sites addresses")
+    }
+
+    // The first start of the app run: the sites with the choice On lose their cookies, for a close Android did not announce.
+    fun sweepAutoCookies(context: Context) {
+        if (autoSwept) return
+        autoSwept = true
+        val hosts = SiteRules.sitesWithRules(context).filter { SiteRules.siteChoice(context, it, SiteRules.AUTO_COOKIES) == SiteRules.ON }
+        if (hosts.isEmpty()) return
+        for (host in hosts) {
+            for (h in listOf(host, "www.$host")) {
+                val root = "https://$h/"
+                clearCookies(root, Uri.parse(root), h)
+            }
+        }
+        Trace.log("ACTION", "auto cookie sweep at start ${hosts.size} sites")
+    }
 
     // Delete on exit (DECISIONS.md 252): the chosen level is deleted for every site. Called only by the Home button's long
     // press; a close any other way, or one Android makes in the background, deletes nothing.

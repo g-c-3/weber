@@ -171,6 +171,11 @@ class SiteSettingsActivity : Activity() {
             Ui.card(this).apply { SiteSettingsUi.addSaverRows(this@SiteSettingsActivity, picker, this, host, session, false, show) },
             wide,
         )
+        column.addView(Ui.sectionLabel(this, "Cookies"))
+        column.addView(
+            Ui.card(this).apply { SiteSettingsUi.addCookieRow(this@SiteSettingsActivity, picker, this, host, session, show) },
+            wide,
+        )
         column.addView(Ui.sectionLabel(this, "Display"))
         column.addView(
             Ui.card(this).apply {

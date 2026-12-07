@@ -292,6 +292,7 @@ class MainActivity : Activity() {
         builtAccent = Ui.EMBER
         builtTone = Ui.tone
         CrashLog.install(this)
+        EngineAdapter.sweepAutoCookies(this)
         // The ad and tracker host lists load once, off the main thread (DECISIONS.md 189).
         Thread { Blocker.load(applicationContext) }.start()
         SearchEngines.load(this)

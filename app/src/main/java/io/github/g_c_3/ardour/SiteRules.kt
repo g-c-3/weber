@@ -21,6 +21,8 @@ object SiteRules {
     const val TWILIGHT = Prefs.TWILIGHT_PCT
     const val NIGHT = Prefs.NIGHT_PCT
 
+    const val AUTO_COOKIES = "auto_cookies" // Delete cookies on leaving: On or Off, Off by default, a choice of a site only (DECISIONS.md 264)
+
     const val LITE = "lite"
     const val STRONG = "strong"
     const val EXTREME = "extreme"
@@ -39,6 +41,7 @@ object SiteRules {
 
     // Data saver (DECISIONS.md 256): On or Off, Off by default.
     val SAVERS = listOf(IMAGES, FONTS)
+    val AUTO = listOf(AUTO_COOKIES)
 
     fun levelLabel(level: String) = level.replaceFirstChar { it.uppercase() }
 
@@ -57,6 +60,7 @@ object SiteRules {
         LOCATION -> "Whether a site may know where the phone is."
         MEDIA_ID -> "Lets a site play protected video such as paid streaming."
         POPUPS -> "A window a page opens without a tap. Windows from your own taps always open."
+        AUTO_COOKIES -> "The site's cookies are deleted a little after you leave it. You are signed out of it."
         IMAGES -> "Pages load without their pictures. Saves data. Pictures kept from an earlier visit still show: they cost no data. Applies when a page loads."
         FONTS -> "Pages use the phone's own fonts instead of downloading theirs. Saves data. Fonts kept from an earlier visit still show: they cost no data. Applies when a page loads."
         ADS -> "Stops requests to known ad servers. The page itself is never stopped. Applies when a page loads."
@@ -85,6 +89,7 @@ object SiteRules {
         ADS -> "Ad blocking"
         IMAGES -> "Block images"
         FONTS -> "Block web fonts"
+        AUTO_COOKIES -> "Delete cookies on leaving"
         ADS_LEVEL -> "Ad blocking level"
         TRACKERS_LEVEL -> "Tracker blocking level"
         else -> "Tracker blocking"
@@ -96,6 +101,7 @@ object SiteRules {
         LOCATION -> "Whether a site may know where the phone is. Ask: a card asks each time. Allow: no question. Block: refused."
         MEDIA_ID -> "Lets a site play protected video such as paid streaming. Ask: a card asks each time. Allow: no question; the default, as in Chrome. Block: refused; protected video may not play."
         POPUPS -> "A window a page opens without a tap. Ask: it is blocked and a notice says so. Allow: it opens as a tab. Block: it is blocked silently. Windows from your own taps always open."
+        AUTO_COOKIES -> "Deletes this site's cookies 20 seconds after you leave it: when no tab shows it any more, and when Ardour starts again. You are signed out of the site each time. Coming back within 20 seconds cancels it, so a sign-in that passes through another site still works. Saved site data and the cache stay."
         IMAGES -> "Pages load without their pictures, which saves data. Pictures the phone already stored on an earlier visit still show, because they cost no data; so do images that a page draws itself or keeps inside its own code. Applies when a page loads."
         FONTS -> "Stops the font files a page downloads, so it uses the phone's own fonts. A file is recognised by its ending (woff2, woff, ttf, otf, eot), so a font served under another ending still loads. Fonts the phone already stored on an earlier visit still show, because they cost no data. Icons that a site draws with a font may show as empty boxes. Applies when a page loads."
         ADS -> "Stops requests to known ad servers. Off, or a level: Lite, Strong or Extreme. The page itself is never stopped. Applies when a page loads."
@@ -106,7 +112,7 @@ object SiteRules {
     private fun defaultChoice(name: String) = when (name) {
         POPUPS -> BLOCK
         MEDIA_ID -> ALLOW // DECISIONS.md 261
-        IMAGES, FONTS -> OFF
+        IMAGES, FONTS, AUTO_COOKIES -> OFF
         ADS_LEVEL, TRACKERS_LEVEL -> STRONG
         else -> ASK
     }
@@ -226,12 +232,12 @@ object SiteRules {
 
     fun clearSite(context: Context, host: String, sessionOnly: Boolean = false) {
         if (sessionOnly) {
-            for (name in PERMISSIONS + BLOCKERS + LEVELS + EFFECTS + SAVERS) sessionChoices[key(host) + "|" + name] = ""
+            for (name in PERMISSIONS + BLOCKERS + LEVELS + EFFECTS + SAVERS + AUTO) sessionChoices[key(host) + "|" + name] = ""
             changed()
             return
         }
         val edit = sites(context).edit()
-        for (name in PERMISSIONS + BLOCKERS + LEVELS + EFFECTS + SAVERS) edit.remove(key(host) + "|" + name)
+        for (name in PERMISSIONS + BLOCKERS + LEVELS + EFFECTS + SAVERS + AUTO) edit.remove(key(host) + "|" + name)
         edit.apply()
         changed()
     }

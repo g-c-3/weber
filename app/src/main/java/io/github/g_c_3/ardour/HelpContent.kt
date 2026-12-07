@@ -79,9 +79,10 @@ object HelpContent {
         HelpSection(
             "Privacy",
             listOf(
-                "No telemetry, analytics, crash reports, accounts or cloud sync in Ardour's own code. Open tabs are written to the app's private storage only for the restart after an icon change, and removed as soon as they are back.",
+                "No telemetry, analytics, crash reports, accounts or cloud sync in Ardour's own code. Open tabs are kept in the app's private storage so they can come back when you open Ardour again; Restore tabs in Settings decides whether they do.",
                 "Besides the pages you visit, Ardour connects only for the update check (on your tap), filter list updates and search suggestions (as you type).",
                 "Privacy report (Settings > Site settings) counts the ads, trackers and font files Ardour stopped and the links it cleaned, and lists the sites that stopped the most. The numbers stay on your phone, Shield tabs are not counted, and Clear report empties it.",
+                "Delete cookies on leaving is a choice of a site (Settings > Site settings > Sites with their own choices, or the site's own screen from a page). While it is On, the site's cookies are deleted 20 seconds after you leave it and when Ardour starts again, so you are signed out of it.",
                 "A site's upload button opens your phone's file picker; the page gets only the files you choose.",
                 "A page that fails to load gets Ardour's own page, with a short reason and a way to try again.",
                 "The web engine is Google's Android System WebView; its own traffic is outside Ardour's control.",

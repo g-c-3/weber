@@ -76,6 +76,21 @@ object SiteSettingsUi {
     }
 
     // Data saver: Block images and Block web fonts, each On or Off (DECISIONS.md 256).
+    // Delete cookies on leaving (DECISIONS.md 264): a choice of a site only, Off or On.
+    fun addCookieRow(ctx: Context, sheet: PickerSheet, card: LinearLayout, host: String, session: Boolean, showInfo: (String, String) -> Unit) {
+        val name = SiteRules.AUTO_COOKIES
+        val options = listOf(
+            PickOption(SiteRules.OFF, "Off", "Cookies stay until you delete them."),
+            PickOption(SiteRules.ON, "On", "Cookies go 20 seconds after you leave the site, and when Ardour starts again."),
+        )
+        val current = if (SiteRules.siteChoice(ctx, host, name) == SiteRules.ON) SiteRules.ON else SiteRules.OFF
+        card.addView(
+            PickerRow.build(ctx, sheet, SiteRules.label(name), SiteRules.note(name), SiteRules.intro(name), options, current, showInfo, buttonWidth(ctx)) { value ->
+                SiteRules.setSite(ctx, host, name, if (value == SiteRules.ON) SiteRules.ON else null, session)
+            },
+        )
+    }
+
     fun addSaverRows(ctx: Context, sheet: PickerSheet, card: LinearLayout, host: String?, session: Boolean, first: Boolean, showInfo: (String, String) -> Unit) {
         val width = buttonWidth(ctx)
         SiteRules.SAVERS.forEachIndexed { i, name ->
