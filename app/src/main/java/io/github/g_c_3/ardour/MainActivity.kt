@@ -2129,6 +2129,7 @@ class MainActivity : Activity() {
     // answer: the saved session is what it offers back.
     override fun onStop() {
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
+        PrivacyReport.flush(this)
         super.onStop()
     }
 

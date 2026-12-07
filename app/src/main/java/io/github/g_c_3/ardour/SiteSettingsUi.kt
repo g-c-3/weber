@@ -214,6 +214,39 @@ object SiteSettingsUi {
         }
     }
 
+    // "Privacy report" (DECISIONS.md 263): title, info button and, at the end, the number of ads, trackers and font files stopped
+    // so far in a box like the one of the sites row. The box and the row open the report.
+    private fun reportRow(ctx: Context, showInfo: (String, String) -> Unit): View {
+        val box = TextView(ctx).apply {
+            text = java.text.NumberFormat.getIntegerInstance().format(PrivacyReport.stoppedTotal(ctx))
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            minWidth = buttonWidth(ctx)
+            isClickable = true
+            isFocusable = true
+        }
+        Ui.choiceLook(ctx, box, true)
+        box.setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 8), Ui.dp(ctx, 14), Ui.dp(ctx, 8))
+        Ui.springPress(box)
+        val open = { ctx.startActivity(Intent(ctx, PrivacyReportActivity::class.java)) }
+        box.setOnClickListener { open() }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { open() }
+            addView(
+                PickerRow.titleLine(ctx, "Privacy report", "Totals of the ads, trackers and font files Ardour stopped, the links it cleaned and the sites that stopped the most, counted on this phone only. Shield and Stealth tabs are not counted. Tap the number to open it.", showInfo),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(ctx, 10) })
+        }
+    }
+
     // The defaults for every site: a button for each permission and each kind of blocking, and the row into the sites that
     // hold choices of their own.
     fun globalCard(ctx: Context, sheet: PickerSheet, showInfo: (String, String) -> Unit): View = Ui.card(ctx).apply {
@@ -222,5 +255,7 @@ object SiteSettingsUi {
         addSaverRows(ctx, sheet, this, null, false, true, showInfo)
         addView(Ui.divider(ctx))
         addView(sitesRow(ctx, showInfo))
+        addView(Ui.divider(ctx))
+        addView(reportRow(ctx, showInfo))
     }
 }

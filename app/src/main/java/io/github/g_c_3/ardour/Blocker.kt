@@ -110,7 +110,7 @@ object Blocker {
     private val SECOND_LEVEL = setOf("co", "com", "org", "net", "gov", "ac", "edu")
 
     // The part of a host that names the site: its last two labels, three after co, com, org and the like.
-    private fun site(host: String): String {
+    fun site(host: String): String {
         val parts = host.split('.')
         if (parts.size <= 2) return host
         val take = if (parts.last().length == 2 && parts[parts.size - 2] in SECOND_LEVEL) 3 else 2

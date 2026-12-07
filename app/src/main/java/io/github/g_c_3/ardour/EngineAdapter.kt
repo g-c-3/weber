@@ -632,6 +632,14 @@ object EngineAdapter {
         Trace.log("SAVER", "images " + if (on) "blocked" else "allowed")
     }
 
+    // The privacy report (DECISIONS.md 263) counts only what a normal tab stopped: a Shield or Stealth tab is left out. Called from
+    // the engine's request thread, so a read of the tab list that fails counts as not countable.
+    private fun countable(view: WebView): Boolean = try {
+        tabList.none { it.engineView === view && it.shield }
+    } catch (e: RuntimeException) {
+        false
+    }
+
     // What was stopped on the open page so far: ads and trackers.
     fun stoppedOnPage(): Pair<Int, Int> {
         val rules = webView?.let { pageRules[it] } ?: return 0 to 0
@@ -948,6 +956,7 @@ object EngineAdapter {
                     Prefs.get(view.context, Prefs.CLEAN_LINKS, true)) {
                     LinkParams.clean(view.context, request.url.toString())?.let { cleaned ->
                         Trace.log("LINK", "removed ${cleaned.removed} tracking parameters, host ${request.url.host}")
+                        if (countable(view)) PrivacyReport.linkCleaned()
                         listener.onNavigate(cleaned.url)
                         navPending = true
                         view.loadUrl(cleaned.url)
@@ -985,7 +994,11 @@ object EngineAdapter {
                 val isFont = Blocker.isFont(request.url.path)
                 if (isFont) rules.fontsSeen.incrementAndGet()
                 val font = rules.fonts && isFont
-                if (font) rules.fontsStopped.incrementAndGet() else Blocker.check(rules, host, request.url.toString()) ?: return null
+                val hit = if (font) {
+                    rules.fontsStopped.incrementAndGet()
+                    PrivacyReport.FONTS
+                } else (Blocker.check(rules, host, request.url.toString()) ?: return null)
+                if (countable(view)) PrivacyReport.stopped(hit, host)
                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
 
@@ -1031,6 +1044,7 @@ object EngineAdapter {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 record(view)
+                PrivacyReport.flush(view.context)
                 if (view !== webView) return
                 Trace.log("FINISHED", "${Trace.safe(url)} progress=${view.progress} bypassCache=$bypassCache")
                 pageRules[view]?.let { if (it.adsStopped.get() + it.trackersStopped.get() > 0) Trace.log("BLOCK", "ads=${it.adsStopped.get()} trackers=${it.trackersStopped.get()}") }
