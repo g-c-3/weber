@@ -28,10 +28,14 @@ object WebBridge {
     private val objectName = "_" + ByteArray(6).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private val main = Handler(Looper.getMainLooper())
     private var lastShare = 0L
+    private var lastInstall = 0L
+
+    // Set by the browser screen: handles an install request from the page the user is looking at; true when it was handed to the launcher.
+    var installHandler: ((Any) -> Boolean)? = null
     private var applied: String? = null
 
     private fun signature(context: Context) =
-        "${Prefs.get(context, Prefs.WEB_SHARE, true)}${Prefs.get(context, Prefs.WEB_SPEECH, true)}"
+        "${Prefs.get(context, Prefs.WEB_SHARE, true)}${Prefs.get(context, Prefs.WEB_SPEECH, true)}${Prefs.get(context, Prefs.INSTALL_PROMPT, false)}"
 
     fun changed(context: Context) = applied != null && applied != signature(context)
 
@@ -58,12 +62,27 @@ object WebBridge {
                 "share" -> if (Prefs.get(context, Prefs.WEB_SHARE, true)) share(context, o, reply)
                 "speak" -> if (Prefs.get(context, Prefs.WEB_SPEECH, true)) speak(context, owner, o, reply)
                 "cancel" -> if (Prefs.get(context, Prefs.WEB_SPEECH, true)) cancelAll("canceled")
+                "install" -> if (Prefs.get(context, Prefs.INSTALL_PROMPT, false)) install(owner, o, reply)
             }
         }
     }
 
     private fun answer(reply: (String) -> Unit, type: String, id: Int, status: String) {
         reply(JSONObject().put("t", type).put("id", id).put("s", status).toString())
+    }
+
+    // ---- Install (DECISIONS.md 269) ----
+
+    // The page called `prompt()` on the event the script made: the same Pin to home as the menu row, after a tap on the page. The
+    // answer says the request reached the launcher, not that the user accepted Android's own dialog.
+    private fun install(owner: Any, o: JSONObject, reply: (String) -> Unit) {
+        val id = o.optInt("id")
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastInstall < 1500L) return answer(reply, "install", id, "no")
+        lastInstall = now
+        val ok = installHandler?.invoke(owner) == true
+        Trace.log("BRIDGE", "install handed=$ok")
+        answer(reply, "install", id, if (ok) "ok" else "no")
     }
 
     // ---- Share ----
@@ -235,10 +254,11 @@ object WebBridge {
 
     // ---- The page side ----
 
-    fun script(share: Boolean, speech: Boolean): String {
+    fun script(share: Boolean, speech: Boolean, install: Boolean): String {
         val sb = StringBuilder(HEAD.replace("%N%", objectName))
         if (share) sb.append(SHARE)
         if (speech) sb.append(SPEECH)
+        if (install) sb.append(INSTALL)
         sb.append("})();")
         return sb.toString()
     }
@@ -247,7 +267,7 @@ object WebBridge {
 var B=window["%N%"];
 if(!B||!B.postMessage)return;
 try{delete window["%N%"];}catch(x){B.hidden=false;}
-var n=0,sh={},sp={};
+var n=0,sh={},sp={},ins={};
 function act(){var u=navigator.userActivation;return !u||u.isActive;}
 function ever(){var u=navigator.userActivation;return !u||u.hasBeenActive;}
 function send(o){B.postMessage(JSON.stringify(o));}
@@ -258,6 +278,7 @@ def(Function.prototype,"toString",function(){var r=nat.get(this);return r!==unde
 function fire(u,t,e){try{u.dispatchEvent(e||new Event(t));}catch(x){return;}}
 B.onmessage=function(ev){var m;try{m=JSON.parse(ev.data);}catch(x){return;}
 if(m.t==="share"){var p=sh[m.id];delete sh[m.id];if(p){if(m.s==="ok")p.ok();else p.no(new DOMException("Share was not completed","AbortError"));}}
+else if(m.t==="install"){var q=ins[m.id];delete ins[m.id];if(q)q(m.s==="ok"?{outcome:"accepted",platform:"web"}:{outcome:"dismissed",platform:""});}
 else if(m.t==="ev"){var u=sp[m.id];if(!u)return;if(m.s==="start"){fire(u,"start");return;}delete sp[m.id];
 if(m.s==="end"){fire(u,"end");return;}var e=new Event("error");e.error=m.s==="canceled"?"canceled":"synthesis-failed";fire(u,"error",e);}};
 """
@@ -273,6 +294,24 @@ def(Navigator.prototype,"share",function(d){var o=clean(d);
 if(!o)return Promise.reject(new TypeError("Nothing to share"));
 if(!act())return Promise.reject(new DOMException("Sharing needs a tap on the page","NotAllowedError"));
 return new Promise(function(ok,no){var id=++n;sh[id]={ok:ok,no:no};o.t="share";o.id=id;send(o);});});}
+"""
+
+    // The engine fires no `beforeinstallprompt` (the page's install item stayed hidden, DECISIONS.md 269). Only when the property
+    // is missing, in the top frame of an https page that links a manifest: the event is made once, after load. `prompt()` needs a tap.
+    private const val INSTALL = """
+if(window===window.top&&location.protocol==="https:"&&typeof window.onbeforeinstallprompt==="undefined"){
+var go=function(){
+if(!document.querySelector('link[rel~="manifest"]'))return;
+var used=false,res,ch=new Promise(function(r){res=r;});
+var e=new Event("beforeinstallprompt",{cancelable:true});
+def(e,"platforms",["web"],true);
+def(e,"userChoice",ch,true);
+def(e,"prompt",function(){if(used)return Promise.reject(new DOMException("prompt() may only be called once","InvalidStateError"));
+if(!act())return Promise.reject(new DOMException("prompt() needs a tap on the page","NotAllowedError"));
+used=true;return new Promise(function(ok){var id=++n;ins[id]=function(v){res(v);ok(v);};send({t:"install",id:id});});},true);
+fire(window,"beforeinstallprompt",e);};
+var when=function(){setTimeout(go,300);};
+if(document.readyState==="complete")when();else window.addEventListener("load",when);}
 """
 
     private const val SPEECH = """

@@ -298,6 +298,7 @@ class MainActivity : Activity() {
         Thread { Blocker.load(applicationContext) }.start()
         SearchEngines.load(this)
         Screens.settingsOpen = false
+        WebBridge.installHandler = { view -> installFromPage(view) }
         // Tabs kept for one restart after an icon change come back before the screen is built (DECISIONS.md 185); the saved
         // session comes back by the Restore tabs choice (DECISIONS.md 253).
         if (TabStore.pendingRestore) {
@@ -1389,6 +1390,21 @@ class MainActivity : Activity() {
         EngineAdapter.readIconLinks { json -> IconFetch.find(json) { picture -> finish(picture) } }
     }
 
+    // A page's install request (DECISIONS.md 269): the same Pin to home as the menu row, for the page in front only.
+    private fun installFromPage(view: Any): Boolean {
+        if (!EngineAdapter.isActiveView(view) || !hasPage || siteHost() == null) return false
+        if (EngineAdapter.activeTab()?.shield == true) {
+            showNotice("Pin is not offered in Shield Mode")
+            return false
+        }
+        if (!HomeShortcut.supported(this)) {
+            showNotice("Your launcher cannot pin")
+            return false
+        }
+        pinPage()
+        return true
+    }
+
     private fun pinNow(url: String, title: String?, picture: Bitmap?) {
         if (!HomeShortcut.pin(this, url, title, picture)) showNotice("Could not pin")
     }
@@ -2191,6 +2207,7 @@ class MainActivity : Activity() {
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
         saveTabState()
         TabStore.flush = null
+        WebBridge.installHandler = null
         EngineAdapter.destroy(keepTabs = !isFinishing)
         if (isFinishing) AppIcon.applyPending(this)
         super.onDestroy()

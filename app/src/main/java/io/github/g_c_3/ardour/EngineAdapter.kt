@@ -1194,8 +1194,9 @@ object EngineAdapter {
         WebBridge.markApplied(context)
         val share = Prefs.get(context, Prefs.WEB_SHARE, true)
         val speech = Prefs.get(context, Prefs.WEB_SPEECH, true)
+        val install = Prefs.get(context, Prefs.INSTALL_PROMPT, false)
         bridgeScripts.remove(view)?.remove()
-        if (!share && !speech) return
+        if (!share && !speech && !install) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) return
@@ -1212,7 +1213,7 @@ object EngineAdapter {
                     }
                 }
             }
-            bridgeScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, WebBridge.script(share, speech), setOf("*"))
+            bridgeScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, WebBridge.script(share, speech, install), setOf("*"))
         } catch (_: IllegalArgumentException) {
             // A rule or name was refused; pages keep working without these two features.
             bridgeListening.remove(view)
@@ -1972,6 +1973,9 @@ object EngineAdapter {
     }
 
     fun currentUrl(): String? = webView?.url
+
+    // True when `view` is the open tab's page view.
+    fun isActiveView(view: Any): Boolean = view === webView
 
     // One read of the open page's icon links for Pin to home (DECISIONS.md 268): the manifest address and each icon link, no page
     // content. Must run on the main thread; the callback comes on it. The result is a quoted JSON string, or null.

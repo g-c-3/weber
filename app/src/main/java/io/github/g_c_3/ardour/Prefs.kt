@@ -46,6 +46,7 @@ object Prefs {
     const val HIDE_DEVICE = "hide_device_details" // sites see a reduced agent and client hints, not the phone model and build; on by default (DECISIONS.md 214)
     const val TRIM_LANGUAGES = "trim_languages" // pages read one language, not the whole list, through a script; off by default (DECISIONS.md 215)
     const val WEB_SHARE = "web_share" // navigator.share and canShare for pages, on by default (DECISIONS.md 216)
+    const val INSTALL_PROMPT = "install_prompt" // pages are told they can be installed; the install request pins them to the home screen, off by default (DECISIONS.md 269)
     const val WEB_SPEECH = "web_speech" // speechSynthesis for pages through the phone's speech service, on by default (DECISIONS.md 216)
     const val STEALTH_MODE = "stealth_mode" // when Shield Mode runs in its own session: STEALTH_OFF (default), STEALTH_NEW or STEALTH_ENFORCED (DECISIONS.md 208, 211)
     const val STEALTH_OFF = "off"

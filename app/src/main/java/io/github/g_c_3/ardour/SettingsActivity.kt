@@ -129,6 +129,8 @@ class SettingsActivity : Activity() {
             addView(switchRow("Share from pages", "Lets a page open your phone's share sheet when you tap its share button. The page only asks: you pick where it goes, and nothing is sent until you do. Sites that offer a share button then use it instead of a copy link. Open pages change when they load again. On by default.", Prefs.WEB_SHARE, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Read aloud for pages", "Lets a page read text aloud through your phone's speech service, after you have tapped the page. Reading stops when the page changes or the app leaves the screen. Ardour sends nothing itself; the phone's speech service does the speaking and may use the network for some voices, which Ardour does not control. Pages see one voice named Default. Open pages change when they load again. On by default.", Prefs.WEB_SPEECH, true))
+            addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Install prompt for web apps", "Pages that offer to be installed as an app show their install button, which Ardour answers by pinning the page to your home screen (Menu > Pin to home does the same). Ardour only tells a page that it can be pinned and reads nothing from it; Android asks you to confirm each pin. Not in Shield Mode. Open pages change when they load again. Off by default.", Prefs.INSTALL_PROMPT, false))
         }
         column.addView(browsing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Site settings"))
