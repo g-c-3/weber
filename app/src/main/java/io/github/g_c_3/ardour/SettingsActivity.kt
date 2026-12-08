@@ -114,6 +114,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Clean tapped links", "A link you tap loses known tracking parameters, such as utm_source or fbclid, before the page loads. Only tapped links change; typed addresses, redirects and forms do not. A site that needs one of them may look different. On by default.", Prefs.CLEAN_LINKS, true))
             addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Sharper Pin icon", "When you pin a page to the home screen and it gave only a tiny icon, Ardour asks the site once for its large icon so the shortcut looks sharp. The site sees the request, with no cookie and no identifier; Ardour keeps nothing. Off by default.", Prefs.PIN_SHARP))
+            addView(Ui.divider(this@SettingsActivity))
             addView(restoreTabsRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(closeOldRow())

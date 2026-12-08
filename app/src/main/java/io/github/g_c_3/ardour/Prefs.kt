@@ -30,6 +30,7 @@ object Prefs {
     const val EXIT_DATA = "data"
     const val EXIT_ALL = "all"
     const val CLEAN_LINKS = "clean_links" // a tapped link loses known tracking parameters; on by default (DECISIONS.md 250)
+    const val PIN_SHARP = "pin_sharp" // Pin to home may fetch the page's large icon; off by default (DECISIONS.md 268)
     const val APP_LINKS = "open_links_in_apps" // links that leave for another app: APPS_ALWAYS (default), _ASK or _NEVER (DECISIONS.md 242)
     const val APPS_ALWAYS = "always"
     const val APPS_ASK = "ask"

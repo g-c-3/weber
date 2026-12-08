@@ -1973,6 +1973,26 @@ object EngineAdapter {
 
     fun currentUrl(): String? = webView?.url
 
+    // One read of the open page's icon links for Pin to home (DECISIONS.md 268): the manifest address and each icon link, no page
+    // content. Must run on the main thread; the callback comes on it. The result is a quoted JSON string, or null.
+    private val ICON_LINKS_JS = """(function(){var o={m:'',i:[]};try{var m=document.querySelector('link[rel="manifest"]');
+if(m&&m.href)o.m=m.href;var l=document.querySelectorAll('link[rel]');for(var k=0;k<l.length;k++){
+var r=(l[k].getAttribute('rel')||'').toLowerCase();if(/(^|\s)(icon|apple-touch-icon|apple-touch-icon-precomposed)(\s|${'$'})/.test(r)&&l[k].href)
+o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type')||'',r:r});}}catch(e){}return JSON.stringify(o);})()"""
+
+    fun readIconLinks(done: (String?) -> Unit) {
+        val view = webView
+        if (view == null) {
+            done(null)
+            return
+        }
+        try {
+            view.evaluateJavascript(ICON_LINKS_JS) { done(it) }
+        } catch (_: Exception) {
+            done(null)
+        }
+    }
+
     // The open tab's page icon, only while it belongs to the host the page shows now (DECISIONS.md 267).
     fun pageIcon(): Bitmap? {
         val tab = activeTab ?: return null

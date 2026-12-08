@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.LinearGradient
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
@@ -1358,10 +1359,38 @@ class MainActivity : Activity() {
         )
     }
 
+    private var pinToken = 0
+    private var pinWaiting = false
+
+    // With the Settings switch "Sharper Pin icon" on and no icon of 96 px or more, the page's large icon is looked for first
+    // (DECISIONS.md 268); any miss, or 8 seconds, pins with what is at hand.
     private fun pinPage() {
         val url = EngineAdapter.currentUrl() ?: return
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
-        if (!HomeShortcut.pin(this, url, EngineAdapter.pageTitle(), EngineAdapter.pageIcon())) showNotice("Could not pin")
+        val title = EngineAdapter.pageTitle()
+        val small = EngineAdapter.pageIcon()
+        val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
+        if (enough || !Prefs.get(this, Prefs.PIN_SHARP, false) || !url.startsWith("https://")) {
+            pinNow(url, title, small)
+            return
+        }
+        if (pinWaiting) return
+        pinWaiting = true
+        val mine = ++pinToken
+        showNotice("Looking for a sharper icon")
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val finish = { picture: Bitmap? ->
+            if (pinWaiting && mine == pinToken) {
+                pinWaiting = false
+                pinNow(url, title, picture ?: small)
+            }
+        }
+        handler.postDelayed({ finish(null) }, 8000)
+        EngineAdapter.readIconLinks { json -> IconFetch.find(json) { picture -> finish(picture) } }
+    }
+
+    private fun pinNow(url: String, title: String?, picture: Bitmap?) {
+        if (!HomeShortcut.pin(this, url, title, picture)) showNotice("Could not pin")
     }
 
     // The homepage address of Settings or the menu, or null for the start page.
