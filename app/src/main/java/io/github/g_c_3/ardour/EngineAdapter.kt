@@ -574,6 +574,7 @@ object EngineAdapter {
         WebViewCompat.getCurrentWebViewPackage(context)?.let { "${it.versionName} (${it.packageName})" }
 
     private var pageListener: PageListener? = null
+    private val blankPoster: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) } // fully transparent
     private var customCallback: WebChromeClient.CustomViewCallback? = null // the page's way back out of full screen
 
     // Asks the page to leave full screen and clears the screen at once (DECISIONS.md 271); nothing happens without one.
@@ -951,6 +952,10 @@ object EngineAdapter {
                     try { callback.invoke(origin, SiteRules.LOCATION in allowed, false) } catch (e: Exception) { /* the page already ended the request */ }
                 }
             }
+
+            // A page without a poster would get the engine's own big black play symbol; this blank one shows the video instead
+            // (DECISIONS.md 271).
+            override fun getDefaultVideoPoster(): Bitmap = blankPoster
 
             // Full-screen video (DECISIONS.md 271): only the open tab may show one; any other is sent back at once.
             override fun onShowCustomView(custom: View, callback: WebChromeClient.CustomViewCallback) {

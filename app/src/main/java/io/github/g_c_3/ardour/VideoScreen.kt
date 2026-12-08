@@ -49,9 +49,10 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         pipParams(auto = false)
     }
 
-    // Before Android 12 the activity must ask for picture-in-picture itself when the user leaves.
+    // Asked on every Android version when the user leaves: the auto-enter of Android 12 did not start it on a phone with Android 15
+    // (trace of 3.2.0, DECISIONS.md 271).
     fun enterPip() {
-        if (layer == null || Build.VERSION.SDK_INT >= 31) return
+        if (layer == null || activity.isInPictureInPictureMode) return
         try {
             activity.enterPictureInPictureMode(params(false))
             Trace.log("PIP", "enter")
