@@ -19,26 +19,6 @@ import android.widget.FrameLayout
 class VideoScreen(private val activity: Activity, private val host: FrameLayout) {
     private var layer: FrameLayout? = null
     private var oldFlags = 0
-    private var heldW = 0
-    private var heldH = 0
-
-    // The page view behind keeps the size it had in full screen while the window turns small: in the trace of 3.2.2 the engine
-    // ended full screen as that view shrank (271x117) with the page still in full screen (DECISIONS.md 271). A guess until the next
-    // trace; the trace line `VIDEO hold` gives the size held. A growth or a turn (rotation, back to full size) is followed; a shrink to under half the area is not.
-    private val follow = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-        val w = right - left
-        val h = bottom - top
-        if (layer != null && w.toLong() * h * 2 > heldW.toLong() * heldH) hold(w, h)
-    }
-
-    private fun hold(w: Int, h: Int) {
-        val page = host.getChildAt(0) ?: return
-        if (w <= 0 || h <= 0 || (w == heldW && h == heldH)) return
-        heldW = w
-        heldH = h
-        page.layoutParams = FrameLayout.LayoutParams(w, h)
-        Trace.log("VIDEO", "hold ${w}x$h")
-    }
 
     val showing: Boolean get() = layer != null
 
@@ -53,8 +33,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         host.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         layer = frame
-        hold(host.width, host.height)
-        host.addOnLayoutChangeListener(follow)
+        EngineAdapter.holdVisible = true
         frame.animate().alpha(1f).setDuration(180).start()
         bars(hidden = true)
         pipParams(auto = true)
@@ -67,10 +46,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         frame.animate().cancel()
         host.removeView(frame)
         frame.removeAllViews()
-        host.removeOnLayoutChangeListener(follow)
-        heldW = 0
-        heldH = 0
-        host.getChildAt(0)?.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        EngineAdapter.holdVisible = false
         bars(hidden = false)
         pipParams(auto = false)
     }

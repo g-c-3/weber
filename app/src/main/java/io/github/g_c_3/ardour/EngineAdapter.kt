@@ -575,6 +575,8 @@ object EngineAdapter {
 
     private var pageListener: PageListener? = null
     private val blankPoster: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) } // fully transparent
+    // True while a video is full screen: the page views then keep counting as visible when the window is not (DECISIONS.md 271).
+    @Volatile var holdVisible = false
     private var customCallback: WebChromeClient.CustomViewCallback? = null // the page's way back out of full screen
 
     // Temporary (DECISIONS.md 271): the page's own state when the small window opens and when full screen ends, to name who ends it.
@@ -2219,6 +2221,13 @@ o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type
 // engine builds that menu; its callback is wrapped so the entry is added after the engine has filled the menu, each time it is
 // filled again. A tap reads the selected text from the page once and hands it on; nothing is stored or sent.
 private class SelectionWebView(context: Context, private val onSearch: (String) -> Unit) : WebView(context) {
+    // The engine ended full screen and paused the video as the app left the screen (traces of 3.2.1 to 3.2.4, DECISIONS.md 271).
+    // While a video is full screen the page keeps counting as visible: a guess, and the trace line shows every change.
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        if (EngineAdapter.holdVisible) Trace.log("VIDEO", "window vis=$visibility")
+        super.onWindowVisibilityChanged(if (EngineAdapter.holdVisible && visibility != View.VISIBLE) View.VISIBLE else visibility)
+    }
+
     override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
         super.startActionMode(callback?.let { SearchEntry(it) }, type)
 
