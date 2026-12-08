@@ -24,7 +24,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
 
     // The page view behind keeps the size it had in full screen while the window turns small: in the trace of 3.2.2 the engine
     // ended full screen as that view shrank (271x117) with the page still in full screen (DECISIONS.md 271). A guess until the next
-    // trace. A growth or a turn (rotation, back to full size) is followed; a shrink to under half the area is not.
+    // trace; the trace line `VIDEO hold` gives the size held. A growth or a turn (rotation, back to full size) is followed; a shrink to under half the area is not.
     private val follow = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
         val w = right - left
         val h = bottom - top
