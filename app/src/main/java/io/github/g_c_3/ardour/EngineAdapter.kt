@@ -577,6 +577,14 @@ object EngineAdapter {
     private val blankPoster: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) } // fully transparent
     private var customCallback: WebChromeClient.CustomViewCallback? = null // the page's way back out of full screen
 
+    // Temporary (DECISIONS.md 271): the page's own state when the small window opens and when full screen ends, to name who ends it.
+    // Words and numbers only: visible or hidden, the page size, whether a full-screen element is left.
+    fun probeVideo(tag: String) {
+        webView?.evaluateJavascript("document.visibilityState+' '+innerWidth+'x'+innerHeight+' fs='+!!(document.fullscreenElement||document.webkitFullscreenElement)") {
+            Trace.log("VIDEO", "$tag page=${it?.take(40)}")
+        }
+    }
+
     // Asks the page to leave full screen and clears the screen at once (DECISIONS.md 271); nothing happens without one.
     fun exitFullscreen() {
         val callback = customCallback ?: return
@@ -972,6 +980,7 @@ object EngineAdapter {
             override fun onHideCustomView() {
                 customCallback = null
                 Trace.log("VIDEO", "hide")
+                probeVideo("hide")
                 listener.onFullscreenHide()
             }
 
