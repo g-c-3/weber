@@ -75,6 +75,10 @@ interface PageListener {
     // "Search" in the text selection menu (DECISIONS.md 228): the selected text, to be searched in a new tab.
     fun onSearchSelection(text: String) {}
 
+    // The page's player goes full screen and back (DECISIONS.md 271).
+    fun onFullscreenShow(view: View) {}
+    fun onFullscreenHide() {}
+
     // A page's upload button: `picker` is the system file picker's intent; the screen starts it and gives the result code and
     // data back through `done`. False when the screen cannot (DECISIONS.md 187).
     fun onChooseFile(picker: android.content.Intent, done: (Int, android.content.Intent?) -> Unit): Boolean = false
@@ -570,6 +574,15 @@ object EngineAdapter {
         WebViewCompat.getCurrentWebViewPackage(context)?.let { "${it.versionName} (${it.packageName})" }
 
     private var pageListener: PageListener? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null // the page's way back out of full screen
+
+    // Asks the page to leave full screen and clears the screen at once (DECISIONS.md 271); nothing happens without one.
+    fun exitFullscreen() {
+        val callback = customCallback ?: return
+        customCallback = null
+        try { callback.onCustomViewHidden() } catch (e: Exception) { /* the page is already gone */ }
+        pageListener?.onFullscreenHide()
+    }
 
     // Host of the main-frame address last requested or started; tells the page's own certificate error from another site's.
     private var mainFrameHost: String? = null
@@ -937,6 +950,24 @@ object EngineAdapter {
                 listener.onSiteAccess(host, listOf(SiteRules.LOCATION)) { allowed ->
                     try { callback.invoke(origin, SiteRules.LOCATION in allowed, false) } catch (e: Exception) { /* the page already ended the request */ }
                 }
+            }
+
+            // Full-screen video (DECISIONS.md 271): only the open tab may show one; any other is sent back at once.
+            override fun onShowCustomView(custom: View, callback: WebChromeClient.CustomViewCallback) {
+                if (view !== webView) {
+                    callback.onCustomViewHidden()
+                    return
+                }
+                customCallback?.let { try { it.onCustomViewHidden() } catch (e: Exception) { /* already ended */ } }
+                customCallback = callback
+                Trace.log("VIDEO", "show")
+                listener.onFullscreenShow(custom)
+            }
+
+            override fun onHideCustomView() {
+                customCallback = null
+                Trace.log("VIDEO", "hide")
+                listener.onFullscreenHide()
             }
 
             override fun onCloseWindow(window: WebView) {

@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     private var loading = false
     private var hasPage = false
     private var backCallback: Any? = null
+    private lateinit var video: VideoScreen // full-screen video layer over the screen (DECISIONS.md 271)
 
     // Ad-heavy pages show all their content long before the engine reports the load finished, because ads and
     // tracking frames keep it loading. At 90% or more the page's document state is checked until it is parsed; no timer
@@ -232,6 +233,14 @@ class MainActivity : Activity() {
 
         override fun onTabCloseRequest(index: Int) = closeTabAt(index)
 
+        override fun onFullscreenShow(view: View) {
+            if (::video.isInitialized) video.show(view)
+        }
+
+        override fun onFullscreenHide() {
+            if (::video.isInitialized) video.hide()
+        }
+
         override fun onTabLimit() = showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
 
         // Search from the text selection menu (DECISIONS.md 228): a new tab, a Shield tab when this one is, searching the text.
@@ -336,6 +345,7 @@ class MainActivity : Activity() {
     // Built at launch and again, in place, when the theme changes (DECISIONS.md 164).
     @Suppress("DEPRECATION")
     private fun buildScreen(): String? {
+        EngineAdapter.exitFullscreen()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.PAPER)
@@ -371,6 +381,7 @@ class MainActivity : Activity() {
         screen.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (gateMessage == null) screen.addView(tabSwitcher, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(screen)
+        video = VideoScreen(this, screen)
         Ui.styleWindow(window)
         applySecure()
         root.requestFocus()
@@ -1230,6 +1241,7 @@ class MainActivity : Activity() {
     // Puts the tab at `index` on screen: its page view replaces the current one. A tab whose view was ended with an
     // earlier screen loads its last address now.
     private fun activate(index: Int) {
+        EngineAdapter.exitFullscreen()
         val wakeUrl = if (EngineAdapter.sleeping(index)) EngineAdapter.tabs[index].url else null
         pageView?.let { pageArea.removeView(it) }
         val view = EngineAdapter.select(index, this)
@@ -2072,6 +2084,10 @@ class MainActivity : Activity() {
 
     // True when back was used: closes the editor first, then walks the page history.
     private fun handleBack(): Boolean {
+        if (::video.isInitialized && video.showing) {
+            EngineAdapter.exitFullscreen()
+            return true
+        }
         if (accentSheet.showing) {
             accentSheet.dismiss()
             return true
@@ -2189,6 +2205,17 @@ class MainActivity : Activity() {
     // The mic never keeps listening once the app leaves the screen.
     // The open tabs are kept whenever the app leaves the screen (DECISIONS.md 253), except while the Ask card still waits for an
     // answer: the saved session is what it offers back.
+    // Leaving while a video is full screen: picture-in-picture (DECISIONS.md 271).
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (::video.isInitialized) video.enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Trace.log("PIP", "mode=$isInPictureInPictureMode")
+    }
+
     override fun onStop() {
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
         PrivacyReport.flush(this)
