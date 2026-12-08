@@ -63,7 +63,7 @@ object WebBridge {
                 "speak" -> if (Prefs.get(context, Prefs.WEB_SPEECH, true)) speak(context, owner, o, reply)
                 "cancel" -> if (Prefs.get(context, Prefs.WEB_SPEECH, true)) cancelAll("canceled")
                 "install" -> if (Prefs.get(context, Prefs.INSTALL_PROMPT, false)) install(owner, o, reply)
-                "diag" -> if (Prefs.get(context, Prefs.INSTALL_PROMPT, false)) o.optString("r").takeIf { it in setOf("handler", "nomanifest", "fired") }?.let { Trace.log("INSTALL", "reason=$it") }
+                "diag" -> if (Prefs.get(context, Prefs.INSTALL_PROMPT, false)) o.optString("r").takeIf { it in setOf("native", "nomanifest", "fired") }?.let { Trace.log("INSTALL", "reason=$it") }
             }
         }
     }
@@ -297,15 +297,17 @@ if(!act())return Promise.reject(new DOMException("Sharing needs a tap on the pag
 return new Promise(function(ok,no){var id=++n;sh[id]={ok:ok,no:no};o.t="share";o.id=id;send(o);});});}
 """
 
-    // The engine fires no `beforeinstallprompt` (the page's install item stayed hidden, DECISIONS.md 269). Only when the property
-    // is missing, in the top frame of an https page that links a manifest: the event is made once, after load. `prompt()` needs a tap.
+    // The engine fires no `beforeinstallprompt` (the property exists in WebView 158, nothing fires it: trace of 3.1.7, DECISIONS.md
+    // 269). In the top frame of an https page that links a manifest, and unless the engine fired a real one first: made once, after
+    // load. `prompt()` needs a tap.
     // The `why` messages are a temporary trace line (INSTALL) that names why the event was or was not made.
     private const val INSTALL = """
 if(window===window.top&&location.protocol==="https:"){
 var why=function(r){send({t:"diag",r:r});};
-if(typeof window.onbeforeinstallprompt!=="undefined")why("handler");
-else{
+var got=false;
+window.addEventListener("beforeinstallprompt",function(v){if(v.isTrusted)got=true;},true);
 var go=function(){
+if(got){why("native");return;}
 if(!document.querySelector('link[rel~="manifest"]')){why("nomanifest");return;}
 var used=false,res,ch=new Promise(function(r){res=r;});
 var e=new Event("beforeinstallprompt",{cancelable:true});
@@ -316,7 +318,7 @@ if(!act())return Promise.reject(new DOMException("prompt() needs a tap on the pa
 used=true;return new Promise(function(ok){var id=++n;ins[id]=function(v){res(v);ok(v);};send({t:"install",id:id});});},true);
 fire(window,"beforeinstallprompt",e);why("fired");};
 var when=function(){setTimeout(go,300);};
-if(document.readyState==="complete")when();else window.addEventListener("load",when);}}
+if(document.readyState==="complete")when();else window.addEventListener("load",when);}
 """
 
     private const val SPEECH = """
