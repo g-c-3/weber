@@ -58,6 +58,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
                 Trace.log("PIP", "shape ${w}x$h")
             }
         }
+        EngineAdapter.syncFullScreen()
     }
 
     // Removes the layer at once; idempotent. The player view goes with it.

@@ -600,11 +600,30 @@ object EngineAdapter {
         probeHandler.postDelayed({ webView?.evaluateJavascript(PipScript.PROBE) { Trace.log("VIDEO", "probe $tag ${it?.trim('"')}") } }, ms)
     }
 
+    private fun syncAt(tag: String, ms: Long, stage: Int) {
+        probeHandler.postDelayed({ webView?.evaluateJavascript(PipScript.sync(stage)) { Trace.log("VIDEO", "sync $tag ${it?.trim('"')}") } }, ms)
+    }
+
+    // The full-screen layer came up: the page player's state is brought in line with the video (DECISIONS.md 275).
+    fun syncFullScreen() {
+        syncAt("fs+600ms", 600, 1)
+        syncAt("fs+2000ms", 2000, 2)
+        probeAt("fs+1500ms", 1500)
+        probeAt("fs+3000ms", 3000)
+    }
+
+    private fun isWatch(url: String?): Boolean {
+        val u = try { android.net.Uri.parse(url ?: return false) } catch (e: Exception) { return false }
+        val host = u.host ?: return false
+        return (host == "youtube.com" || host.endsWith(".youtube.com")) && u.path?.startsWith("/watch") == true
+    }
+
     private fun probeNav(url: String?) {
         probeHandler.removeCallbacksAndMessages(null)
-        val u = try { android.net.Uri.parse(url ?: return) } catch (e: Exception) { return }
-        val host = u.host ?: return
-        if (!(host == "youtube.com" || host.endsWith(".youtube.com")) || u.path?.startsWith("/watch") != true) return
+        if (!isWatch(url)) return
+        // A video opened inside the page is no new page load: the request lines of the trace count again from here.
+        resourcesLogged = 0
+        httpErrorsLogged = 0
         for (s in longArrayOf(1, 3, 6, 10, 15)) probeAt("nav+${s}s", s * 1000)
     }
 
@@ -644,6 +663,9 @@ object EngineAdapter {
 
     fun pipExit() {
         for (ms in longArrayOf(300, 1500, 4000)) probeAt("exit+${ms}ms", ms)
+        syncAt("exit+450ms", 450, 1)
+        syncAt("exit+1700ms", 1700, 2)
+        syncAt("exit+3700ms", 3700, 2)
         webView?.evaluateJavascript(PipScript.EXIT) { Trace.log("PIP", "script exit=${it?.take(40)}") }
     }
 
@@ -1111,7 +1133,16 @@ object EngineAdapter {
 
             // Ad and tracker blocking (DECISIONS.md 189), on the engine's request thread. A main-frame request sets the page's
             // switches; a request for another site's host on the lists gets an empty refusal. The page itself is never stopped.
+            // Trace only: a request the app took 30 ms or more to answer is written down, so a slow page can be told from the app.
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val t = System.nanoTime()
+                val r = interceptRequest(view, request)
+                val ms = (System.nanoTime() - t) / 1_000_000
+                if (ms >= 30) Trace.log("SLOW", "intercept ${ms}ms ${request.url.host}")
+                return r
+            }
+
+            private fun interceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val host = request.url.host?.lowercase() ?: return null
                 if (request.isForMainFrame) {
                     applyPageRules(view, host)

@@ -2240,8 +2240,9 @@ class MainActivity : Activity() {
             Trace.log("FS", "skipped stopped")
             return
         }
-        if (!hasWindowFocus() && attempt == 0) {
-            window.decorView.postDelayed({ expandToFull(1) }, 500)
+        if (!hasWindowFocus()) {
+            // The trace of 3.3.5: a dismissed window had no focus and a view of the window's own size; nothing is touched then.
+            if (attempt < 3) window.decorView.postDelayed({ expandToFull(attempt + 1) }, 400) else Trace.log("FS", "skipped no focus")
             return
         }
         Trace.log("FS", "expand focus=${hasWindowFocus()}")

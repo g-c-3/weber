@@ -61,6 +61,20 @@ var sp='-',l=document.querySelectorAll('[class*="spinner" i]');for(var i=0;i<l.l
 var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-';
 return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek='+(b.seeking?1:0)+' t='+b.currentTime.toFixed(1)+' dur='+(isFinite(b.duration)?b.duration.toFixed(0):'-')+' spin='+sp+' ps='+ps;}catch(x){return 'error';}})()"""
 
+    // Brings the page player's own state in line with the video (DECISIONS.md 275). The trace of 3.3.5 showed the player saying
+    // buffering (state 3) and drawing its circle while the video played with data (ready state 4, time moving); a swipe that started
+    // the home gesture made it right. If the video plays with data and the player does not say playing, the video's own `playing`
+    // event is sent to the video; if it says buffering while the video is paused, `pause`. From stage 2, a player still stuck at
+    // buffering also gets the page's `focus` and `visibilitychange` events, as the gesture caused. Returns words and numbers only.
+    fun sync(stage: Int): String = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});
+if(!b)return 'novideo';
+var pl=document.getElementById('movie_player');if(!pl||typeof pl.getPlayerState!=='function')return 'noapi';
+var ps=pl.getPlayerState(),out='ok ps='+ps;
+if(!b.paused&&b.readyState>=3&&ps!==1){b.dispatchEvent(new Event('playing'));out='playing from '+ps;}
+else if(b.paused&&!b.ended&&ps===3){b.dispatchEvent(new Event('pause'));out='pause from 3';}
+if($stage>=2&&ps===3&&!b.paused&&b.readyState>=3){window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));out+=' +focus';}
+return out+' now='+pl.getPlayerState();}catch(x){return 'error';}})()"""
+
     // The page's own full-screen button (DECISIONS.md 274): the smallest drawn element whose class or label says full screen, as "x,y WxH
     // op= pe= n=" with x and y in view pixels; "none n=N" if there is none. Reads positions only.
     const val FS_BUTTON = """(function(){try{
