@@ -592,7 +592,7 @@ object EngineAdapter {
         webView?.evaluateJavascript(PipScript.ENTER) { Trace.log("PIP", "script enter=${it?.take(40)}") }
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         for (ms in longArrayOf(600, 3000, 8000)) { // temporary: why the video stops, DECISIONS.md 271
-            handler.postDelayed({ webView?.evaluateJavascript(PipScript.STATE) { Trace.log("PIP", "state +${ms}ms ${it?.take(400)}") } }, ms)
+            handler.postDelayed({ webView?.evaluateJavascript(PipScript.STATE) { Trace.log("PIP", "state +${ms}ms ${it?.take(1200)}") } }, ms)
         }
     }
 

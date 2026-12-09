@@ -28,17 +28,17 @@ W.__ardourPip=P;
 var t0=Date.now();
 var note=function(n){if(P.ev.length<40)P.ev.push(n+'@'+(Date.now()-t0));};
 var op=best.pause;
-best.pause=function(){P.js++;note('jsPause');return op.apply(this,arguments);};
+best.pause=function(){P.js++;var s='';try{s=(new Error().stack||'').split('\n').slice(2,5).map(function(x){var m=x.match(/at\s+([^\s(]+)/);return m?m[1].slice(0,28):'?';}).join('<');}catch(e){}note('jsPause['+((W.event&&W.event.type)||'noev')+' '+s+']');return op.apply(this,arguments);};
 ['pause','play','playing','waiting','stalled','seeking','ended','emptied','suspend','error'].forEach(function(n){best.addEventListener(n,function(){note(n);});});
 ['visibilitychange','fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function(){note(n);},true);});
-['pagehide','freeze','blur','focus'].forEach(function(n){W.addEventListener(n,function(){note(n);},true);});
+['pagehide','freeze','blur','focus','resize'].forEach(function(n){W.addEventListener(n,function(){note(n);},true);});
 var keep=function(){if(W.__ardourPip===P&&was&&best.paused&&!best.ended){P.msg='try';note('playReq');var p=best.play();if(p&&p.then)p.then(function(){P.msg='ok';},function(e){P.msg='err '+(e&&e.name);});}};
 P.t.push(setTimeout(keep,300),setTimeout(keep,1200),setTimeout(keep,2500));
 return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
 }catch(x){return 'error';}})()"""
 
     // Temporary (DECISIONS.md 271): the state of the video in the small window, as words and numbers; goes with the trace lines.
-    const val STATE = """(function(){var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');return v?('paused='+v.paused+' rs='+v.readyState+' t='+Math.floor(v.currentTime)+' ended='+v.ended+' vis='+document.visibilityState+' play='+((P&&P.msg)||'-')+' focus='+document.hasFocus()+' js='+(P?P.js:0)+' ev='+(P?P.ev.join(','):'')):'novideo';})()"""
+    const val STATE = """(function(){var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');return v?('paused='+v.paused+' rs='+v.readyState+' t='+Math.floor(v.currentTime)+' ended='+v.ended+' vis='+document.visibilityState+' play='+((P&&P.msg)||'-')+' focus='+document.hasFocus()+' js='+(P?P.js:0)+' par='+(function(){var o=[],e=v.parentElement;for(var i=0;e&&i<4;i++,e=e.parentElement){var r=e.getBoundingClientRect();o.push(Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.top)+getComputedStyle(e).visibility.charAt(0));}return o.join(' ');})()+' ev='+(P?P.ev.join(','):'')):'novideo';})()"""
 
     const val EXIT = """(function(){try{
 var P=window.__ardourPip;
