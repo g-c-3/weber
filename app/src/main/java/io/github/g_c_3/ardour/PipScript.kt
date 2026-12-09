@@ -39,9 +39,6 @@ P.t.push(setTimeout(keep,300),setTimeout(keep,1200),setTimeout(keep,2500));
 return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
 }catch(x){return 'error';}})()"""
 
-    // Temporary (DECISIONS.md 271): the state of the video in the small window, as words and numbers; goes with the trace lines.
-    const val STATE = """(function(){var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');return v?('paused='+v.paused+' rs='+v.readyState+' t='+Math.floor(v.currentTime)+' ended='+v.ended+' vis='+document.visibilityState+' play='+((P&&P.msg)||'-')+' focus='+document.hasFocus()+' js='+(P?P.js:0)+' blk='+(P?P.blocked:0)+' par='+(function(){var o=[],e=v.parentElement;for(var i=0;e&&i<4;i++,e=e.parentElement){var r=e.getBoundingClientRect();o.push(Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.top)+getComputedStyle(e).visibility.charAt(0));}return o.join(' ');})()+' ev='+(P?P.ev.join(','):'')):'novideo';})()"""
-
     const val EXIT = """(function(){try{
 var P=window.__ardourPip;
 if(!P)return 'none';

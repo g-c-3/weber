@@ -579,21 +579,9 @@ object EngineAdapter {
     @Volatile var holdVisible = false
     private var customCallback: WebChromeClient.CustomViewCallback? = null // the page's way back out of full screen
 
-    // Temporary (DECISIONS.md 271): the page's own state when the small window opens and when full screen ends, to name who ends it.
-    // Words and numbers only: visible or hidden, the page size, whether a full-screen element is left.
-    fun probeVideo(tag: String) {
-        webView?.evaluateJavascript("document.visibilityState+' '+innerWidth+'x'+innerHeight+' fs='+!!(document.fullscreenElement||document.webkitFullscreenElement)") {
-            Trace.log("VIDEO", "$tag page=${it?.take(40)}")
-        }
-    }
-
     // The small video window (DECISIONS.md 271): the page shows only its playing video while the window is small.
     fun pipEnter() {
         webView?.evaluateJavascript(PipScript.ENTER) { Trace.log("PIP", "script enter=${it?.take(40)}") }
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        for (ms in longArrayOf(600, 3000, 8000)) { // temporary: why the video stops, DECISIONS.md 271
-            handler.postDelayed({ webView?.evaluateJavascript(PipScript.STATE) { Trace.log("PIP", "state +${ms}ms ${it?.take(1200)}") } }, ms)
-        }
     }
 
     fun pipExit() {
@@ -605,13 +593,6 @@ object EngineAdapter {
         webView?.evaluateJavascript(PipScript.SHAPE) { raw ->
             val parts = raw?.trim('"')?.split('x')
             onResult(parts?.getOrNull(0)?.toIntOrNull() ?: 0, parts?.getOrNull(1)?.toIntOrNull() ?: 0)
-        }
-    }
-
-    // Temporary (DECISIONS.md 271): whether the engine has the web picture-in-picture API at all.
-    fun probePipApi() {
-        webView?.evaluateJavascript("document.pictureInPictureEnabled+' '+('requestPictureInPicture' in HTMLVideoElement.prototype)") {
-            Trace.log("VIDEO", "pip api=${it?.take(30)}")
         }
     }
 
@@ -1004,14 +985,12 @@ object EngineAdapter {
                 customCallback?.let { try { it.onCustomViewHidden() } catch (e: Exception) { /* already ended */ } }
                 customCallback = callback
                 Trace.log("VIDEO", "show")
-                probePipApi()
                 listener.onFullscreenShow(custom)
             }
 
             override fun onHideCustomView() {
                 customCallback = null
                 Trace.log("VIDEO", "hide")
-                probeVideo("hide")
                 listener.onFullscreenHide()
             }
 
@@ -2251,9 +2230,8 @@ o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type
 // filled again. A tap reads the selected text from the page once and hands it on; nothing is stored or sent.
 private class SelectionWebView(context: Context, private val onSearch: (String) -> Unit) : WebView(context) {
     // The engine ended full screen and paused the video as the app left the screen (traces of 3.2.1 to 3.2.4, DECISIONS.md 271).
-    // While a video is full screen the page keeps counting as visible: a guess, and the trace line shows every change.
+    // While a video is full screen the page keeps counting as visible (DECISIONS.md 271).
     override fun onWindowVisibilityChanged(visibility: Int) {
-        if (EngineAdapter.holdVisible) Trace.log("VIDEO", "window vis=$visibility")
         super.onWindowVisibilityChanged(if (EngineAdapter.holdVisible && visibility != View.VISIBLE) View.VISIBLE else visibility)
     }
 

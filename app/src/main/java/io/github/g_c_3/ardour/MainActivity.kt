@@ -2211,7 +2211,6 @@ class MainActivity : Activity() {
     // Leaving while a video is full screen: picture-in-picture (DECISIONS.md 271).
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        Trace.log("PIP", "leave hint video=${::video.isInitialized && video.showing}") // temporary, DECISIONS.md 271
         if (::video.isInitialized) video.enterPip()
     }
 
@@ -2220,7 +2219,6 @@ class MainActivity : Activity() {
         Trace.log("PIP", "mode=$isInPictureInPictureMode")
         pipBars(isInPictureInPictureMode)
         if (isInPictureInPictureMode) {
-            EngineAdapter.probeVideo("pip") // temporary, DECISIONS.md 271
             EngineAdapter.pipEnter()
         } else {
             EngineAdapter.holdVisible = false
