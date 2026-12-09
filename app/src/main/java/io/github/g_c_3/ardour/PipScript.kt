@@ -25,10 +25,13 @@ st.textContent='html,body{overflow:hidden!important;background:#000!important}'
 document.documentElement.appendChild(st);
 var P={st:st,t:[]};
 W.__ardourPip=P;
-var keep=function(){if(W.__ardourPip===P&&was&&best.paused&&!best.ended){var p=best.play();if(p&&p.catch)p.catch(function(){});}};
+var keep=function(){if(W.__ardourPip===P&&was&&best.paused&&!best.ended){P.msg='try';var p=best.play();if(p&&p.then)p.then(function(){P.msg='ok';},function(e){P.msg='err '+(e&&e.name);});}};
 P.t.push(setTimeout(keep,300),setTimeout(keep,1200),setTimeout(keep,2500));
 return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
 }catch(x){return 'error';}})()"""
+
+    // Temporary: the state of the video in the small window, as words and numbers.
+    const val STATE = """(function(){var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');return v?('paused='+v.paused+' rs='+v.readyState+' t='+Math.floor(v.currentTime)+' ended='+v.ended+' vis='+document.visibilityState+' play='+((P&&P.msg)||'-')):'novideo';})()"""
 
     const val EXIT = """(function(){try{
 var P=window.__ardourPip;

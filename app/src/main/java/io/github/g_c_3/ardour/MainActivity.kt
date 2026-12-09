@@ -83,6 +83,8 @@ class MainActivity : Activity() {
     private var cachedLoadId = -1
     private lateinit var topBar: View
     private lateinit var rootLayout: LinearLayout
+    private val pipSaved = IntArray(3) // visibility of the bars before the small video window
+    private var pipBarsHidden = false
     private var reader: ReaderView? = null
     private lateinit var findBar: FindBar
     private lateinit var pageArea: PullRefreshLayout
@@ -346,6 +348,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun buildScreen(): String? {
         EngineAdapter.exitFullscreen()
+        pipBarsHidden = false // new bars are built
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.PAPER)
@@ -2215,6 +2218,7 @@ class MainActivity : Activity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         Trace.log("PIP", "mode=$isInPictureInPictureMode")
+        pipBars(isInPictureInPictureMode)
         if (isInPictureInPictureMode) {
             EngineAdapter.probeVideo("pip") // temporary, DECISIONS.md 271
             EngineAdapter.pipEnter()
@@ -2222,6 +2226,22 @@ class MainActivity : Activity() {
             EngineAdapter.holdVisible = false
             EngineAdapter.pipExit()
         }
+    }
+
+    // The small video window shows the page only: the address bar, find bar and floating bar are hidden and put back as they were.
+    private fun pipBars(small: Boolean) {
+        if (!::topBar.isInitialized || !::findBar.isInitialized || !::floatingBar.isInitialized) return
+        if (small == pipBarsHidden) return
+        val bars = arrayOf<View>(topBar, findBar, floatingBar)
+        bars.forEachIndexed { i, bar ->
+            if (small) {
+                pipSaved[i] = bar.visibility
+                bar.visibility = View.GONE
+            } else {
+                bar.visibility = pipSaved[i]
+            }
+        }
+        pipBarsHidden = small
     }
 
     override fun onStop() {

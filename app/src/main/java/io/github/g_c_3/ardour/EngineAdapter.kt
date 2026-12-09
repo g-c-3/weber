@@ -590,6 +590,10 @@ object EngineAdapter {
     // The small video window (DECISIONS.md 271): the page shows only its playing video while the window is small.
     fun pipEnter() {
         webView?.evaluateJavascript(PipScript.ENTER) { Trace.log("PIP", "script enter=${it?.take(40)}") }
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        for (ms in longArrayOf(400, 1500, 3500, 8000)) { // temporary: why the video stops, DECISIONS.md 271
+            handler.postDelayed({ webView?.evaluateJavascript(PipScript.STATE) { Trace.log("PIP", "state +${ms}ms ${it?.take(90)}") } }, ms)
+        }
     }
 
     fun pipExit() {
