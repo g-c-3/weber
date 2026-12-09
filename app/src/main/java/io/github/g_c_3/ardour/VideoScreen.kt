@@ -2,6 +2,7 @@ package io.github.g_c_3.ardour
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.graphics.Color
 import android.os.Build
 import android.util.Rational
@@ -20,6 +21,15 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
     private var layer: FrameLayout? = null
     private var oldFlags = 0
     private var ratio = Rational(16, 9) // the video's own shape once the page has told it
+    private var actions: List<RemoteAction> = emptyList() // the play and pause button while the window is small (DECISIONS.md 273)
+    private val controls = PipControls(activity) { list ->
+        actions = list
+        pipParams(auto = layer != null)
+    }
+
+    // The small window opened or closed: its play and pause button comes and goes with it.
+    fun pipStart() = controls.start()
+    fun pipStop() = controls.stop()
 
     val showing: Boolean get() = layer != null
 
@@ -76,6 +86,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
 
     private fun params(auto: Boolean): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        if (actions.isNotEmpty()) builder.setActions(actions)
         if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(auto)
         return builder.build()
     }

@@ -584,6 +584,15 @@ object EngineAdapter {
         webView?.evaluateJavascript(PipScript.ENTER) { Trace.log("PIP", "script enter=${it?.take(40)}") }
     }
 
+    // The small window's play and pause button (DECISIONS.md 273): the answer is "playing", "paused" or "none".
+    fun pipToggle(onState: (String?) -> Unit) {
+        webView?.evaluateJavascript(PipScript.TOGGLE) { onState(it?.trim('"')) }
+    }
+
+    fun pipPlayState(onState: (String?) -> Unit) {
+        webView?.evaluateJavascript(PipScript.PLAYING) { onState(it?.trim('"')) }
+    }
+
     fun pipExit() {
         webView?.evaluateJavascript(PipScript.EXIT) { Trace.log("PIP", "script exit=${it?.take(40)}") }
     }

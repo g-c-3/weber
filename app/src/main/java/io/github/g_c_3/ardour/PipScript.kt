@@ -39,6 +39,17 @@ P.t.push(setTimeout(keep,300),setTimeout(keep,1200),setTimeout(keep,2500));
 return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
 }catch(x){return 'error';}})()"""
 
+    // The state of the video in the small window: "playing", "paused" or "none". Reads the play state only.
+    const val PLAYING = """(function(){try{var v=document.querySelector('video[data-ardour-pip-video]');return v?(v.paused||v.ended?'paused':'playing'):'none';}catch(x){return 'none';}})()"""
+
+    // Plays a paused video and pauses a playing one, then returns the new state as PLAYING does. The first seconds' resume timers
+    // of ENTER are cleared, so a pause the user asked for stays.
+    const val TOGGLE = """(function(){try{var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');
+if(!v)return 'none';
+if(P)P.t.forEach(clearTimeout);
+if(v.paused||v.ended){var p=v.play();if(p&&p.catch)p.catch(function(){});}else{v.pause();}
+return v.paused?'paused':'playing';}catch(x){return 'none';}})()"""
+
     const val EXIT = """(function(){try{
 var P=window.__ardourPip;
 if(!P)return 'none';

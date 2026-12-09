@@ -2220,8 +2220,10 @@ class MainActivity : Activity() {
         pipBars(isInPictureInPictureMode)
         if (isInPictureInPictureMode) {
             EngineAdapter.pipEnter()
+            if (::video.isInitialized) video.pipStart()
         } else {
             EngineAdapter.holdVisible = false
+            if (::video.isInitialized) video.pipStop()
             EngineAdapter.pipExit()
         }
     }
@@ -2257,6 +2259,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::video.isInitialized) video.pipStop()
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
         saveTabState()
         TabStore.flush = null
