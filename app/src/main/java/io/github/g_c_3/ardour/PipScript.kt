@@ -23,20 +23,28 @@ st.textContent='html,body{overflow:hidden!important;background:#000!important}'
 +'[data-ardour-pip-anc]{transform:none!important;filter:none!important;perspective:none!important;contain:none!important;will-change:auto!important;clip-path:none!important;overflow:visible!important}'
 +'video[data-ardour-pip-video]{visibility:visible!important;position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;background:#000!important;opacity:1!important;z-index:2147483647!important}';
 document.documentElement.appendChild(st);
-var P={st:st,t:[]};
+var P={st:st,t:[],v:best,ev:[],js:0};
 W.__ardourPip=P;
-var keep=function(){if(W.__ardourPip===P&&was&&best.paused&&!best.ended){P.msg='try';var p=best.play();if(p&&p.then)p.then(function(){P.msg='ok';},function(e){P.msg='err '+(e&&e.name);});}};
+var t0=Date.now();
+var note=function(n){if(P.ev.length<40)P.ev.push(n+'@'+(Date.now()-t0));};
+var op=best.pause;
+best.pause=function(){P.js++;note('jsPause');return op.apply(this,arguments);};
+['pause','play','playing','waiting','stalled','seeking','ended','emptied','suspend','error'].forEach(function(n){best.addEventListener(n,function(){note(n);});});
+['visibilitychange','fullscreenchange','webkitfullscreenchange'].forEach(function(n){document.addEventListener(n,function(){note(n);},true);});
+['pagehide','freeze','blur','focus'].forEach(function(n){W.addEventListener(n,function(){note(n);},true);});
+var keep=function(){if(W.__ardourPip===P&&was&&best.paused&&!best.ended){P.msg='try';note('playReq');var p=best.play();if(p&&p.then)p.then(function(){P.msg='ok';},function(e){P.msg='err '+(e&&e.name);});}};
 P.t.push(setTimeout(keep,300),setTimeout(keep,1200),setTimeout(keep,2500));
 return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
 }catch(x){return 'error';}})()"""
 
     // Temporary (DECISIONS.md 271): the state of the video in the small window, as words and numbers; goes with the trace lines.
-    const val STATE = """(function(){var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');return v?('paused='+v.paused+' rs='+v.readyState+' t='+Math.floor(v.currentTime)+' ended='+v.ended+' vis='+document.visibilityState+' play='+((P&&P.msg)||'-')):'novideo';})()"""
+    const val STATE = """(function(){var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');return v?('paused='+v.paused+' rs='+v.readyState+' t='+Math.floor(v.currentTime)+' ended='+v.ended+' vis='+document.visibilityState+' play='+((P&&P.msg)||'-')+' focus='+document.hasFocus()+' js='+(P?P.js:0)+' ev='+(P?P.ev.join(','):'')):'novideo';})()"""
 
     const val EXIT = """(function(){try{
 var P=window.__ardourPip;
 if(!P)return 'none';
 P.t.forEach(clearTimeout);
+try{delete P.v.pause;}catch(e){}
 if(P.st&&P.st.parentNode)P.st.parentNode.removeChild(P.st);
 [].forEach.call(document.querySelectorAll('[data-ardour-pip-anc],[data-ardour-pip-video]'),function(e){e.removeAttribute('data-ardour-pip-anc');e.removeAttribute('data-ardour-pip-video');});
 window.__ardourPip=null;
