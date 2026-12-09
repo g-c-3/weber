@@ -44,7 +44,10 @@ class PipControls(private val activity: Activity, private val onActions: (List<R
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != ACTION) return
                 Trace.log("PIP", "button tap")
-                EngineAdapter.pipToggle { word -> apply(word) }
+                EngineAdapter.pipToggle { word ->
+                    Trace.log("PIP", "toggle -> $word")
+                    apply(word?.substringBefore(':'))
+                }
             }
         }
         try {

@@ -47,8 +47,29 @@ return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
     const val TOGGLE = """(function(){try{var P=window.__ardourPip,v=document.querySelector('video[data-ardour-pip-video]');
 if(!v)return 'none';
 if(P)P.t.forEach(clearTimeout);
-if(v.paused||v.ended){var p=v.play();if(p&&p.catch)p.catch(function(){});}else{v.pause();}
-return v.paused?'paused':'playing';}catch(x){return 'none';}})()"""
+var pl=document.getElementById('movie_player'),api=!!(pl&&typeof pl.playVideo==='function'&&typeof pl.pauseVideo==='function');
+var was=!(v.paused||v.ended);
+if(!was){if(api){pl.playVideo();}else{var p=v.play();if(p&&p.catch)p.catch(function(){});}}
+else{if(api){pl.pauseVideo();}else{v.pause();}}
+return (was?'paused':'playing')+(api?':api':':native');}catch(x){return 'none';}})()"""
+
+    // Temporary (DECISIONS.md 274): the state of the page's video and its loading circle, as words and numbers: ready state, network
+    // state, paused, seeking, time, duration, whether a spinner element is drawn, and the page player's own state number if it has one.
+    const val PROBE = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});
+if(!b)return 'novideo';
+var sp='-',l=document.querySelectorAll('[class*="spinner" i]');for(var i=0;i<l.length;i++){var e=l[i],cs=getComputedStyle(e),r=e.getBoundingClientRect();if(cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>0&&r.height>0){sp='1';break;}sp='0';}
+var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-';
+return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek='+(b.seeking?1:0)+' t='+b.currentTime.toFixed(1)+' dur='+(isFinite(b.duration)?b.duration.toFixed(0):'-')+' spin='+sp+' ps='+ps;}catch(x){return 'error';}})()"""
+
+    // The page's own full-screen button (DECISIONS.md 274): the smallest drawn element whose class or label says full screen, as "x,y WxH
+    // op= pe= n=" with x and y in view pixels; "none n=N" if there is none. Reads positions only.
+    const val FS_BUTTON = """(function(){try{
+var q=document.querySelectorAll('[class*="fullscreen" i],[aria-label*="full screen" i],[aria-label*="fullscreen" i]');
+var vv=window.visualViewport,sc=vv?vv.scale:1,ox=vv?vv.offsetLeft:0,oy=vv?vv.offsetTop:0,d=window.devicePixelRatio||1,best=null,ba=1e12;
+for(var i=0;i<q.length;i++){var e=q[i],r=e.getBoundingClientRect(),ar=r.width*r.height;if(r.width<8||r.height<8||ar>20000)continue;var cs=getComputedStyle(e);if(cs.display==='none'||cs.visibility==='hidden')continue;if(ar<ba){ba=ar;best=[e,r,cs];}}
+if(!best)return 'none n='+q.length;
+var r=best[1],cs=best[2];
+return Math.round((r.left+r.width/2-ox)*sc*d)+','+Math.round((r.top+r.height/2-oy)*sc*d)+' '+Math.round(r.width)+'x'+Math.round(r.height)+' op='+cs.opacity+' pe='+cs.pointerEvents+' n='+q.length;}catch(x){return 'error';}})()"""
 
     const val EXIT = """(function(){try{
 var P=window.__ardourPip;

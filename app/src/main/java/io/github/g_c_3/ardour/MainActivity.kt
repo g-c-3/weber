@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     private lateinit var rootLayout: LinearLayout
     private val pipSaved = IntArray(3) // visibility of the bars before the small video window
     private var pipBarsHidden = false
+    private var stoppedAfterPip = false // the app was stopped after the small window closed: the window was dismissed (DECISIONS.md 274)
     private var reader: ReaderView? = null
     private lateinit var findBar: FindBar
     private lateinit var pageArea: PullRefreshLayout
@@ -2225,6 +2226,29 @@ class MainActivity : Activity() {
             EngineAdapter.holdVisible = false
             if (::video.isInitialized) video.pipStop()
             EngineAdapter.pipExit()
+            stoppedAfterPip = false
+            window.decorView.postDelayed({ expandToFull(0) }, 700)
+        }
+    }
+
+    // The small window closed. If the app is on screen again the user touched the window or its full-screen button: the page's own
+    // full-screen button is touched, as a tap on it in the page would be (DECISIONS.md 274). If the window was dismissed instead,
+    // the app is stopped and nothing is done. An answer that does not show full screen leaves the page as it is.
+    private fun expandToFull(attempt: Int) {
+        if (isFinishing || isInPictureInPictureMode) return
+        if (stoppedAfterPip) {
+            Trace.log("FS", "skipped stopped")
+            return
+        }
+        if (!hasWindowFocus() && attempt == 0) {
+            window.decorView.postDelayed({ expandToFull(1) }, 500)
+            return
+        }
+        Trace.log("FS", "expand focus=${hasWindowFocus()}")
+        EngineAdapter.pipFullscreen { r ->
+            if (r == "tap") window.decorView.postDelayed({
+                Trace.log("FS", "result shown=${::video.isInitialized && video.showing}")
+            }, 1500)
         }
     }
 
@@ -2245,6 +2269,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        stoppedAfterPip = true
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
         PrivacyReport.flush(this)
         super.onStop()

@@ -593,7 +593,57 @@ object EngineAdapter {
         webView?.evaluateJavascript(PipScript.PLAYING) { onState(it?.trim('"')) }
     }
 
+    // Temporary (DECISIONS.md 274): the page video's state a few times after a YouTube video opens and after the small window closes.
+    private val probeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun probeAt(tag: String, ms: Long) {
+        probeHandler.postDelayed({ webView?.evaluateJavascript(PipScript.PROBE) { Trace.log("VIDEO", "probe $tag ${it?.trim('"')}") } }, ms)
+    }
+
+    private fun probeNav(url: String?) {
+        probeHandler.removeCallbacksAndMessages(null)
+        val u = try { android.net.Uri.parse(url ?: return) } catch (e: Exception) { return }
+        val host = u.host ?: return
+        if (!(host == "youtube.com" || host.endsWith(".youtube.com")) || u.path?.startsWith("/watch") != true) return
+        for (s in longArrayOf(1, 3, 6, 10, 15)) probeAt("nav+${s}s", s * 1000)
+    }
+
+    // The small window closed by the expand tap (DECISIONS.md 274): the page's own full-screen button is found and touched with a
+    // real touch event, since a page allows full screen only after a touch. The answer is "none" if there is no button to touch.
+    fun pipFullscreen(onResult: (String) -> Unit) {
+        val view = webView ?: return onResult("no view")
+        view.evaluateJavascript(PipScript.FS_BUTTON) { raw ->
+            val s = raw?.trim('"') ?: ""
+            val m = Regex("^(-?\\d+),(-?\\d+) ").find(s)
+            val x = m?.groupValues?.get(1)?.toFloatOrNull()
+            val y = m?.groupValues?.get(2)?.toFloatOrNull()
+            if (x == null || y == null || x < 0 || y < 0 || x > view.width || y > view.height) {
+                Trace.log("FS", "button ${s.take(80)} view=${view.width}x${view.height}")
+                onResult("none")
+            } else {
+                Trace.log("FS", "tap $s view=${view.width}x${view.height}")
+                touch(view, x, y)
+                onResult("tap")
+            }
+        }
+    }
+
+    private fun touch(view: WebView, x: Float, y: Float) {
+        val down = android.os.SystemClock.uptimeMillis()
+        val d = android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
+        d.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+        view.dispatchTouchEvent(d)
+        d.recycle()
+        view.postDelayed({
+            val up = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x, y, 0)
+            up.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            view.dispatchTouchEvent(up)
+            up.recycle()
+        }, 60)
+    }
+
     fun pipExit() {
+        for (ms in longArrayOf(300, 1500, 4000)) probeAt("exit+${ms}ms", ms)
         webView?.evaluateJavascript(PipScript.EXIT) { Trace.log("PIP", "script exit=${it?.take(40)}") }
     }
 
@@ -1201,6 +1251,7 @@ object EngineAdapter {
                 Trace.log("HISTORY", "${Trace.safe(url)} reload=$isReload back=${view.canGoBack()} forward=${view.canGoForward()}")
                 record(view)
                 if (view !== webView) return
+                probeNav(url)
                 listener.onPage(url, view.canGoBack(), view.canGoForward())
             }
 
