@@ -2215,7 +2215,13 @@ class MainActivity : Activity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         Trace.log("PIP", "mode=$isInPictureInPictureMode")
-        if (isInPictureInPictureMode) EngineAdapter.probeVideo("pip") // temporary, DECISIONS.md 271
+        if (isInPictureInPictureMode) {
+            EngineAdapter.probeVideo("pip") // temporary, DECISIONS.md 271
+            EngineAdapter.pipEnter()
+        } else {
+            EngineAdapter.holdVisible = false
+            EngineAdapter.pipExit()
+        }
     }
 
     override fun onStop() {

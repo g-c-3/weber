@@ -587,6 +587,30 @@ object EngineAdapter {
         }
     }
 
+    // The small video window (DECISIONS.md 271): the page shows only its playing video while the window is small.
+    fun pipEnter() {
+        webView?.evaluateJavascript(PipScript.ENTER) { Trace.log("PIP", "script enter=${it?.take(40)}") }
+    }
+
+    fun pipExit() {
+        webView?.evaluateJavascript(PipScript.EXIT) { Trace.log("PIP", "script exit=${it?.take(40)}") }
+    }
+
+    // The playing video's picture size, to give the small window its shape; 0 and 0 when there is none.
+    fun videoShape(onResult: (Int, Int) -> Unit) {
+        webView?.evaluateJavascript(PipScript.SHAPE) { raw ->
+            val parts = raw?.trim('"')?.split('x')
+            onResult(parts?.getOrNull(0)?.toIntOrNull() ?: 0, parts?.getOrNull(1)?.toIntOrNull() ?: 0)
+        }
+    }
+
+    // Temporary (DECISIONS.md 271): whether the engine has the web picture-in-picture API at all.
+    fun probePipApi() {
+        webView?.evaluateJavascript("document.pictureInPictureEnabled+' '+('requestPictureInPicture' in HTMLVideoElement.prototype)") {
+            Trace.log("VIDEO", "pip api=${it?.take(30)}")
+        }
+    }
+
     // Asks the page to leave full screen and clears the screen at once (DECISIONS.md 271); nothing happens without one.
     fun exitFullscreen() {
         val callback = customCallback ?: return
@@ -976,6 +1000,7 @@ object EngineAdapter {
                 customCallback?.let { try { it.onCustomViewHidden() } catch (e: Exception) { /* already ended */ } }
                 customCallback = callback
                 Trace.log("VIDEO", "show")
+                probePipApi()
                 listener.onFullscreenShow(custom)
             }
 

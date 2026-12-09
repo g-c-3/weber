@@ -1,0 +1,42 @@
+package io.github.g_c_3.ardour
+
+// Page scripts for the small video window (DECISIONS.md 271). The engine ends full screen when the window turns small, so
+// the window shows the page itself with everything hidden but the playing video, stretched over the whole window. Nothing is
+// moved in the page and no inline style is written: a style element and attributes are added, and EXIT removes them. The
+// scripts read only the video's own size and play state and return words and numbers, never page content.
+object PipScript {
+    // The video that plays (or the largest one) and its picture size, e.g. "1280x720"; "0x0" if there is none.
+    const val SHAPE = """(function(){var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});return b?b.videoWidth+'x'+b.videoHeight:'0x0';})()"""
+
+    const val ENTER = """(function(){try{
+var W=window;
+if(W.__ardourPip)return 'already';
+var best=null,a=0;
+[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;best=v;}});
+if(!best)return 'none';
+var was=!best.paused;
+best.setAttribute('data-ardour-pip-video','');
+for(var e=best.parentElement;e;e=e.parentElement)e.setAttribute('data-ardour-pip-anc','');
+var st=document.createElement('style');
+st.textContent='html,body{overflow:hidden!important;background:#000!important}'
++'body *{visibility:hidden!important}'
++'[data-ardour-pip-anc]{transform:none!important;filter:none!important;perspective:none!important;contain:none!important;will-change:auto!important;clip-path:none!important;overflow:visible!important}'
++'video[data-ardour-pip-video]{visibility:visible!important;position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;background:#000!important;opacity:1!important;z-index:2147483647!important}';
+document.documentElement.appendChild(st);
+var P={st:st,t:[]};
+W.__ardourPip=P;
+var keep=function(){if(W.__ardourPip===P&&was&&best.paused&&!best.ended){var p=best.play();if(p&&p.catch)p.catch(function(){});}};
+P.t.push(setTimeout(keep,300),setTimeout(keep,1200),setTimeout(keep,2500));
+return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
+}catch(x){return 'error';}})()"""
+
+    const val EXIT = """(function(){try{
+var P=window.__ardourPip;
+if(!P)return 'none';
+P.t.forEach(clearTimeout);
+if(P.st&&P.st.parentNode)P.st.parentNode.removeChild(P.st);
+[].forEach.call(document.querySelectorAll('[data-ardour-pip-anc],[data-ardour-pip-video]'),function(e){e.removeAttribute('data-ardour-pip-anc');e.removeAttribute('data-ardour-pip-video');});
+window.__ardourPip=null;
+return 'exit';
+}catch(x){return 'error';}})()"""
+}

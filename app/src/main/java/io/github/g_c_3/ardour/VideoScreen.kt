@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 class VideoScreen(private val activity: Activity, private val host: FrameLayout) {
     private var layer: FrameLayout? = null
     private var oldFlags = 0
+    private var ratio = Rational(16, 9) // the video's own shape once the page has told it
 
     val showing: Boolean get() = layer != null
 
@@ -36,7 +37,17 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         EngineAdapter.holdVisible = true
         frame.animate().alpha(1f).setDuration(180).start()
         bars(hidden = true)
+        ratio = Rational(16, 9)
         pipParams(auto = true)
+        EngineAdapter.videoShape { w, h ->
+            if (layer != null && w > 0 && h > 0) {
+                // The system accepts shapes from 1:2.39 to 2.39:1 only.
+                val shape = w.toDouble() / h
+                ratio = if (shape > 2.39) Rational(239, 100) else if (shape < 1 / 2.39) Rational(100, 239) else Rational(w, h)
+                pipParams(auto = true)
+                Trace.log("PIP", "shape ${w}x$h")
+            }
+        }
     }
 
     // Removes the layer at once; idempotent. The player view goes with it.
@@ -46,7 +57,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         frame.animate().cancel()
         host.removeView(frame)
         frame.removeAllViews()
-        EngineAdapter.holdVisible = false
+        EngineAdapter.holdVisible = activity.isInPictureInPictureMode // the small window keeps the page counting as visible
         bars(hidden = false)
         pipParams(auto = false)
     }
@@ -64,7 +75,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
     }
 
     private fun params(auto: Boolean): PictureInPictureParams {
-        val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
         if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(auto)
         return builder.build()
     }
