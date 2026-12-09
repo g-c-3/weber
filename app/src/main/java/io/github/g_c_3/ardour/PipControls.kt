@@ -106,14 +106,14 @@ class PipControls(private val activity: Activity, private val onActions: (List<R
                 style = Paint.Style.FILL
             }
             if (playing) {
-                canvas.drawRoundRect(RectF(26f, 22f, 42f, 74f), 5f, 5f, paint)
-                canvas.drawRoundRect(RectF(54f, 22f, 70f, 74f), 5f, 5f, paint)
+                canvas.drawRoundRect(RectF(24f, 14f, 40f, 82f), 5f, 5f, paint)
+                canvas.drawRoundRect(RectF(56f, 14f, 72f, 82f), 5f, 5f, paint)
             } else {
-                paint.pathEffect = CornerPathEffect(7f)
+                paint.pathEffect = CornerPathEffect(8f)
                 val path = Path().apply {
-                    moveTo(34f, 20f)
-                    lineTo(34f, 76f)
-                    lineTo(78f, 48f)
+                    moveTo(27f, 14f)
+                    lineTo(27f, 82f)
+                    lineTo(79f, 48f)
                     close()
                 }
                 canvas.drawPath(path, paint)
