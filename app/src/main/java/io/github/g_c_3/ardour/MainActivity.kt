@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     private lateinit var rootLayout: LinearLayout
     private val pipSaved = IntArray(3) // visibility of the bars before the small video window
     private var pipBarsHidden = false
+    private var leftTheScreen = false // the app was stopped: the next resume looks at a YouTube video (DECISIONS.md 279)
     private var stoppedAfterPip = false // the app was stopped after the small window closed: the window was dismissed (DECISIONS.md 274)
     private var reader: ReaderView? = null
     private lateinit var findBar: FindBar
@@ -1116,6 +1117,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (leftTheScreen) {
+            leftTheScreen = false
+            EngineAdapter.resumeProbe()
+        }
         if (restyleIfNeeded()) return
         applySecure()
         Clipboard.watch(this, clipListener)
@@ -1910,6 +1915,8 @@ class MainActivity : Activity() {
 
     private fun togglePrivate(button: IconButton) {
         if (!privateOn) {
+            // The tab's start-screen state is held by the screen until copied; New Tab asks whether the tab is still blank (DECISIONS.md 279).
+            saveTabState()
             EngineAdapter.activeTab()?.let { tab -> if (EngineAdapter.startShield(tab)) activate(EngineAdapter.activeIndex()) }
             applySecure()
             button.setOn(true)
@@ -2287,6 +2294,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         stoppedAfterPip = true
+        leftTheScreen = true
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
         PrivacyReport.flush(this)
         super.onStop()

@@ -612,6 +612,15 @@ object EngineAdapter {
         probeAt("fs+3000ms", 3000)
     }
 
+    // The app came back to the screen (DECISIONS.md 279): on a YouTube video the page video's state is written down and the player's
+    // state is brought in line with the video, as after the small window. Owner report: a long loading circle after the app was away.
+    fun resumeProbe() {
+        if (!isWatch(webView?.url)) return
+        for (s in longArrayOf(1, 3, 6, 10)) probeAt("resume+${s}s", s * 1000)
+        syncAt("resume+1500ms", 1500, 1)
+        syncAt("resume+4000ms", 4000, 2)
+    }
+
     private fun isWatch(url: String?): Boolean {
         val u = try { android.net.Uri.parse(url ?: return false) } catch (e: Exception) { return false }
         val host = u.host ?: return false
