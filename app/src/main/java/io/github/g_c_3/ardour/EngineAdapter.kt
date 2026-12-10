@@ -759,6 +759,8 @@ object EngineAdapter {
     private fun applyPageRules(view: WebView, host: String) {
         val r = SiteRules.pageFor(view.context, host)
         pageRules[view] = r
+        val c = view.context
+        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)}")
     }
 
     // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the
