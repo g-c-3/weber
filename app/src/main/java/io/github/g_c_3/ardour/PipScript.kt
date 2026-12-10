@@ -60,13 +60,6 @@ if(!b)return 'novideo';
 var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-';
 return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek='+(b.seeking?1:0)+' t='+b.currentTime.toFixed(1)+' dur='+(isFinite(b.duration)?b.duration.toFixed(0):'-')+' ps='+ps;}catch(x){return 'error';}})()"""
 
-    // Temporary (DECISIONS.md 276): the timing of the last video data requests the page made, from the page's own resource timing:
-    // seconds since each started, its duration, the name lookup, the connection, the wait for the first byte (all in ms) and the
-    // protocol. Numbers and words only; no address is read out.
-    const val PERF = """(function(){try{var e=performance.getEntriesByType('resource').filter(function(x){return x.name.indexOf('videoplayback')>-1;}).slice(-4),n=performance.now(),o=[];
-e.forEach(function(x){o.push('age='+Math.round((n-x.startTime)/100)/10+' d='+Math.round(x.duration)+' dns='+Math.round(x.domainLookupEnd-x.domainLookupStart)+' conn='+Math.round(x.connectEnd-x.connectStart)+' ttfb='+Math.round(x.responseStart-x.requestStart)+' p='+(x.nextHopProtocol||'-'));});
-return o.length?o.join(' | '):'none';}catch(x){return 'error';}})()"""
-
     // A point on the page's video that is not its middle, in view pixels: a touch there shows the player's controls without
     // pressing its play button (DECISIONS.md 276).
     const val VIDEO_POINT = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height;if(s>a){a=s;b=v;}});

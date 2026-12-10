@@ -593,7 +593,7 @@ object EngineAdapter {
         webView?.evaluateJavascript(PipScript.PLAYING) { onState(it?.trim('"')) }
     }
 
-    // Temporary (DECISIONS.md 274): the page video's state a few times after a YouTube video opens and after the small window closes.
+    // Temporary (DECISIONS.md 274, 278): the page video's state a few times after the small window closes or full screen opens.
     private val probeHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun probeAt(tag: String, ms: Long) {
@@ -624,10 +624,6 @@ object EngineAdapter {
         // A video opened inside the page is no new page load: the request lines of the trace count again from here.
         resourcesLogged = 0
         httpErrorsLogged = 0
-        for (s in longArrayOf(1, 3, 6, 10, 15)) probeAt("nav+${s}s", s * 1000)
-        for (s in longArrayOf(10, 15)) {
-            probeHandler.postDelayed({ webView?.evaluateJavascript(PipScript.PERF) { Trace.log("VIDEO", "perf nav+${s}s ${it?.trim('"')}") } }, s * 1000 + 100)
-        }
     }
 
     // A touch on the page's video away from its middle, so the player shows its controls (DECISIONS.md 276).
