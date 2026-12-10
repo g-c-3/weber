@@ -57,9 +57,21 @@ return (was?'paused':'playing')+(api?':api':':native');}catch(x){return 'none';}
     // state, paused, seeking, time, duration, whether a spinner element is drawn, and the page player's own state number if it has one.
     const val PROBE = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});
 if(!b)return 'novideo';
-var sp='-',l=document.querySelectorAll('[class*="spinner" i]');for(var i=0;i<l.length;i++){var e=l[i],cs=getComputedStyle(e),r=e.getBoundingClientRect();if(cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>0&&r.height>0){sp='1';break;}sp='0';}
 var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-';
-return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek='+(b.seeking?1:0)+' t='+b.currentTime.toFixed(1)+' dur='+(isFinite(b.duration)?b.duration.toFixed(0):'-')+' spin='+sp+' ps='+ps;}catch(x){return 'error';}})()"""
+return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek='+(b.seeking?1:0)+' t='+b.currentTime.toFixed(1)+' dur='+(isFinite(b.duration)?b.duration.toFixed(0):'-')+' ps='+ps;}catch(x){return 'error';}})()"""
+
+    // Temporary (DECISIONS.md 276): the timing of the last video data requests the page made, from the page's own resource timing:
+    // seconds since each started, its duration, the name lookup, the connection, the wait for the first byte (all in ms) and the
+    // protocol. Numbers and words only; no address is read out.
+    const val PERF = """(function(){try{var e=performance.getEntriesByType('resource').filter(function(x){return x.name.indexOf('videoplayback')>-1;}).slice(-4),n=performance.now(),o=[];
+e.forEach(function(x){o.push('age='+Math.round((n-x.startTime)/100)/10+' d='+Math.round(x.duration)+' dns='+Math.round(x.domainLookupEnd-x.domainLookupStart)+' conn='+Math.round(x.connectEnd-x.connectStart)+' ttfb='+Math.round(x.responseStart-x.requestStart)+' p='+(x.nextHopProtocol||'-'));});
+return o.length?o.join(' | '):'none';}catch(x){return 'error';}})()"""
+
+    // A point on the page's video that is not its middle, in view pixels: a touch there shows the player's controls without
+    // pressing its play button (DECISIONS.md 276).
+    const val VIDEO_POINT = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height;if(s>a){a=s;b=v;}});
+if(!b)return 'none';var r=b.getBoundingClientRect(),vv=window.visualViewport,sc=vv?vv.scale:1,ox=vv?vv.offsetLeft:0,oy=vv?vv.offsetTop:0,d=window.devicePixelRatio||1;
+return Math.round((r.left+r.width*0.2-ox)*sc*d)+','+Math.round((r.top+r.height*0.25-oy)*sc*d)+' ';}catch(x){return 'error';}})()"""
 
     // Brings the page player's own state in line with the video (DECISIONS.md 275). The trace of 3.3.5 showed the player saying
     // buffering (state 3) and drawing its circle while the video played with data (ready state 4, time moving); a swipe that started

@@ -2246,11 +2246,27 @@ class MainActivity : Activity() {
             return
         }
         Trace.log("FS", "expand focus=${hasWindowFocus()}")
+        fullScreenTry(0)
+    }
+
+    // Up to three tries (DECISIONS.md 276): the page's full-screen button is not drawn while its controls are hidden, and a touch
+    // on a hidden control does nothing. After no button, or a touch without full screen, the controls are shown by a touch on the
+    // video's upper left and the button is touched again.
+    private fun fullScreenTry(n: Int) {
+        if (isFinishing || isInPictureInPictureMode || stoppedAfterPip) return
         EngineAdapter.pipFullscreen { r ->
-            if (r == "tap") window.decorView.postDelayed({
-                Trace.log("FS", "result shown=${::video.isInitialized && video.showing}")
-            }, 1500)
+            if (r == "tap") {
+                window.decorView.postDelayed({
+                    val shown = ::video.isInitialized && video.showing
+                    Trace.log("FS", "result try=$n shown=$shown")
+                    if (!shown && n < 2) revealThenTry(n + 1)
+                }, 1500)
+            } else if (n < 2) revealThenTry(n + 1) else Trace.log("FS", "gave up")
         }
+    }
+
+    private fun revealThenTry(n: Int) {
+        EngineAdapter.revealControls { window.decorView.postDelayed({ fullScreenTry(n) }, 500) }
     }
 
     // The small video window shows the page only: the address bar, find bar and floating bar are hidden and put back as they were.

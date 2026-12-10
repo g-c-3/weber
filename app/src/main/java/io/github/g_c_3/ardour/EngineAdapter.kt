@@ -625,6 +625,24 @@ object EngineAdapter {
         resourcesLogged = 0
         httpErrorsLogged = 0
         for (s in longArrayOf(1, 3, 6, 10, 15)) probeAt("nav+${s}s", s * 1000)
+        for (s in longArrayOf(10, 15)) {
+            probeHandler.postDelayed({ webView?.evaluateJavascript(PipScript.PERF) { Trace.log("VIDEO", "perf nav+${s}s ${it?.trim('"')}") } }, s * 1000 + 100)
+        }
+    }
+
+    // A touch on the page's video away from its middle, so the player shows its controls (DECISIONS.md 276).
+    fun revealControls(done: () -> Unit) {
+        val view = webView ?: return done()
+        view.evaluateJavascript(PipScript.VIDEO_POINT) { raw ->
+            val m = Regex("^(-?\\d+),(-?\\d+) ").find(raw?.trim('"') ?: "")
+            val x = m?.groupValues?.get(1)?.toFloatOrNull()
+            val y = m?.groupValues?.get(2)?.toFloatOrNull()
+            if (x != null && y != null && x >= 0 && y >= 0 && x <= view.width && y <= view.height) {
+                Trace.log("FS", "reveal $x,$y")
+                touch(view, x, y)
+            } else Trace.log("FS", "reveal none")
+            done()
+        }
     }
 
     // The small window closed by the expand tap (DECISIONS.md 274): the page's own full-screen button is found and touched with a
