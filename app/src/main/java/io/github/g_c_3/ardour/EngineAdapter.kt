@@ -195,7 +195,7 @@ object EngineAdapter {
                 Trace.log("ENGINE", "element hiding site script refused")
             }
         }
-        try {
+        if (!Prefs.get(view.context, Prefs.DIAG_NO_VIDEO_ADS)) try {
             handlers.add(WebViewCompat.addDocumentStartJavaScript(view, VideoAds.script(view.context), VideoAds.ORIGINS))
         } catch (_: IllegalArgumentException) {
             // The origin rule was refused; YouTube shows its video ads.
@@ -760,7 +760,7 @@ object EngineAdapter {
         val r = SiteRules.pageFor(view.context, host)
         pageRules[view] = r
         val c = view.context
-        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)}")
+        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)}")
     }
 
     // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the

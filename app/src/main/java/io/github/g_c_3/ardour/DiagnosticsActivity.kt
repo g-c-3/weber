@@ -76,6 +76,20 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.DIAG_NO_DESKTOP_SCRIPT, !Prefs.get(ctx, Prefs.DIAG_NO_DESKTOP_SCRIPT))
             script.text = scriptLabel()
         }
+        fun ytHidingLabel() = if (Prefs.get(ctx, Prefs.DIAG_YT_HIDING)) "Element hiding on YouTube: on" else "Element hiding on YouTube: off"
+        val ytHiding = Ui.secondaryButton(ctx, ytHidingLabel())
+        ytHiding.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_YT_HIDING, !Prefs.get(ctx, Prefs.DIAG_YT_HIDING))
+            ytHiding.text = ytHidingLabel()
+            EngineAdapter.refreshHiding()
+        }
+        fun ytAdsLabel() = if (Prefs.get(ctx, Prefs.DIAG_NO_VIDEO_ADS)) "YouTube ad data script: off" else "YouTube ad data script: on"
+        val ytAds = Ui.secondaryButton(ctx, ytAdsLabel())
+        ytAds.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_NO_VIDEO_ADS, !Prefs.get(ctx, Prefs.DIAG_NO_VIDEO_ADS))
+            ytAds.text = ytAdsLabel()
+            EngineAdapter.refreshHiding()
+        }
         return Ui.card(ctx).apply {
             addView(Ui.row(ctx, "Page load trace", "Addresses, progress, redirects and errors of the last page loads."))
             addView(status)
@@ -84,6 +98,12 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(script, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(ytHiding, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(ytAds, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
         }

@@ -93,6 +93,11 @@ object Prefs {
     // Diagnostics only (hidden card in Settings): the desktop viewport script stays off, to test the Gmail stall.
     const val DIAG_NO_DESKTOP_SCRIPT = "diag_no_desktop_script"
 
+    // Diagnostics only (DECISIONS.md 277): which of the YouTube page changes at Strong and Extreme holds videos back. The ad data
+    // script stays on unless switched off; element hiding stays off on YouTube unless switched on.
+    const val DIAG_NO_VIDEO_ADS = "diag_no_video_ads"
+    const val DIAG_YT_HIDING = "diag_youtube_hiding"
+
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
 
     // `default` applies until the user flips the switch; most switches start off.
