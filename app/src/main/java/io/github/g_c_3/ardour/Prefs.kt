@@ -97,6 +97,7 @@ object Prefs {
     // script stays on unless switched off; element hiding stays off on YouTube unless switched on.
     const val DIAG_NO_VIDEO_ADS = "diag_no_video_ads"
     const val DIAG_YT_HIDING = "diag_youtube_hiding"
+    const val DIAG_NO_STALL_RELOAD = "diag_no_stall_reload" // DECISIONS.md 280: a stuck YouTube video is loaded again once unless this is on
 
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
 
