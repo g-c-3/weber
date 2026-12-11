@@ -627,42 +627,8 @@ object EngineAdapter {
         return (host == "youtube.com" || host.endsWith(".youtube.com")) && u.path?.startsWith("/watch") == true
     }
 
-    // A YouTube video that has no data and no picture six seconds after it opened is loaded again once, as a tap on reload would
-    // (DECISIONS.md 280). The traces of 3.4.1 show requests that wait 6 to 17 s after the phone's network changed or the app was
-    // away; the owner's reload clears it. Not while a video is full screen or the small window is up, nor with the app off screen.
-    private val stallHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var stallReloadedUrl: String? = null
-
-    private fun watchStall(url: String?) {
-        stallHandler.removeCallbacksAndMessages(null)
-        if (!isWatch(url)) return
-        if (url != stallReloadedUrl) stallReloadedUrl = null
-        stallHandler.postDelayed({ checkStall(url) }, 6000)
-    }
-
-    private fun checkStall(url: String?) {
-        val view = webView ?: return
-        view.evaluateJavascript(PipScript.PROBE) { raw ->
-            val s = raw?.trim('"') ?: ""
-            val rs = Regex("rs=(\\d)").find(s)?.groupValues?.get(1)
-            val paused = Regex("paused=(\\d)").find(s)?.groupValues?.get(1)
-            val ps = Regex("ps=(\\S+)").find(s)?.groupValues?.get(1)
-            val stuck = rs == "0" && paused == "0" && (ps == "3" || ps == "-1")
-            val ctx = appContext
-            val allowed = ctx != null && !Prefs.get(ctx, Prefs.DIAG_NO_STALL_RELOAD)
-            val onScreen = view.isShown && view.hasWindowFocus() && !holdVisible && webView === view
-            if (stuck && allowed && onScreen && stallReloadedUrl != url) {
-                stallReloadedUrl = url
-                Trace.log("VIDEO", "stall nav+6s $s -> reload")
-                reload()
-            } else {
-                Trace.log("VIDEO", "stall-check nav+6s $s stuck=$stuck allowed=$allowed onScreen=$onScreen")
-            }
-        }
-    }
-
     private fun probeNav(url: String?) {
-        watchStall(url)
+        probeHandler.removeCallbacksAndMessages(null)
         if (!isWatch(url)) return
         // A video opened inside the page is no new page load: the request lines of the trace count again from here.
         resourcesLogged = 0

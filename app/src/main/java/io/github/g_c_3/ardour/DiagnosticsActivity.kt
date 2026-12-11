@@ -90,12 +90,6 @@ class DiagnosticsActivity : Activity() {
             ytAds.text = ytAdsLabel()
             EngineAdapter.refreshHiding()
         }
-        fun stallLabel() = if (Prefs.get(ctx, Prefs.DIAG_NO_STALL_RELOAD)) "Reload a stuck YouTube video: off" else "Reload a stuck YouTube video: on"
-        val stall = Ui.secondaryButton(ctx, stallLabel())
-        stall.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_NO_STALL_RELOAD, !Prefs.get(ctx, Prefs.DIAG_NO_STALL_RELOAD))
-            stall.text = stallLabel()
-        }
         return Ui.card(ctx).apply {
             addView(Ui.row(ctx, "Page load trace", "Addresses, progress, redirects and errors of the last page loads."))
             addView(status)
@@ -110,9 +104,6 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(ytAds, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(stall, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
         }
