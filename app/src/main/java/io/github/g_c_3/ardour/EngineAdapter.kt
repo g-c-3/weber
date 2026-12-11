@@ -827,7 +827,7 @@ object EngineAdapter {
         val r = SiteRules.pageFor(view.context, host)
         pageRules[view] = r
         val c = view.context
-        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, 0)}")
+        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)}")
     }
 
     // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the
@@ -1250,7 +1250,7 @@ object EngineAdapter {
                     PrivacyReport.FONTS
                 } else (Blocker.check(rules, host, request.url.toString()) ?: return null)
                 if (!font && isYtAdCheck(rules, request)) {
-                    val mode = Prefs.getInt(view.context, Prefs.DIAG_YT_AD_CHECKS, 0)
+                    val mode = Prefs.getInt(view.context, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)
                     if (mode != 0 && rules.ytAdLogged.incrementAndGet() <= 12) {
                         Trace.log("YTADS", "mode=$mode ${if (mode == 1) "answered empty" else "let through"} ${Trace.safe(request.url.toString())}")
                     }
