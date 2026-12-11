@@ -97,6 +97,8 @@ object Prefs {
     // script stays on unless switched off; element hiding stays off on YouTube unless switched on.
     const val DIAG_NO_VIDEO_ADS = "diag_no_video_ads"
     const val DIAG_YT_HIDING = "diag_youtube_hiding"
+    // DECISIONS.md 283: how two Google ad-check requests of a YouTube page are answered: 0 blocked (403), 1 answered empty and readable, 2 let through.
+    const val DIAG_YT_AD_CHECKS = "diag_yt_ad_checks"
 
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
 

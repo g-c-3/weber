@@ -60,6 +60,15 @@ if(!b)return 'novideo';
 var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-';
 return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek='+(b.seeking?1:0)+' t='+b.currentTime.toFixed(1)+' dur='+(isFinite(b.duration)?b.duration.toFixed(0):'-')+' ps='+ps;}catch(x){return 'error';}})()"""
 
+    // DECISIONS.md 283: the page video's state every 2 s after a YouTube video opens. Read-only; words and numbers only: ready state,
+    // network state, paused, time, end of the buffered range, the video's error code, whether its source is a blob, whether the
+    // player marks an ad showing, and the page player's own state number.
+    const val WATCH = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});
+if(!b)return 'novideo';
+var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-',be=0;
+try{if(b.buffered.length)be=b.buffered.end(b.buffered.length-1);}catch(x){}
+return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+b.currentTime.toFixed(1)+' buf='+be.toFixed(1)+' err='+(b.error?b.error.code:0)+' src='+(b.currentSrc?(b.currentSrc.indexOf('blob:')===0?'blob':'url'):'none')+' ad='+((pl&&pl.classList&&pl.classList.contains('ad-showing'))?1:0)+' ps='+ps;}catch(x){return 'error';}})()"""
+
     // A point on the page's video that is not its middle, in view pixels: a touch there shows the player's controls without
     // pressing its play button (DECISIONS.md 276).
     const val VIDEO_POINT = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height;if(s>a){a=s;b=v;}});

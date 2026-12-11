@@ -90,6 +90,16 @@ class DiagnosticsActivity : Activity() {
             ytAds.text = ytAdsLabel()
             EngineAdapter.refreshHiding()
         }
+        fun adChecksLabel() = when (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, 0)) {
+            1 -> "YouTube ad checks: answered empty"
+            2 -> "YouTube ad checks: let through"
+            else -> "YouTube ad checks: blocked"
+        }
+        val adChecks = Ui.secondaryButton(ctx, adChecksLabel())
+        adChecks.setOnClickListener {
+            Prefs.setInt(ctx, Prefs.DIAG_YT_AD_CHECKS, (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, 0) + 1) % 3)
+            adChecks.text = adChecksLabel()
+        }
         return Ui.card(ctx).apply {
             addView(Ui.row(ctx, "Page load trace", "Addresses, progress, redirects and errors of the last page loads."))
             addView(status)
@@ -104,6 +114,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(ytAds, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(adChecks, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
         }

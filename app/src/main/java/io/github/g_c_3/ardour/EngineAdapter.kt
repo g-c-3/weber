@@ -627,6 +627,52 @@ object EngineAdapter {
         return (host == "youtube.com" || host.endsWith(".youtube.com")) && u.path?.startsWith("/watch") == true
     }
 
+    // DECISIONS.md 283: the two requests a YouTube page makes to Google's ad hosts that the player may wait on (trace of 3.4.3: a
+    // 403 for the status script at every load, a cross-origin failure for the id request, retried every 7 to 15 s).
+    private fun isYtAdCheck(rules: PageRules, request: WebResourceRequest): Boolean {
+        if (!(rules.host == "youtube.com" || rules.host.endsWith(".youtube.com"))) return false
+        val h = request.url.host?.lowercase() ?: return false
+        val p = request.url.path ?: return false
+        return (h == "static.doubleclick.net" && p == "/instream/ad_status.js") || (h == "googleads.g.doubleclick.net" && p.startsWith("/pagead/id"))
+    }
+
+    // An empty answer the page may read: status 200 (204 to a preflight), no body, and the page's own origin allowed, so a script that
+    // asks for it gets a finished request and not a cross-origin failure.
+    private fun readableEmpty(request: WebResourceRequest): WebResourceResponse {
+        val h = HashMap<String, String>()
+        request.requestHeaders["Origin"]?.let { origin ->
+            h["Access-Control-Allow-Origin"] = origin
+            h["Access-Control-Allow-Credentials"] = "true"
+            h["Vary"] = "Origin"
+            request.requestHeaders["Access-Control-Request-Headers"]?.let { h["Access-Control-Allow-Headers"] = it }
+            if (request.method == "OPTIONS") h["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        }
+        val empty = java.io.ByteArrayInputStream(ByteArray(0))
+        if (request.method == "OPTIONS") return WebResourceResponse("text/plain", "utf-8", 204, "No Content", h, empty)
+        val script = request.url.path?.endsWith(".js") == true
+        return WebResourceResponse(if (script) "application/javascript" else "text/plain", "utf-8", 200, "OK", h, empty)
+    }
+
+    // DECISIONS.md 283: while a YouTube video sits at the start, its state is written down every 2 s for 30 s. A new video (a changed
+    // `v` value) starts the series again; a page start resets it so a reload does too. Read-only.
+    private val watchHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var watchId: String? = null
+
+    private fun watchNav(url: String?) {
+        if (url == null || !isWatch(url)) {
+            watchHandler.removeCallbacksAndMessages(null)
+            watchId = null
+            return
+        }
+        val id = try { android.net.Uri.parse(url).getQueryParameter("v") } catch (e: Exception) { null } ?: return
+        if (id == watchId) return
+        watchId = id
+        watchHandler.removeCallbacksAndMessages(null)
+        for (s in 2..30 step 2) {
+            watchHandler.postDelayed({ webView?.evaluateJavascript(PipScript.WATCH) { Trace.log("VIDEO", "watch+${s}s ${it?.trim('"')}") } }, s * 1000L)
+        }
+    }
+
     private fun probeNav(url: String?) {
         probeHandler.removeCallbacksAndMessages(null)
         if (!isWatch(url)) return
@@ -765,7 +811,7 @@ object EngineAdapter {
         val r = SiteRules.pageFor(view.context, host)
         pageRules[view] = r
         val c = view.context
-        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)}")
+        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, 0)}")
     }
 
     // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the
@@ -1187,6 +1233,14 @@ object EngineAdapter {
                     rules.fontsStopped.incrementAndGet()
                     PrivacyReport.FONTS
                 } else (Blocker.check(rules, host, request.url.toString()) ?: return null)
+                if (!font && isYtAdCheck(rules, request)) {
+                    val mode = Prefs.getInt(view.context, Prefs.DIAG_YT_AD_CHECKS, 0)
+                    if (mode != 0 && rules.ytAdLogged.incrementAndGet() <= 12) {
+                        Trace.log("YTADS", "mode=$mode ${if (mode == 1) "answered empty" else "let through"} ${Trace.safe(request.url.toString())}")
+                    }
+                    if (mode == 2) return null
+                    if (mode == 1) return readableEmpty(request)
+                }
                 if (countable(view)) PrivacyReport.stopped(hit, host)
                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
@@ -1194,6 +1248,7 @@ object EngineAdapter {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 applySaver(view, url)
                 releaseHold(view, "started")
+                if (view === webView) watchId = null
                 WebBridge.stopSpeaking(view)
                 if (view === webView) Listen.stop()
                 // Only web pages count as loading; an address handed to another app must not leave the bar running.
@@ -1308,6 +1363,7 @@ object EngineAdapter {
                 record(view)
                 if (view !== webView) return
                 probeNav(url)
+                watchNav(url)
                 listener.onPage(url, view.canGoBack(), view.canGoForward())
             }
 

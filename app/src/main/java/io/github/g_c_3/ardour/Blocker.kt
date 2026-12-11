@@ -15,6 +15,7 @@ class PageRules(
     val fontsSeen = AtomicInteger()
     val adsStopped = AtomicInteger()
     val trackersStopped = AtomicInteger()
+    val ytAdLogged = AtomicInteger()
 }
 
 // Request blocking by host (DECISIONS.md 189). The host lists in assets/blocklists come from EasyList and EasyPrivacy
