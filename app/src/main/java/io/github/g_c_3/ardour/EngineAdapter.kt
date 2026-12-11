@@ -657,6 +657,8 @@ object EngineAdapter {
     // `v` value) starts the series again; a page start resets it so a reload does too. Read-only.
     private val watchHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var watchId: String? = null
+    // DECISIONS.md 284: the newest video request start (page ms) already written; the page keeps its timing entries across videos.
+    private var timingSeen = 0L
 
     private fun watchNav(url: String?) {
         if (url == null || !isWatch(url)) {
@@ -669,7 +671,21 @@ object EngineAdapter {
         watchId = id
         watchHandler.removeCallbacksAndMessages(null)
         for (s in 2..30 step 2) {
-            watchHandler.postDelayed({ webView?.evaluateJavascript(PipScript.WATCH) { Trace.log("VIDEO", "watch+${s}s ${it?.trim('"')}") } }, s * 1000L)
+            watchHandler.postDelayed({
+                webView?.evaluateJavascript(PipScript.WATCH) { Trace.log("VIDEO", "watch+${s}s ${it?.trim('"')}") }
+                webView?.evaluateJavascript(PipScript.timing(timingSeen)) { raw ->
+                    val parts = raw?.trim('"')?.split("|") ?: return@evaluateJavascript
+                    if (parts.size != 3) return@evaluateJavascript
+                    val entries = parts[2]
+                    if (entries.isNotEmpty()) {
+                        val newest = entries.split(";").mapNotNull { e -> e.split(",").firstOrNull()?.toLongOrNull() }.maxOrNull()
+                        if (newest != null && newest > timingSeen) timingSeen = newest
+                        Trace.log("VIDEO", "timing+${s}s now=${parts[0]} n=${parts[1]} start,ms,bytes,proto $entries")
+                    } else if (s == 30) {
+                        Trace.log("VIDEO", "timing+${s}s now=${parts[0]} n=${parts[1]} none new")
+                    }
+                }
+            }, s * 1000L)
         }
     }
 
@@ -1248,7 +1264,7 @@ object EngineAdapter {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 applySaver(view, url)
                 releaseHold(view, "started")
-                if (view === webView) watchId = null
+                if (view === webView) { watchId = null; timingSeen = 0L }
                 WebBridge.stopSpeaking(view)
                 if (view === webView) Listen.stop()
                 // Only web pages count as loading; an address handed to another app must not leave the bar running.
