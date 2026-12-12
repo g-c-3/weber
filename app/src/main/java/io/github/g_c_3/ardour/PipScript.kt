@@ -69,12 +69,13 @@ var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState=
 try{if(b.buffered.length)be=b.buffered.end(b.buffered.length-1);}catch(x){}
 return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+b.currentTime.toFixed(1)+' buf='+be.toFixed(1)+' err='+(b.error?b.error.code:0)+' src='+(b.currentSrc?(b.currentSrc.indexOf('blob:')===0?'blob':'url'):'none')+' ad='+((pl&&pl.classList&&pl.classList.contains('ad-showing'))?1:0)+' ps='+ps;}catch(x){return 'error';}})()"""
 
-    // DECISIONS.md 284: the page's own request timing of the video data requests (the address contains `/videoplayback`) that
-    // started after `min` ms and are finished (an aborted one is listed too). Words and numbers only, no address: the page clock in
-    // ms, the count of timing entries the page holds (250 is the default limit), then per request: start ms, duration ms, bytes,
-    // protocol (the page may hide the last two for another origin). Read-only.
+    // DECISIONS.md 284, 291: the page's own request timing of the video data requests (the address contains `/videoplayback`) that
+    // started after `min` ms and are finished (an aborted one is listed too). Words and numbers, and the server's host name only
+    // (never the path or query): the page clock in ms, the count of timing entries the page holds (250 is the default limit), then
+    // per request: start ms, duration ms, bytes, protocol (the page may hide the last two for another origin), host name (letters,
+    // digits, dots and hyphens, 60 characters at most). Read-only.
     fun timing(min: Long) = """(function(m){try{var a=performance.getEntriesByType('resource'),o=[];
-for(var i=0;i<a.length;i++){var e=a[i];if(e.name.indexOf('/videoplayback')>0&&Math.round(e.startTime)>m)o.push(Math.round(e.startTime)+','+Math.round(e.duration)+','+(e.transferSize||0)+','+(e.nextHopProtocol||'-'));}
+for(var i=0;i<a.length;i++){var e=a[i];if(e.name.indexOf('/videoplayback')>0&&Math.round(e.startTime)>m)o.push(Math.round(e.startTime)+','+Math.round(e.duration)+','+(e.transferSize||0)+','+(e.nextHopProtocol||'-')+','+String(e.name.split('/')[2]||'-').replace(/[^a-zA-Z0-9.-]/g,'').slice(0,60));}
 return Math.round(performance.now())+'|'+a.length+'|'+o.slice(-8).join(';');}catch(x){return 'error';}})($min)"""
 
     // A point on the page's video that is not its middle, in view pixels: a touch there shows the player's controls without

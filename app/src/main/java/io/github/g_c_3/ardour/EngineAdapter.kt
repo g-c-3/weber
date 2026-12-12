@@ -680,7 +680,7 @@ object EngineAdapter {
                     if (entries.isNotEmpty()) {
                         val newest = entries.split(";").mapNotNull { e -> e.split(",").firstOrNull()?.toLongOrNull() }.maxOrNull()
                         if (newest != null && newest > timingSeen) timingSeen = newest
-                        Trace.log("VIDEO", "timing+${s}s now=${parts[0]} n=${parts[1]} start,ms,bytes,proto $entries")
+                        Trace.log("VIDEO", "timing+${s}s now=${parts[0]} n=${parts[1]} start,ms,bytes,proto,host $entries")
                     } else if (s == 30) {
                         Trace.log("VIDEO", "timing+${s}s now=${parts[0]} n=${parts[1]} none new")
                     }
