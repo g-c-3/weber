@@ -100,6 +100,12 @@ class DiagnosticsActivity : Activity() {
             Prefs.setInt(ctx, Prefs.DIAG_YT_AD_CHECKS, (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT) + 1) % 3)
             adChecks.text = adChecksLabel()
         }
+        fun nudgeLabel() = if (Prefs.get(ctx, Prefs.DIAG_YT_NUDGE)) "Nudge a stalled video: on" else "Nudge a stalled video: off"
+        val nudge = Ui.secondaryButton(ctx, nudgeLabel())
+        nudge.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_YT_NUDGE, !Prefs.get(ctx, Prefs.DIAG_YT_NUDGE))
+            nudge.text = nudgeLabel()
+        }
         return Ui.card(ctx).apply {
             addView(Ui.row(ctx, "Page load trace", "Addresses, progress, redirects and errors of the last page loads."))
             addView(status)
@@ -117,6 +123,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(adChecks, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(nudge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
         }
