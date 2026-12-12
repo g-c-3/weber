@@ -69,11 +69,6 @@ var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState=
 try{if(b.buffered.length)be=b.buffered.end(b.buffered.length-1);}catch(x){}
 return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+b.currentTime.toFixed(1)+' buf='+be.toFixed(1)+' err='+(b.error?b.error.code:0)+' src='+(b.currentSrc?(b.currentSrc.indexOf('blob:')===0?'blob':'url'):'none')+' ad='+((pl&&pl.classList&&pl.classList.contains('ad-showing'))?1:0)+' ps='+ps;}catch(x){return 'error';}})()"""
 
-    // DECISIONS.md 288: asks the page's own player to seek 0.1 s ahead of its current time; the player then drops its pending video
-    // request and sends a new one. Returns a word: seek, noplayer or error.
-    const val NUDGE = """(function(){try{var p=document.getElementById('movie_player');if(!p||typeof p.seekTo!=='function')return 'noplayer';
-var t=(typeof p.getCurrentTime==='function')?p.getCurrentTime():0;p.seekTo(t+0.1,true);return 'seek';}catch(x){return 'error';}})()"""
-
     // DECISIONS.md 284: the page's own request timing of the video data requests (the address contains `/videoplayback`) that
     // started after `min` ms and are finished (an aborted one is listed too). Words and numbers only, no address: the page clock in
     // ms, the count of timing entries the page holds (250 is the default limit), then per request: start ms, duration ms, bytes,

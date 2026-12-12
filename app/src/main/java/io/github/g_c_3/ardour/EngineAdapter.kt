@@ -672,16 +672,7 @@ object EngineAdapter {
         watchHandler.removeCallbacksAndMessages(null)
         for (s in 2..30 step 2) {
             watchHandler.postDelayed({
-                webView?.evaluateJavascript(PipScript.WATCH) { raw ->
-                    val r = raw?.trim('"') ?: ""
-                    Trace.log("VIDEO", "watch+${s}s $r")
-                    val c = webView?.context
-                    // DECISIONS.md 288: once at 6 s and once at 14 s, only for the video of this series, with no data and no ad showing.
-                    if (c != null && (s == 6 || s == 14) && watchId == id && Prefs.get(c, Prefs.DIAG_YT_NUDGE) &&
-                        r.contains("rs=0 ") && r.contains("buf=0.0") && r.contains("ad=0") && r.contains("ps=3")) {
-                        webView?.evaluateJavascript(PipScript.NUDGE) { res -> Trace.log("VIDEO", "nudge+${s}s ${res?.trim('"')}") }
-                    }
-                }
+                webView?.evaluateJavascript(PipScript.WATCH) { Trace.log("VIDEO", "watch+${s}s ${it?.trim('"')}") }
                 webView?.evaluateJavascript(PipScript.timing(timingSeen)) { raw ->
                     val parts = raw?.trim('"')?.split("|") ?: return@evaluateJavascript
                     if (parts.size != 3) return@evaluateJavascript
@@ -836,7 +827,7 @@ object EngineAdapter {
         val r = SiteRules.pageFor(view.context, host)
         pageRules[view] = r
         val c = view.context
-        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)} nudge=${if (Prefs.get(c, Prefs.DIAG_YT_NUDGE)) 1 else 0}")
+        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)}")
     }
 
     // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the

@@ -101,8 +101,6 @@ object Prefs {
     // 2 let through (the default since 3.4.6). The key changed with the default, so a value stored by the test builds is not read.
     const val DIAG_YT_AD_CHECKS = "diag_yt_ad_checks_2"
     const val YT_AD_CHECKS_DEFAULT = 2
-    // DECISIONS.md 288: ask the page player to seek when a YouTube video shows no data for 6 s (off by default).
-    const val DIAG_YT_NUDGE = "diag_yt_nudge"
 
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
 
