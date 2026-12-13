@@ -1201,7 +1201,8 @@ object EngineAdapter {
                         if (countable(view)) PrivacyReport.linkCleaned()
                         listener.onNavigate(cleaned.url)
                         navPending = true
-                        view.loadUrl(cleaned.url)
+                        // Posted, not nested: two native crashes (a trap in the engine) came from this load inside the callback.
+                        view.post { view.loadUrl(cleaned.url) }
                         return true
                     }
                 }
