@@ -823,11 +823,48 @@ object EngineAdapter {
     // The ad and tracker switches of the page a main-frame address opens (DECISIONS.md 224). Set when the engine asks for the
     // address and again when it reports the navigation, so a redirect to another host (a link through the search page, then
     // the site's own address) is judged by the host it lands on. The request callback does not run for a redirect target.
+    // YouTube video changes (DECISIONS.md 294; two Diagnostics switches, both off by default).
+    // Fresh load per video: a change of the watch address inside a YouTube page (it has no page start of its own) is loaded again
+    // as a page of its own, after the callback returns, once per video id. Sound on start: for YouTube pages only, the engine's
+    // rule that media needs a tap to play is lifted (WebSettings.setMediaPlaybackRequiresUserGesture, default true) at page start.
+    private var ytLastId: String? = null
+    private var ytFreshId: String? = null
+    private var ytOnPage = false
+
+    private fun isYoutubeHost(host: String?) = host == "m.youtube.com" || host == "www.youtube.com" || host == "youtube.com"
+
+    private fun ytVideoId(url: String?): String? {
+        if (url == null) return null
+        val u = android.net.Uri.parse(url)
+        if (!isYoutubeHost(u.host?.lowercase()) || u.path != "/watch") return null
+        return u.getQueryParameter("v")
+    }
+
+    private fun applyAutoplay(view: WebView, url: String?) {
+        val yt = isYoutubeHost(try { android.net.Uri.parse(url).host?.lowercase() } catch (_: Exception) { null })
+        view.settings.mediaPlaybackRequiresUserGesture = !(yt && Prefs.get(view.context, Prefs.DIAG_YT_SOUND))
+    }
+
+    private fun noteYtVideo(view: WebView, url: String?, started: Boolean) {
+        val id = ytVideoId(url)
+        if (started) {
+            ytOnPage = isYoutubeHost(try { android.net.Uri.parse(url).host?.lowercase() } catch (_: Exception) { null })
+            ytLastId = id
+            return
+        }
+        if (!ytOnPage || id == null || id == ytLastId) return
+        ytLastId = id
+        if (ytFreshId == id || !Prefs.get(view.context, Prefs.DIAG_YT_FRESH)) return
+        ytFreshId = id
+        Trace.log("YTFRESH", "load again ${Trace.safe(url)}")
+        view.post { view.loadUrl(url!!) }
+    }
+
     private fun applyPageRules(view: WebView, host: String) {
         val r = SiteRules.pageFor(view.context, host)
         pageRules[view] = r
         val c = view.context
-        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)}")
+        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)} ytTimers=${Prefs.get(c, Prefs.DIAG_YT_TIMERS)} ytFresh=${Prefs.get(c, Prefs.DIAG_YT_FRESH)} ytSound=${Prefs.get(c, Prefs.DIAG_YT_SOUND)}")
     }
 
     // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the
@@ -1264,6 +1301,7 @@ object EngineAdapter {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 applySaver(view, url)
+                applyAutoplay(view, url)
                 releaseHold(view, "started")
                 if (view === webView) { watchId = null; timingSeen = 0L }
                 WebBridge.stopSpeaking(view)
@@ -1279,6 +1317,7 @@ object EngineAdapter {
                     return
                 }
                 Trace.log("STARTED", "${Trace.safe(url)} back=${view.canGoBack()}")
+                noteYtVideo(view, url, true)
                 navPending = false
                 startedAt = SystemClock.uptimeMillis()
                 httpErrorsLogged = 0
@@ -1382,6 +1421,7 @@ object EngineAdapter {
                 probeNav(url)
                 watchNav(url)
                 listener.onPage(url, view.canGoBack(), view.canGoForward())
+                noteYtVideo(view, url, false)
             }
 
             // Renderer ended: drop the view and let the app build a new one; returning false would end the app.

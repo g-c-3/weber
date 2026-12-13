@@ -100,6 +100,23 @@ class DiagnosticsActivity : Activity() {
             Prefs.setInt(ctx, Prefs.DIAG_YT_AD_CHECKS, (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT) + 1) % 3)
             adChecks.text = adChecksLabel()
         }
+        fun toggleLabel(name: String, key: String) = if (Prefs.get(ctx, key)) "$name: on" else "$name: off"
+        val ytTimers = Ui.secondaryButton(ctx, toggleLabel("YouTube delay shortener", Prefs.DIAG_YT_TIMERS))
+        ytTimers.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_YT_TIMERS, !Prefs.get(ctx, Prefs.DIAG_YT_TIMERS))
+            ytTimers.text = toggleLabel("YouTube delay shortener", Prefs.DIAG_YT_TIMERS)
+            EngineAdapter.refreshHiding()
+        }
+        val ytFresh = Ui.secondaryButton(ctx, toggleLabel("YouTube fresh load per video", Prefs.DIAG_YT_FRESH))
+        ytFresh.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_YT_FRESH, !Prefs.get(ctx, Prefs.DIAG_YT_FRESH))
+            ytFresh.text = toggleLabel("YouTube fresh load per video", Prefs.DIAG_YT_FRESH)
+        }
+        val ytSound = Ui.secondaryButton(ctx, toggleLabel("YouTube sound on start", Prefs.DIAG_YT_SOUND))
+        ytSound.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_YT_SOUND, !Prefs.get(ctx, Prefs.DIAG_YT_SOUND))
+            ytSound.text = toggleLabel("YouTube sound on start", Prefs.DIAG_YT_SOUND)
+        }
         return Ui.card(ctx).apply {
             addView(Ui.row(ctx, "Page load trace", "Addresses, progress, redirects and errors of the last page loads."))
             addView(status)
@@ -119,6 +136,11 @@ class DiagnosticsActivity : Activity() {
             addView(adChecks, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
+            for (b in listOf(ytTimers, ytFresh, ytSound)) {
+                addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = Ui.dp(ctx, 8)
+                })
+            }
         }
     }
 

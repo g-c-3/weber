@@ -67,7 +67,7 @@ return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek
 if(!b)return 'novideo';
 var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-',be=0;
 try{if(b.buffered.length)be=b.buffered.end(b.buffered.length-1);}catch(x){}
-return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+b.currentTime.toFixed(1)+' buf='+be.toFixed(1)+' err='+(b.error?b.error.code:0)+' src='+(b.currentSrc?(b.currentSrc.indexOf('blob:')===0?'blob':'url'):'none')+' ad='+((pl&&pl.classList&&pl.classList.contains('ad-showing'))?1:0)+' ps='+ps;}catch(x){return 'error';}})()"""
+return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+b.currentTime.toFixed(1)+' buf='+be.toFixed(1)+' err='+(b.error?b.error.code:0)+' src='+(b.currentSrc?(b.currentSrc.indexOf('blob:')===0?'blob':'url'):'none')+' ad='+((pl&&pl.classList&&pl.classList.contains('ad-showing'))?1:0)+' ps='+ps+' tb='+(window.__ardT|0);}catch(x){return 'error';}})()"""
 
     // DECISIONS.md 284, 291: the page's own request timing of the video data requests (the address contains `/videoplayback`) that
     // started after `min` ms and are finished (an aborted one is listed too). Words and numbers, and the server's host name only

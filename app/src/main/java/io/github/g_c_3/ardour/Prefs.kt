@@ -100,6 +100,9 @@ object Prefs {
     // DECISIONS.md 283, 285: how two Google ad-check requests of a YouTube page are answered: 0 blocked (403), 1 answered empty and readable,
     // 2 let through (the default since 3.4.6). The key changed with the default, so a value stored by the test builds is not read.
     const val DIAG_YT_AD_CHECKS = "diag_yt_ad_checks_2"
+    const val DIAG_YT_TIMERS = "diag_yt_timers"
+    const val DIAG_YT_FRESH = "diag_yt_fresh"
+    const val DIAG_YT_SOUND = "diag_yt_sound"
     const val YT_AD_CHECKS_DEFAULT = 2
 
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
