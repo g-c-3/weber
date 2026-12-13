@@ -88,10 +88,15 @@ object CrashLog {
                 }
                 val reasons = exits.groupingBy { it.reason }.eachCount().entries.joinToString(", ") { "${it.key}x${it.value}" }
                 val oldest = exits.minOfOrNull { it.timestamp }
+                // One line per record (newest first) so a crash filed under another reason code shows: time, reason, status, process id, note.
+                val detail = exits.joinToString("\n") {
+                    "  ${stamp(it.timestamp)} reason ${it.reason} status ${it.status} pid ${it.pid} note " +
+                        Trace.scrub(it.description ?: "none").take(60)
+                }
                 writeReadStatus(
                     context,
                     "${exits.size} records" + (oldest?.let { ", back to ${stamp(it)}" } ?: "") +
-                        ", reasons (code x count) $reasons; crashes found $found, new records $written",
+                        ", reasons (code x count) $reasons; crashes found $found, new records $written\n$detail",
                 )
             } catch (e: Throwable) {
                 // Reading the system's record must never stop the app; the status line says it failed.
