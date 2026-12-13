@@ -18,7 +18,8 @@ object CrashLog {
     private const val FRAMES = 40
     private const val CAUSES = 4
     private const val EVENTS = 60
-    private const val EXITS = 10
+    private const val EXITS = 0 // 0 = every record the system keeps
+    private val CRASH_SIGNALS = intArrayOf(4, 5, 6, 7, 8, 11)
     private var installed = false
 
     fun install(context: Context) {
@@ -42,17 +43,31 @@ object CrashLog {
     // one handled becomes a record of its own: time, signal, process and the system's short note. No stack, no page address and
     // no page events (the trace lives in memory and ended with the process). Local only: nothing is sent, no permission is needed.
     private fun noteNativeCrashes(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            writeReadStatus(context, "not read: needs Android 11 or newer")
+            return
+        }
         Thread {
             try {
                 val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-                val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, EXITS) ?: return@Thread
+                val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, EXITS)
+                if (exits == null) {
+                    writeReadStatus(context, "the system returned no list")
+                    return@Thread
+                }
                 val dir = folder(context)
                 val seenFile = File(dir, "native-seen.txt")
                 val seen = try { seenFile.readText().trim().toLong() } catch (_: Exception) { 0L }
                 var newest = seen
+                var found = 0
+                var written = 0
                 for (exit in exits) {
-                    if (exit.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE || exit.timestamp <= seen) continue
+                    // A crash signal reported as a plain signal counts too (4 ill, 5 trap, 6 abort, 7 bus, 8 fpe, 11 segv).
+                    val crashSignal = exit.reason == android.app.ApplicationExitInfo.REASON_SIGNALED && exit.status in CRASH_SIGNALS
+                    if (exit.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE && !crashSignal) continue
+                    found++
+                    if (exit.timestamp <= seen) continue
+                    written++
                     newest = maxOf(newest, exit.timestamp)
                     val b = StringBuilder()
                     b.append("Time: ").append(stamp(exit.timestamp)).append('\n')
@@ -71,13 +86,32 @@ object CrashLog {
                     seenFile.writeText(newest.toString())
                     for (old in files(context).drop(KEEP)) old.delete()
                 }
-            } catch (_: Throwable) {
-                // Reading the system's record must never stop the app.
+                val reasons = exits.groupingBy { it.reason }.eachCount().entries.joinToString(", ") { "${it.key}x${it.value}" }
+                val oldest = exits.minOfOrNull { it.timestamp }
+                writeReadStatus(
+                    context,
+                    "${exits.size} records" + (oldest?.let { ", back to ${stamp(it)}" } ?: "") +
+                        ", reasons (code x count) $reasons; crashes found $found, new records $written",
+                )
+            } catch (e: Throwable) {
+                // Reading the system's record must never stop the app; the status line says it failed.
+                writeReadStatus(context, "failed (${e.javaClass.simpleName})")
             }
         }.start()
     }
 
     private fun folder(context: Context) = File(context.filesDir, "crash")
+
+    // One line, rewritten at every start: what the read of the system's exit records found (shown at the top of the saved log).
+    private fun writeReadStatus(context: Context, text: String) {
+        try {
+            val dir = folder(context)
+            dir.mkdirs()
+            File(dir, "exit-read.txt").writeText("Read at ${stamp()}: $text\n", Charsets.UTF_8)
+        } catch (_: Throwable) {
+            // Nothing to do: this line is only a help.
+        }
+    }
 
     private fun files(context: Context): List<File> =
         (folder(context).listFiles { f -> f.name.startsWith("crash-") && f.name.endsWith(".txt") } ?: emptyArray())
@@ -150,6 +184,8 @@ object CrashLog {
 
     fun render(context: Context): String {
         val b = StringBuilder("CRASHLOG.md\n")
+        val status = try { File(folder(context), "exit-read.txt").readText(Charsets.UTF_8).trim() } catch (_: Exception) { "not read yet" }
+        b.append("\nExit records: ").append(status).append('\n')
         val all = files(context)
         if (all.isEmpty()) b.append("\nNo crash recorded. App works fine.\n")
         for ((i, f) in all.withIndex()) {
