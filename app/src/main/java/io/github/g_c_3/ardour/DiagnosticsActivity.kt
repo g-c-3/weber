@@ -142,7 +142,7 @@ class DiagnosticsActivity : Activity() {
             addView(clear, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 6) })
         }
         return Ui.card(ctx).apply {
-            addView(Ui.row(ctx, "Crash log", "Errors that ended the app, with the last page load events."))
+            addView(Ui.row(ctx, "Crash log", "Errors that ended the app, with the last page load events. The engine's own crashes are noted without a stack."))
             addView(status)
             addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Ui.dp(ctx, 12)

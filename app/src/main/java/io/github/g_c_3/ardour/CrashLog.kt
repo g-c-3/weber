@@ -11,12 +11,14 @@ import java.util.Locale
 // private folder of the app (version, phone, error type and place, the last page load events). It stays there until the
 // owner taps Save in Settings > Diagnostics, which writes one text file to Downloads. Never sent anywhere. The file's first
 // line names CRASHLOG.md in the docs repository, which explains how to read it (DECISIONS.md 109). Not covered:
-// the engine's own process (Trace shows RENDERER), the system killing the app, and freezes.
+// the engine's own process (Trace shows RENDERER), the system killing the app, and freezes. A native crash of the app's
+// process (the engine trapping inside it) is added at the next start from the system's exit records (DECISIONS.md 293).
 object CrashLog {
     private const val KEEP = 5
     private const val FRAMES = 40
     private const val CAUSES = 4
     private const val EVENTS = 60
+    private const val EXITS = 10
     private var installed = false
 
     fun install(context: Context) {
@@ -32,6 +34,47 @@ object CrashLog {
             }
             previous?.uncaughtException(thread, error)
         }
+        noteNativeCrashes(app)
+    }
+
+    // Native crashes (DECISIONS.md 293): on Android 11 and newer the system keeps a short record of how each earlier process of
+    // the app ended. At start the native crashes among them are read once, in the background, and each one newer than the last
+    // one handled becomes a record of its own: time, signal, process and the system's short note. No stack, no page address and
+    // no page events (the trace lives in memory and ended with the process). Local only: nothing is sent, no permission is needed.
+    private fun noteNativeCrashes(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        Thread {
+            try {
+                val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, EXITS) ?: return@Thread
+                val dir = folder(context)
+                val seenFile = File(dir, "native-seen.txt")
+                val seen = try { seenFile.readText().trim().toLong() } catch (_: Exception) { 0L }
+                var newest = seen
+                for (exit in exits) {
+                    if (exit.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE || exit.timestamp <= seen) continue
+                    newest = maxOf(newest, exit.timestamp)
+                    val b = StringBuilder()
+                    b.append("Time: ").append(stamp(exit.timestamp)).append('\n')
+                    b.append("Ardour ").append(versionName(context)).append(" (read at a later start; the version that crashed is not recorded)\n")
+                    b.append("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
+                    b.append("WebView: ").append(try { EngineAdapter.webViewVersion(context) ?: "not found" } catch (_: Throwable) { "unknown" }).append('\n')
+                    b.append("Exit: native crash (signal ${exit.status})\n")
+                    b.append("Process: ${exit.processName}, id ${exit.pid}\n")
+                    b.append("System note: ").append(exit.description?.let { Trace.scrub(it) } ?: "none").append('\n')
+                    b.append("No stack and no page events: the system gives none here, and the trace ended with the process.\n")
+                    dir.mkdirs()
+                    File(dir, "crash-${exit.timestamp}.txt").writeText(b.toString(), Charsets.UTF_8)
+                }
+                if (newest > seen) {
+                    dir.mkdirs()
+                    seenFile.writeText(newest.toString())
+                    for (old in files(context).drop(KEEP)) old.delete()
+                }
+            } catch (_: Throwable) {
+                // Reading the system's record must never stop the app.
+            }
+        }.start()
     }
 
     private fun folder(context: Context) = File(context.filesDir, "crash")
@@ -95,7 +138,12 @@ object CrashLog {
         } catch (_: Exception) {
             null
         }
-        val type = first?.substringBefore(':')?.substringAfterLast('.') ?: "error"
+        val isNative = try {
+            newest.useLines { lines -> lines.take(10).any { it.startsWith("Exit: native crash") } }
+        } catch (_: Exception) {
+            false
+        }
+        val type = if (isNative) "native crash" else first?.substringBefore(':')?.substringAfterLast('.') ?: "error"
         val time = stamp(newest.name.removePrefix("crash-").removeSuffix(".txt").toLongOrNull() ?: newest.lastModified())
         return "${all.size} recorded. Last: $type, $time."
     }
