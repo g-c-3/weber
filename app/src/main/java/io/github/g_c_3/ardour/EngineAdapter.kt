@@ -675,7 +675,7 @@ object EngineAdapter {
             watchHandler.postDelayed({
                 // DECISIONS.md 295: unmute once, only with the Diagnostics switch "YouTube sound on start" on; the result is traced.
                 val wv = webView
-                if (s <= 8 && !unmuteDone && wv != null && Prefs.get(wv.context, Prefs.DIAG_YT_SOUND)) {
+                if (s <= 8 && !unmuteDone && wv != null && Prefs.ytSound(wv.context)) {
                     wv.evaluateJavascript(PipScript.UNMUTE) { raw ->
                         val um = raw?.trim('"') ?: ""
                         if (um != "novideo" && um != "") {
@@ -854,7 +854,7 @@ object EngineAdapter {
 
     private fun applyAutoplay(view: WebView, url: String?) {
         val yt = isYoutubeHost(try { android.net.Uri.parse(url).host?.lowercase() } catch (_: Exception) { null })
-        view.settings.mediaPlaybackRequiresUserGesture = !(yt && Prefs.get(view.context, Prefs.DIAG_YT_SOUND))
+        view.settings.mediaPlaybackRequiresUserGesture = !(yt && Prefs.ytSound(view.context))
     }
 
     private fun noteYtVideo(view: WebView, url: String?, started: Boolean) {
@@ -866,7 +866,7 @@ object EngineAdapter {
         }
         if (!ytOnPage || id == null || id == ytLastId) return
         ytLastId = id
-        if (ytFreshId == id || !Prefs.get(view.context, Prefs.DIAG_YT_FRESH)) return
+        if (ytFreshId == id || !Prefs.ytFresh(view.context)) return
         ytFreshId = id
         Trace.log("YTFRESH", "load again ${Trace.safe(url)}")
         view.post { view.loadUrl(url!!) }
@@ -876,7 +876,7 @@ object EngineAdapter {
         val r = SiteRules.pageFor(view.context, host)
         pageRules[view] = r
         val c = view.context
-        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)} ytTimers=${Prefs.get(c, Prefs.DIAG_YT_TIMERS)} ytFresh=${Prefs.get(c, Prefs.DIAG_YT_FRESH)} ytSound=${Prefs.get(c, Prefs.DIAG_YT_SOUND)}")
+        Trace.log("RULES", "$host ads=${SiteRules.effective(c, host, SiteRules.ADS)} level=${SiteRules.effective(c, host, SiteRules.ADS_LEVEL)} videoAds=${ElementHiding.mode(c, host)} ytHiding=${Prefs.get(c, Prefs.DIAG_YT_HIDING)} ytScriptOff=${Prefs.get(c, Prefs.DIAG_NO_VIDEO_ADS)} adChecks=${Prefs.getInt(c, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)} ytTimers=${Prefs.ytTimerMode(c)} timerA=${Prefs.ytTimerA(c)} timerB=${Prefs.ytTimerB(c)} ytFresh=${Prefs.ytFresh(c)} ytSound=${Prefs.ytSound(c)}")
     }
 
     // Data saver (DECISIONS.md 256): Block images is a view setting, so it is set here on the main thread at each page start, for the

@@ -45,6 +45,8 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         dangerConfirm: Boolean = false,
         infoOnly: Boolean = false,
         field: String? = null,
+        fieldHint: String = "example.com",
+        fieldNumeric: Boolean = false,
         onConfirm: (List<Boolean>) -> Unit,
     ) {
         if (backdrop != null) return
@@ -83,8 +85,9 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
                 textSize = 16f
                 setTextColor(Ui.INK)
                 setHintTextColor(Ui.MUTED)
-                hint = "example.com"
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                hint = fieldHint
+                inputType = if (fieldNumeric) android.text.InputType.TYPE_CLASS_NUMBER
+                else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                 background = GradientDrawable().apply {
                     setColor(Ui.PAPER)

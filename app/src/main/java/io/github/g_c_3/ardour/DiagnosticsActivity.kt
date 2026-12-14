@@ -11,6 +11,8 @@ import android.widget.ScrollView
 // Settings > Diagnostics (DECISIONS.md 145): the page load trace (84) and the crash log (103), each written to
 // Downloads only on a tap.
 class DiagnosticsActivity : Activity() {
+    private val sheet = ConfirmSheet(this) { }
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
@@ -100,22 +102,52 @@ class DiagnosticsActivity : Activity() {
             Prefs.setInt(ctx, Prefs.DIAG_YT_AD_CHECKS, (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT) + 1) % 3)
             adChecks.text = adChecksLabel()
         }
-        fun toggleLabel(name: String, key: String) = if (Prefs.get(ctx, key)) "$name: on" else "$name: off"
-        val ytTimers = Ui.secondaryButton(ctx, toggleLabel("YouTube delay shortener", Prefs.DIAG_YT_TIMERS))
+        fun toggleLabel(name: String, on: Boolean) = if (on) "$name: on" else "$name: off"
+        // DECISIONS.md 296: the shortener is off, the two YouTube timers (5000 and 17000 ms), or two timers whose delays are typed here.
+        fun timerModeLabel() = when (Prefs.ytTimerMode(ctx)) {
+            1 -> "YouTube delay shortener: 5000 and 17000 ms"
+            2 -> "YouTube delay shortener: custom timers"
+            else -> "YouTube delay shortener: off"
+        }
+        val ytTimers = Ui.secondaryButton(ctx, timerModeLabel())
         ytTimers.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_YT_TIMERS, !Prefs.get(ctx, Prefs.DIAG_YT_TIMERS))
-            ytTimers.text = toggleLabel("YouTube delay shortener", Prefs.DIAG_YT_TIMERS)
+            Prefs.setInt(ctx, Prefs.DIAG_YT_TIMER_MODE, (Prefs.ytTimerMode(ctx) + 1) % 3)
+            ytTimers.text = timerModeLabel()
             EngineAdapter.refreshHiding()
         }
-        val ytFresh = Ui.secondaryButton(ctx, toggleLabel("YouTube fresh load per video", Prefs.DIAG_YT_FRESH))
-        ytFresh.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_YT_FRESH, !Prefs.get(ctx, Prefs.DIAG_YT_FRESH))
-            ytFresh.text = toggleLabel("YouTube fresh load per video", Prefs.DIAG_YT_FRESH)
+        fun customTimerButton(n: Int, key: String, read: () -> Int): View {
+            fun label() = "Custom timer $n: ${read()} ms"
+            val b = Ui.secondaryButton(ctx, label())
+            b.setOnClickListener {
+                sheet.show(
+                    "Custom timer $n",
+                    "Page timers of exactly this many milliseconds (1000 to 60000) run after 1 ms while the shortener is on custom. Any page timer with that delay runs early, not only YouTube's.",
+                    "Save",
+                    field = read().toString(),
+                    fieldHint = "5000",
+                    fieldNumeric = true,
+                ) { _ ->
+                    val v = sheet.fieldText.trim().toIntOrNull()
+                    if (v != null) {
+                        Prefs.setInt(ctx, key, v.coerceIn(1000, 60000))
+                        b.text = label()
+                        EngineAdapter.refreshHiding()
+                    }
+                }
+            }
+            return b
         }
-        val ytSound = Ui.secondaryButton(ctx, toggleLabel("YouTube sound on start", Prefs.DIAG_YT_SOUND))
+        val timerA = customTimerButton(1, Prefs.DIAG_YT_TIMER_A) { Prefs.ytTimerA(ctx) }
+        val timerB = customTimerButton(2, Prefs.DIAG_YT_TIMER_B) { Prefs.ytTimerB(ctx) }
+        val ytFresh = Ui.secondaryButton(ctx, toggleLabel("YouTube fresh load per video", Prefs.ytFresh(ctx)))
+        ytFresh.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_YT_FRESH, !Prefs.ytFresh(ctx))
+            ytFresh.text = toggleLabel("YouTube fresh load per video", Prefs.ytFresh(ctx))
+        }
+        val ytSound = Ui.secondaryButton(ctx, toggleLabel("YouTube sound on start", Prefs.ytSound(ctx)))
         ytSound.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_YT_SOUND, !Prefs.get(ctx, Prefs.DIAG_YT_SOUND))
-            ytSound.text = toggleLabel("YouTube sound on start", Prefs.DIAG_YT_SOUND)
+            Prefs.set(ctx, Prefs.DIAG_YT_SOUND, !Prefs.ytSound(ctx))
+            ytSound.text = toggleLabel("YouTube sound on start", Prefs.ytSound(ctx))
         }
         return Ui.card(ctx).apply {
             addView(Ui.row(ctx, "Page load trace", "Addresses, progress, redirects and errors of the last page loads."))
@@ -136,7 +168,7 @@ class DiagnosticsActivity : Activity() {
             addView(adChecks, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
-            for (b in listOf(ytTimers, ytFresh, ytSound)) {
+            for (b in listOf(ytTimers, timerA, timerB, ytFresh, ytSound)) {
                 addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = Ui.dp(ctx, 8)
                 })

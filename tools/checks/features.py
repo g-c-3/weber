@@ -33,6 +33,7 @@ def run(docs=None):
     prefs = read(SRC / "main" / "java" / "io" / "github" / "g_c_3" / "ardour" / "Prefs.kt")
     for const in re.findall(r"const val (\w+)\s*=", prefs):
         uses = len(re.findall(r"Prefs\." + const + r"\b", allsrc))
+        uses += len(re.findall(r"\b" + const + r"\b", prefs)) - 1  # a use inside Prefs.kt itself, without the prefix
         if uses == 0:
             out.append(Finding("warn", NAME, "Prefs.kt", f"preference {const} is never read or written"))
     for manifest in SRC.rglob("AndroidManifest.xml"):

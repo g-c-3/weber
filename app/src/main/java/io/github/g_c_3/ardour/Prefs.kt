@@ -101,6 +101,13 @@ object Prefs {
     // 2 let through (the default since 3.4.6). The key changed with the default, so a value stored by the test builds is not read.
     const val DIAG_YT_AD_CHECKS = "diag_yt_ad_checks_2"
     const val DIAG_YT_TIMERS = "diag_yt_timers"
+    // DECISIONS.md 296: the delay shortener has three states: 0 off (default), 1 the two timers 5000 and 17000 ms with callback text
+    // matched (the old switch, so a stored "on" reads as 1), 2 custom: two delays typed by the owner, matched by delay alone.
+    const val DIAG_YT_TIMER_MODE = "diag_yt_timer_mode"
+    const val DIAG_YT_TIMER_A = "diag_yt_timer_a"
+    const val DIAG_YT_TIMER_B = "diag_yt_timer_b"
+    const val YT_TIMER_A_DEFAULT = 5000
+    const val YT_TIMER_B_DEFAULT = 17000
     const val DIAG_YT_FRESH = "diag_yt_fresh"
     const val DIAG_YT_SOUND = "diag_yt_sound"
     const val YT_AD_CHECKS_DEFAULT = 2
@@ -115,6 +122,13 @@ object Prefs {
     fun getInt(context: Context, key: String, default: Int): Int = store(context).getInt(key, default)
 
     fun setInt(context: Context, key: String, value: Int) = store(context).edit().putInt(key, value).apply()
+
+    // DECISIONS.md 296: the YouTube start switches. Sound on start and fresh load per video are on until the owner switches them off.
+    fun ytSound(context: Context): Boolean = get(context, DIAG_YT_SOUND, true)
+    fun ytFresh(context: Context): Boolean = get(context, DIAG_YT_FRESH, true)
+    fun ytTimerMode(context: Context): Int = getInt(context, DIAG_YT_TIMER_MODE, if (get(context, DIAG_YT_TIMERS)) 1 else 0).coerceIn(0, 2)
+    fun ytTimerA(context: Context): Int = getInt(context, DIAG_YT_TIMER_A, YT_TIMER_A_DEFAULT).coerceIn(1000, 60000)
+    fun ytTimerB(context: Context): Int = getInt(context, DIAG_YT_TIMER_B, YT_TIMER_B_DEFAULT).coerceIn(1000, 60000)
 
     fun stealthMode(context: Context): String =
         // The first design (208) was a switch kept under "stealth": left on, it counts as New Tab until a choice is made.
