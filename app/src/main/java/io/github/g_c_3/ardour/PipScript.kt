@@ -65,9 +65,23 @@ return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' seek
     // player marks an ad showing, and the page player's own state number.
     const val WATCH = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});
 if(!b)return 'novideo';
-var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-',be=0;
+var pl=document.getElementById('movie_player'),ps=(pl&&typeof pl.getPlayerState==='function')?pl.getPlayerState():'-',be=0,td='';
 try{if(b.buffered.length)be=b.buffered.end(b.buffered.length-1);}catch(x){}
-return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+b.currentTime.toFixed(1)+' buf='+be.toFixed(1)+' err='+(b.error?b.error.code:0)+' src='+(b.currentSrc?(b.currentSrc.indexOf('blob:')===0?'blob':'url'):'none')+' ad='+((pl&&pl.classList&&pl.classList.contains('ad-showing'))?1:0)+' ps='+ps+' tb='+(window.__ardT|0);}catch(x){return 'error';}})()"""
+try{var dd=window.__ardD;if(dd){for(var k in dd){td+=(td?',':'')+k+':'+dd[k];}}}catch(x){}
+if(!td)td='-';
+return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+b.currentTime.toFixed(1)+' buf='+be.toFixed(1)+' err='+(b.error?b.error.code:0)+' src='+(b.currentSrc?(b.currentSrc.indexOf('blob:')===0?'blob':'url'):'none')+' ad='+((pl&&pl.classList&&pl.classList.contains('ad-showing'))?1:0)+' ps='+ps+' tb='+(window.__ardT|0)+' mu='+(b.muted?1:0)+' vol='+b.volume.toFixed(1)+' pm='+((pl&&typeof pl.isMuted==='function')?(pl.isMuted()?1:0):'-')+' td='+td;}catch(x){return 'error';}})()"""
+
+    // DECISIONS.md 295: with the Diagnostics switch "YouTube sound on start" on, the video that opened muted is unmuted once: the
+    // page player's own unMute() when it has one, the video's muted property otherwise. Tried at 2, 4, 6 and 8 s after a video opens
+    // until it acted. Returns words and numbers: the way used, muted state before and after (video/player, 1 muted, - unknown).
+    const val UNMUTE = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});
+if(!b)return 'novideo';
+var pl=document.getElementById('movie_player'),has=(pl&&typeof pl.isMuted==='function'),pm=has?pl.isMuted():null,bm=b.muted;
+if(!bm&&!pm)return 'already';
+var via='element';
+if(pl&&typeof pl.unMute==='function'){pl.unMute();via='player';}
+if(b.muted)b.muted=false;
+return 'via='+via+' before='+(bm?1:0)+'/'+(has?(pm?1:0):'-')+' after='+(b.muted?1:0)+'/'+(has?(pl.isMuted()?1:0):'-');}catch(x){return 'error';}})()"""
 
     // DECISIONS.md 284, 291: the page's own request timing of the video data requests (the address contains `/videoplayback`) that
     // started after `min` ms and are finished (an aborted one is listed too). Words and numbers, and the server's host name only

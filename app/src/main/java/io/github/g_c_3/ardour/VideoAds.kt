@@ -8,7 +8,7 @@ import android.content.Context
 // page sets (ytInitialPlayerResponse). No request is stopped or changed and nothing is read from the page or sent. Where it
 // applies is the same as element hiding: ad blocking on at Strong or Extreme, a site's own choice honoured (ElementHiding.mode).
 // With the Diagnostics switch on (DECISIONS.md 294) it also runs YouTube's two delay timers (exactly 5000 and 17000 ms, callback text
-// matched) after 1 ms and counts them in window.__ardT. Only pages of the listed origins, and their frames, receive it. It writes nothing to the page's console (DECISIONS.md 225).
+// matched) after 1 ms and counts them in window.__ardT; the same wrapper tallies every timer of 3 to 60 s by its delay (window.__ardD, numbers only, 12 values at most, DECISIONS.md 295). Only pages of the listed origins, and their frames, receive it. It writes nothing to the page's console (DECISIONS.md 225).
 object VideoAds {
     val ORIGINS = setOf(
         "https://www.youtube.com", "https://m.youtube.com", "https://music.youtube.com",
@@ -43,8 +43,8 @@ var ts=function toString(){return nat.has(this)?nat.get(this):TS.call(this);};
 fs.push(ts);
 Function.prototype.toString=ts;
 var T=@T@;
-if(T){var ST=window.setTimeout;
-var st=function setTimeout(f,d){try{if(typeof f==='function'&&(d===5000||d===17000)){var s=TS.call(f);if(d===5000?s.indexOf('(),a,b);')>=0:s.indexOf('[native code]')>=0){window.__ardT=(window.__ardT|0)+1;arguments[1]=1;}}}catch(e){}return ST.apply(this,arguments);};
+if(T){var ST=window.setTimeout,D={};
+var st=function setTimeout(f,d){try{var n=+d;if(typeof f==='function'&&n>=3000&&n<=60000){var m=0;if(d===5000||d===17000){var s=TS.call(f);if(d===5000?s.indexOf('(),a,b);')>=0:s.indexOf('[native code]')>=0){m=1;window.__ardT=(window.__ardT|0)+1;arguments[1]=1;}}var k=(n|0)+(m?'m':'u');if(D[k]||Object.keys(D).length<12){D[k]=(D[k]|0)+1;window.__ardD=D;}}}catch(e){}return ST.apply(this,arguments);};
 window.setTimeout=st;fs.push(st);}
 for(var j=0;j<fs.length;j++)nat.set(fs[j],'function '+fs[j].name+'() { [native code] }');
 }catch(e){}})();"""

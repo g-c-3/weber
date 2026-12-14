@@ -670,8 +670,20 @@ object EngineAdapter {
         if (id == watchId) return
         watchId = id
         watchHandler.removeCallbacksAndMessages(null)
+        var unmuteDone = false
         for (s in 2..30 step 2) {
             watchHandler.postDelayed({
+                // DECISIONS.md 295: unmute once, only with the Diagnostics switch "YouTube sound on start" on; the result is traced.
+                val wv = webView
+                if (s <= 8 && !unmuteDone && wv != null && Prefs.get(wv.context, Prefs.DIAG_YT_SOUND)) {
+                    wv.evaluateJavascript(PipScript.UNMUTE) { raw ->
+                        val um = raw?.trim('"') ?: ""
+                        if (um != "novideo" && um != "") {
+                            Trace.log("VIDEO", "unmute+${s}s $um")
+                            if (um.startsWith("via=") || s >= 4) unmuteDone = true
+                        }
+                    }
+                }
                 webView?.evaluateJavascript(PipScript.WATCH) { Trace.log("VIDEO", "watch+${s}s ${it?.trim('"')}") }
                 webView?.evaluateJavascript(PipScript.timing(timingSeen)) { raw ->
                     val parts = raw?.trim('"')?.split("|") ?: return@evaluateJavascript
