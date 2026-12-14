@@ -38,16 +38,46 @@ object HomeShortcut {
         } else {
             val label = (title?.trim()?.takeIf { it.isNotEmpty() } ?: host.removePrefix("www.")).take(40)
             val open = Intent(Intent.ACTION_VIEW, uri).setClass(context, MainActivity::class.java)
-            val icon = if (favicon != null && favicon.width >= MIN_ICON && favicon.height >= MIN_ICON) {
-                Icon.createWithAdaptiveBitmap(tile(favicon))
-            } else {
-                val dark = Prefs.get(context, Prefs.ICON_APPLIED, true)
-                Icon.createWithResource(context, if (dark) R.mipmap.ic_launcher else R.mipmap.ic_launcher_light)
-            }
+            val icon = iconFor(context, favicon)
             val info = ShortcutInfo.Builder(context, "page-" + Integer.toHexString(url.hashCode()))
                 .setShortLabel(label.take(24))
                 .setLongLabel(label)
                 .setIcon(icon)
+                .setIntent(open)
+                .build()
+            manager.requestPinShortcut(info, null)
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun iconFor(context: Context, favicon: Bitmap?): Icon =
+        if (favicon != null && favicon.width >= MIN_ICON && favicon.height >= MIN_ICON) {
+            Icon.createWithAdaptiveBitmap(tile(favicon))
+        } else {
+            val dark = Prefs.get(context, Prefs.ICON_APPLIED, true)
+            Icon.createWithResource(context, if (dark) R.mipmap.ic_launcher else R.mipmap.ic_launcher_light)
+        }
+
+    // Pin as app (DECISIONS.md 297): a shortcut that opens the address in an app window (AppActivity) instead of the browser. `own`
+    // is the choice of a separate cookie jar. True when the request was handed to the launcher.
+    fun pinApp(context: Context, url: String, title: String?, favicon: Bitmap?, own: Boolean): Boolean = try {
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        val uri = Uri.parse(url)
+        val host = uri.host
+        if (manager == null || host == null) {
+            false
+        } else {
+            val label = (title?.trim()?.takeIf { it.isNotEmpty() } ?: host.removePrefix("www.")).take(40)
+            val id = Integer.toHexString(url.hashCode())
+            val open = Intent(Intent.ACTION_VIEW, uri).setClass(context, AppActivity::class.java)
+                .putExtra(AppActivity.EXTRA_NAME, label)
+                .putExtra(AppActivity.EXTRA_ID, id)
+                .putExtra(AppActivity.EXTRA_OWN, own)
+            val info = ShortcutInfo.Builder(context, "app-$id")
+                .setShortLabel(label.take(24))
+                .setLongLabel(label)
+                .setIcon(iconFor(context, favicon))
                 .setIntent(open)
                 .build()
             manager.requestPinShortcut(info, null)

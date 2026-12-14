@@ -52,6 +52,13 @@
         <activity
             android:name=".HelpActivity"
             android:exported="false" />
+        <!-- App windows (DECISIONS.md 297): one page full screen; each address is its own task in Recents. Opened only by this app's shortcuts. -->
+        <activity
+            android:name=".AppActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:documentLaunchMode="intoExisting"
+            android:windowSoftInputMode="stateUnspecified|adjustResize"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"

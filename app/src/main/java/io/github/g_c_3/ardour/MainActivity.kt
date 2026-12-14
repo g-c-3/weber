@@ -463,6 +463,8 @@ class MainActivity : Activity() {
         if (finding) closeFind()
         if (reader != null) closeReader()
         if (tabSwitcher.showing) tabSwitcher.hide()
+        // A link an app window handed over opens in a tab of its own (DECISIONS.md 297).
+        if (intent.getBooleanExtra(AppActivity.EXTRA_NEW_TAB, false) && EngineAdapter.tabs.size < EngineAdapter.maxTabs) openNewTabBare(false)
         EngineAdapter.load(uri.toString())
         beginNavigation(uri.toString())
         leaveAddress()
@@ -1378,6 +1380,9 @@ class MainActivity : Activity() {
         if (!HomeShortcut.supported(this)) return emptyArray()
         return arrayOf(
             MenuItem("Pin to home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { pinPage() },
+            // Test entries of the app window (DECISIONS.md 297); the Shortcut or App choice replaces them.
+            MenuItem("Pin as app (test)", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { pinPage(PIN_APP) },
+            MenuItem("Pin as app, own cookies (test)", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { pinPage(PIN_APP_OWN) },
         )
     }
 
@@ -1386,14 +1391,14 @@ class MainActivity : Activity() {
 
     // With the Settings switch "Sharper Pin icon" on and no icon of 96 px or more, the page's large icon is looked for first
     // (DECISIONS.md 268); any miss, or 8 seconds, pins with what is at hand.
-    private fun pinPage() {
+    private fun pinPage(kind: Int = PIN_SHORTCUT) {
         val url = EngineAdapter.currentUrl() ?: return
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
         val title = EngineAdapter.pageTitle()
         val small = EngineAdapter.pageIcon()
         val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
         if (enough || !Prefs.get(this, Prefs.PIN_SHARP, false) || !url.startsWith("https://")) {
-            pinNow(url, title, small)
+            pinNow(url, title, small, kind)
             return
         }
         if (pinWaiting) return
@@ -1404,7 +1409,7 @@ class MainActivity : Activity() {
         val finish = { picture: Bitmap? ->
             if (pinWaiting && mine == pinToken) {
                 pinWaiting = false
-                pinNow(url, title, picture ?: small)
+                pinNow(url, title, picture ?: small, kind)
             }
         }
         handler.postDelayed({ finish(null) }, 8000)
@@ -1426,8 +1431,9 @@ class MainActivity : Activity() {
         return true
     }
 
-    private fun pinNow(url: String, title: String?, picture: Bitmap?) {
-        if (!HomeShortcut.pin(this, url, title, picture)) showNotice("Could not pin")
+    private fun pinNow(url: String, title: String?, picture: Bitmap?, kind: Int = PIN_SHORTCUT) {
+        val done = if (kind == PIN_SHORTCUT) HomeShortcut.pin(this, url, title, picture) else HomeShortcut.pinApp(this, url, title, picture, kind == PIN_APP_OWN)
+        if (!done) showNotice("Could not pin")
     }
 
     // The homepage address of Settings or the menu, or null for the start page.
@@ -2321,6 +2327,9 @@ class MainActivity : Activity() {
 
     private companion object {
         private const val REQUEST_FILE = 41
+        private const val PIN_SHORTCUT = 0
+        private const val PIN_APP = 1
+        private const val PIN_APP_OWN = 2
         const val ROW_HEIGHT = 34
         const val WEBVIEW_PAGE = "https://play.google.com/store/apps/details?id=com.google.android.webview"
     }

@@ -88,6 +88,9 @@ interface PageListener {
 
     // A page tried to open a window without a tap and the pop-up choice was Ask: it was blocked.
     fun onPopupBlocked(host: String?) {}
+
+    // A tapped link of an app window that leaves the app's site (DECISIONS.md 297): the screen opens it in the browser.
+    fun onLeaveApp(url: String) {}
 }
 
 private var nextId = 1
@@ -147,6 +150,14 @@ object EngineAdapter {
     private val tabList = ArrayList<Tab>()
     private var activeTab: Tab? = null
     private var engineLost: () -> Unit = {}
+
+    // App windows (DECISIONS.md 297): page views owned by an AppActivity, outside the tab list. Each reports to its own listener
+    // and counts as a live view in the callbacks of makeView, so it loads, reports and asks for files like the open tab does.
+    private val appViews: MutableSet<WebView> = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
+    private val appHomes = java.util.WeakHashMap<WebView, String>()
+    private val appLost = java.util.WeakHashMap<WebView, () -> Unit>()
+
+    private fun live(view: WebView): Boolean = view === webView || view in appViews
     // The most tabs open at once; the Settings value, read by the activity (DECISIONS.md 181).
     var maxTabs = 12
     // The engine's own words for the last page error (such as net::ERR_INVALID_RESPONSE), shown small on the error screen.
@@ -1040,7 +1051,7 @@ object EngineAdapter {
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
-    private fun makeView(context: Context, listener: PageListener, stealth: Boolean = false): WebView {
+    private fun makeView(context: Context, listener: PageListener, stealth: Boolean = false, profile: String? = null, app: Boolean = false): WebView {
         // Darker pages (DECISIONS.md 205): the engine darkens a page only under a dark app theme, which it takes from the context
         // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is.
         val dark = Prefs.get(context, Prefs.DARK_PAGES, false)
@@ -1051,8 +1062,9 @@ object EngineAdapter {
         view.settings.textZoom = textScale.toInt()
         // Profile first: no other call on the view before it (ROADMAP 2). Named Space profiles arrive in Phase 12.
         // The Stealth profile (DECISIONS.md 208) is only asked for when the engine supports profiles (checked when the tab became one).
-        if (stealth) ProfileStore.getInstance().getOrCreateProfile(STEALTH_PROFILE)
-        WebViewCompat.setProfile(view, if (stealth) STEALTH_PROFILE else Profile.DEFAULT_PROFILE_NAME)
+        val profileName = profile ?: if (stealth) STEALTH_PROFILE else Profile.DEFAULT_PROFILE_NAME
+        if (profileName != Profile.DEFAULT_PROFILE_NAME) ProfileStore.getInstance().getOrCreateProfile(profileName)
+        WebViewCompat.setProfile(view, profileName)
         val darkening = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
         if (darkening) WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, dark)
         Trace.log("ENGINE", "darker pages on=$dark darkening supported=$darkening")
@@ -1073,7 +1085,8 @@ object EngineAdapter {
             loadWithOverviewMode = true
             layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
             // A tapped link or script that asks for a new window gets one, as a tab (DECISIONS.md 161).
-            setSupportMultipleWindows(true)
+            // An app window opens no windows: a tapped link that asks for one loads in the window or leaves the app (DECISIONS.md 297).
+            setSupportMultipleWindows(!app)
         }
         applyHiding(view)
         defaultAgent = view.settings.userAgentString
@@ -1088,7 +1101,7 @@ object EngineAdapter {
         view.setBackgroundColor(Ui.PAPER)
         view.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
-                if (view !== webView) return
+                if (!live(view)) return
                 Trace.progress(newProgress)
                 listener.onProgress(newProgress)
             }
@@ -1100,13 +1113,13 @@ object EngineAdapter {
                 if (tab.shield) return
                 tab.icon = icon
                 tab.iconHost = view.url?.let { Uri.parse(it).host?.lowercase() }
-                if (view === webView) Trace.log("ICON", "${icon?.width}x${icon?.height}")
+                if (live(view)) Trace.log("ICON", "${icon?.width}x${icon?.height}")
             }
 
             // An upload button: the system file picker opens (createIntent), and what it returns, which is untrusted, is cut down to
             // content addresses before the page gets it (DECISIONS.md 187).
             override fun onShowFileChooser(view: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: WebChromeClient.FileChooserParams): Boolean {
-                if (view !== webView) return false
+                if (!live(view)) return false
                 val picker = try {
                     fileChooserParams.createIntent()
                 } catch (e: Exception) {
@@ -1124,7 +1137,7 @@ object EngineAdapter {
             // without a tap is refused (DECISIONS.md 161).
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-                if (view !== webView) return false
+                if (!live(view)) return false
                 // A window without a tap follows the pop-up choice of the site: only Allow opens it (DECISIONS.md 189).
                 if (!isUserGesture) {
                     val choice = SiteRules.effective(view.context, mainFrameHost, SiteRules.POPUPS)
@@ -1195,7 +1208,7 @@ object EngineAdapter {
 
             // Full-screen video (DECISIONS.md 271): only the open tab may show one; any other is sent back at once.
             override fun onShowCustomView(custom: View, callback: WebChromeClient.CustomViewCallback) {
-                if (view !== webView) {
+                if (!live(view)) {
                     callback.onCustomViewHidden()
                     return
                 }
@@ -1223,7 +1236,7 @@ object EngineAdapter {
             }
         }
         // Find in page results: active match is 0-based, total is the match count.
-        view.setFindListener { active, total, _ -> if (view === webView) listener.onFind(active, total) }
+        view.setFindListener { active, total, _ -> if (live(view)) listener.onFind(active, total) }
         view.webViewClient = object : WebViewClient() {
             // Only web addresses load in the view; other schemes are dropped until Ardour handles them itself.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -1231,7 +1244,17 @@ object EngineAdapter {
                 val web = scheme == "http" || scheme == "https"
                 // A tab in the background loads on its own; the screen hears only from the active one (DECISIONS.md 161).
                 if (web && request.isForMainFrame) request.url.host?.lowercase()?.let { applyPageRules(view, it) }
-                if (view !== webView) return !web
+                if (!live(view)) return !web
+                // An app window keeps to its own site: a tapped link to another site opens in the browser (DECISIONS.md 297).
+                if (view in appViews && web && request.isForMainFrame && !request.isRedirect && request.hasGesture()) {
+                    val home = appHomes[view]
+                    val target = request.url.host?.lowercase()
+                    if (home != null && target != null && SiteRules.key(target) != home && !target.endsWith(".$home")) {
+                        Trace.log("APP", "link left the app, host $target")
+                        listener.onLeaveApp(request.url.toString())
+                        return true
+                    }
+                }
                 val now = SystemClock.uptimeMillis()
                 if (web && request.isForMainFrame) mainFrameHost = request.url.host?.lowercase()
                 Trace.log("NAV", "main=${request.isForMainFrame} redirect=${request.isRedirect} gesture=${request.hasGesture()} ${request.method} ${Trace.safe(request.url.toString())}")
@@ -1315,12 +1338,12 @@ object EngineAdapter {
                 applySaver(view, url)
                 applyAutoplay(view, url)
                 releaseHold(view, "started")
-                if (view === webView) { watchId = null; timingSeen = 0L }
+                if (live(view)) { watchId = null; timingSeen = 0L }
                 WebBridge.stopSpeaking(view)
-                if (view === webView) Listen.stop()
+                if (live(view)) Listen.stop()
                 // Only web pages count as loading; an address handed to another app must not leave the bar running.
                 val scheme = url?.substringBefore(':', "")
-                if (view !== webView) {
+                if (!live(view)) {
                     if (scheme == "http" || scheme == "https") {
                         noteOpenedSite(url)
                         noteShieldPage(view, url)
@@ -1345,7 +1368,7 @@ object EngineAdapter {
             }
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
-                if (view !== webView) return
+                if (!live(view)) return
                 Trace.log("COMMIT", Trace.safe(url))
                 // A page with another address than the last one fades in; a reload of the same page does not.
                 val fresh = url != lastCommitUrl
@@ -1357,7 +1380,7 @@ object EngineAdapter {
             override fun onPageFinished(view: WebView, url: String?) {
                 record(view)
                 PrivacyReport.flush(view.context)
-                if (view !== webView) return
+                if (!live(view)) return
                 Trace.log("FINISHED", "${Trace.safe(url)} progress=${view.progress} bypassCache=$bypassCache")
                 pageRules[view]?.let { if (it.adsStopped.get() + it.trackersStopped.get() > 0) Trace.log("BLOCK", "ads=${it.adsStopped.get()} trackers=${it.trackersStopped.get()}") }
                 // Font requests the engine reported, and how many were stopped (DECISIONS.md 260).
@@ -1376,7 +1399,7 @@ object EngineAdapter {
             // Main-frame failures only; the screen shows its own page instead of the engine's (DECISIONS.md 46).
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 Trace.log("ERROR", "main=${request.isForMainFrame} code=${error.errorCode} ${error.description} ${Trace.safe(request.url.toString())}")
-                if (!request.isForMainFrame || view !== webView) return
+                if (!request.isForMainFrame || !live(view)) return
                 val text = error.description?.toString().orEmpty()
                 val kind = when {
                     "CLEARTEXT" in text -> PageError.NOT_SECURE
@@ -1407,7 +1430,7 @@ object EngineAdapter {
                     SslError.SSL_DATE_INVALID -> "date invalid"
                     else -> "invalid"
                 }
-                if (main && view === webView) listener.onError(error.url, PageError.SECURITY)
+                if (main && live(view)) listener.onError(error.url, PageError.SECURITY)
             }
 
             // Trace only: the resources a page asks for, up to 80 per page; the last ones before a stall show what it waits on.
@@ -1429,7 +1452,7 @@ object EngineAdapter {
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 Trace.log("HISTORY", "${Trace.safe(url)} reload=$isReload back=${view.canGoBack()} forward=${view.canGoForward()}")
                 record(view)
-                if (view !== webView) return
+                if (!live(view)) return
                 probeNav(url)
                 watchNav(url)
                 listener.onPage(url, view.canGoBack(), view.canGoForward())
@@ -1443,6 +1466,12 @@ object EngineAdapter {
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
                 tab?.engineView = null
+                if (view in appViews) {
+                    appViews.remove(view)
+                    appHomes.remove(view)
+                    appLost.remove(view)?.invoke()
+                    return true
+                }
                 if (webView === view) {
                     // The active tab starts empty again, so a page that ends the renderer is not loaded in a loop.
                     webView = null
@@ -1457,6 +1486,95 @@ object EngineAdapter {
             }
         }
         return view
+    }
+
+    // App windows (DECISIONS.md 297). The view is built for an AppActivity: not in the tab list, nothing recorded by the app, in the
+    // profile `profile` when given (a separate cookie jar), else in the browser's own. `home` is the app's address; `lost` runs when
+    // the renderer ends. The other app calls take the view this returns.
+    fun createAppView(context: Context, listener: PageListener, home: String, profile: String?, lost: () -> Unit): View {
+        appContext = context.applicationContext
+        val view = makeView(context, listener, false, profile, true)
+        appViews.add(view)
+        Uri.parse(home).host?.let { appHomes[view] = SiteRules.key(it) }
+        appLost[view] = lost
+        Trace.log("APP", "view built profile=${profile ?: "browser"}")
+        return view
+    }
+
+    fun appLoad(view: View, address: String) {
+        (view as? WebView)?.let { startLoad(it, address) }
+    }
+
+    // True when the page went back one step; false at the first page.
+    fun appBack(view: View): Boolean {
+        val v = view as? WebView ?: return false
+        if (!v.canGoBack()) return false
+        Trace.log("APP", "back")
+        v.goBack()
+        return true
+    }
+
+    fun appReload(view: View) {
+        Trace.log("APP", "reload")
+        (view as? WebView)?.reload()
+    }
+
+    fun appPause(view: View) {
+        (view as? WebView)?.onPause()
+    }
+
+    fun appResume(view: View) {
+        (view as? WebView)?.onResume()
+    }
+
+    fun appDestroy(view: View) {
+        val v = view as? WebView ?: return
+        appViews.remove(v)
+        appHomes.remove(v)
+        appLost.remove(v)
+        (v.parent as? ViewGroup)?.removeView(v)
+        v.destroy()
+    }
+
+    // The page in an app window was asked to leave full screen (Back).
+    fun appExitFullscreen() {
+        val callback = customCallback ?: return
+        customCallback = null
+        try { callback.onCustomViewHidden() } catch (e: Exception) { /* the page is already gone */ }
+    }
+
+    // One read of the page's theme colour for the bars of an app window (DECISIONS.md 297): the first `theme-color` tag that fits
+    // the colour scheme, resolved by the engine to one colour; nothing else of the page is read. Main thread; the callback comes on
+    // it. Null when the page has none, or one that is not a plain opaque colour.
+    private val THEME_COLOR_JS = """(function(){try{var m=document.querySelectorAll('meta[name="theme-color"]');var p=null;
+for(var i=0;i<m.length;i++){var q=m[i].getAttribute('media');if(!q){if(!p)p=m[i];continue;}
+try{if(window.matchMedia(q).matches){p=m[i];break;}}catch(e){}}
+if(!p)return '';var c=p.getAttribute('content');if(!c)return '';
+var x=document.createElement('canvas').getContext('2d');x.fillStyle='#010203';x.fillStyle=c;var a=x.fillStyle;
+x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return '';}})()"""
+
+    fun appThemeColor(view: View, done: (Int?) -> Unit) {
+        val v = view as? WebView
+        if (v == null) {
+            done(null)
+            return
+        }
+        try {
+            v.evaluateJavascript(THEME_COLOR_JS) { raw -> done(parseCssColor(raw)) }
+        } catch (_: Exception) {
+            done(null)
+        }
+    }
+
+    // The canvas answers an opaque colour as #rrggbb and one with see-through as rgba(...): only the first is used.
+    private fun parseCssColor(raw: String?): Int? {
+        val text = raw?.trim()?.removeSurrounding("\"")?.trim() ?: return null
+        if (text.length != 7 || !text.startsWith("#")) return null
+        return try {
+            android.graphics.Color.parseColor(text)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     // The reduced agent Chrome itself sends (DECISIONS.md 214): the phone's model and firmware build become "Android 10; K",
