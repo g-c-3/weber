@@ -1454,7 +1454,11 @@ class MainActivity : Activity() {
         // An app with its own cookies starts with a copy of this page's cookies (DECISIONS.md 299).
         if (own) EngineAdapter.copyCookiesToProfile(url, AppActivity.PROFILE_PREFIX + HomeShortcut.appId(url))
         val done = if (kind == PIN_SHORTCUT) HomeShortcut.pin(this, url, title, picture) else HomeShortcut.pinApp(this, url, title, picture, own)
-        if (done && kind != PIN_SHORTCUT) android.net.Uri.parse(url).host?.let { WebApps.add(this, HomeShortcut.appId(url), it, own) }
+        if (done && kind != PIN_SHORTCUT) {
+            val id = HomeShortcut.appId(url)
+            android.net.Uri.parse(url).host?.let { WebApps.add(this, id, it, own) }
+            picture?.let { WebApps.saveIcon(this, id, it) }
+        }
         if (!done) showNotice("Could not pin")
     }
 

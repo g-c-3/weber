@@ -36,6 +36,9 @@ class AppActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var barColor = 0
     private var label = ""
+    private var appId = ""
+    private var splash: FrameLayout? = null
+    private var splashText: TextView? = null
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +53,9 @@ class AppActivity : Activity() {
         }
         val address = uri.toString()
         label = (intent.getStringExtra(EXTRA_NAME)?.trim()?.takeIf { it.isNotEmpty() } ?: uri.host.orEmpty().removePrefix("www.")).take(40)
-        barColor = Ui.PAPER
+        appId = intent.getStringExtra(EXTRA_ID)?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: Integer.toHexString(address.hashCode())
+        // The colour of the last run (DECISIONS.md 300), until this run's page says its own.
+        barColor = WebApps.colour(this, appId) ?: Ui.PAPER
         shell = FrameLayout(this).apply { setBackgroundColor(barColor) }
         // Target SDK 36 draws edge to edge; the page keeps clear of the system bars and the keyboard, and the bars show the shell's colour.
         shell.setOnApplyWindowInsetsListener { v, insets ->
@@ -67,13 +72,15 @@ class AppActivity : Activity() {
             showMessage(gate, null)
         } else {
             val own = intent.getBooleanExtra(EXTRA_OWN, false)
-            val id = intent.getStringExtra(EXTRA_ID)?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: Integer.toHexString(address.hashCode())
-            val profile = if (own) PROFILE_PREFIX + id else null
+            val profile = if (own) PROFILE_PREFIX + appId else null
             Trace.log("APP", "open host=${uri.host} own=$own")
             val view = EngineAdapter.createAppView(this, listener, address, profile) { engineLost() }
             page = view
             shell.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            if (savedInstanceState == null) EngineAdapter.appLoad(view, address)
+            if (savedInstanceState == null) {
+                EngineAdapter.appLoad(view, address)
+                showSplash()
+            }
         }
         setContentView(shell)
         Ui.styleWindow(window)
@@ -83,6 +90,7 @@ class AppActivity : Activity() {
 
     private val listener = object : PageListener {
         override fun onError(url: String?, kind: PageError) {
+            endSplash()
             showMessage("This page could not be opened.\n\nCheck the connection, then tap here to try again.") { page?.let { EngineAdapter.appReload(it) } }
         }
 
@@ -94,6 +102,7 @@ class AppActivity : Activity() {
             if (loading) {
                 clearMessage()
             } else {
+                endSplash()
                 readColour()
                 // A page that sets its colour after it loaded (a single-page site) is read again once.
                 handler.postDelayed({ readColour() }, 1200)
@@ -104,7 +113,10 @@ class AppActivity : Activity() {
 
         override fun onFind(active: Int, total: Int) {}
 
-        override fun onCommitVisible() = readColour()
+        override fun onCommitVisible() {
+            endSplash()
+            readColour()
+        }
 
         override fun onChooseFile(picker: Intent, done: (Int, Intent?) -> Unit): Boolean {
             pendingFile?.invoke(RESULT_CANCELED, null)
@@ -137,6 +149,43 @@ class AppActivity : Activity() {
         }
 
         override fun onFullscreenHide() = hideFullscreen()
+    }
+
+    // The launch screen (DECISIONS.md 300): the app's colour with its icon and name, over the page until the page first draws, fails,
+    // or 8 s have passed.
+    private fun showSplash() {
+        val cover = FrameLayout(this).apply {
+            setBackgroundColor(barColor)
+            isClickable = true
+        }
+        val column = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        WebApps.icon(this, appId)?.let { bitmap ->
+            column.addView(android.widget.ImageView(this).apply { setImageBitmap(bitmap) }, android.widget.LinearLayout.LayoutParams(Ui.dp(this@AppActivity, 84), Ui.dp(this@AppActivity, 84)))
+        }
+        val name = TextView(this).apply {
+            text = label
+            textSize = 18f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(if (Color.luminance(barColor) > 0.5f) Color.BLACK else Color.WHITE)
+            setPadding(Ui.dp(this@AppActivity, 32), Ui.dp(this@AppActivity, 16), Ui.dp(this@AppActivity, 32), 0)
+        }
+        column.addView(name)
+        cover.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        shell.addView(cover, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        splash = cover
+        splashText = name
+        handler.postDelayed({ endSplash() }, 8000)
+    }
+
+    private fun endSplash() {
+        val cover = splash ?: return
+        splash = null
+        splashText = null
+        cover.animate().alpha(0f).setDuration(220).withEndAction { (cover.parent as? ViewGroup)?.removeView(cover) }.start()
     }
 
     private fun hideFullscreen() {
@@ -184,6 +233,7 @@ class AppActivity : Activity() {
                     Trace.log("APP", "bar colour from page, light=${Color.luminance(colour) > 0.5f}")
                     applyBarColor(colour)
                 }
+                if (WebApps.colour(this, appId) != colour) WebApps.setColour(this, appId, colour)
                 coloured = true
             } else if (!coloured) {
                 coloured = true
@@ -196,6 +246,8 @@ class AppActivity : Activity() {
     private fun applyBarColor(colour: Int) {
         barColor = colour
         shell.setBackgroundColor(colour)
+        splash?.setBackgroundColor(colour)
+        splashText?.setTextColor(if (Color.luminance(colour) > 0.5f) Color.BLACK else Color.WHITE)
         window.setBackgroundDrawable(ColorDrawable(colour))
         if (Build.VERSION.SDK_INT >= 30) {
             val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
