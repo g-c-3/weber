@@ -47,6 +47,8 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         field: String? = null,
         fieldHint: String = "example.com",
         fieldNumeric: Boolean = false,
+        fieldPlain: Boolean = false,
+        choicesOptional: Boolean = false,
         onConfirm: (List<Boolean>) -> Unit,
     ) {
         if (backdrop != null) return
@@ -86,7 +88,9 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
                 setTextColor(Ui.INK)
                 setHintTextColor(Ui.MUTED)
                 hint = fieldHint
+                // A plain field is a name: capital letters, no address keyboard (DECISIONS.md 298).
                 inputType = if (fieldNumeric) android.text.InputType.TYPE_CLASS_NUMBER
+                else if (fieldPlain) android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
                 else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                 background = GradientDrawable().apply {
@@ -108,7 +112,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         }
         val states = choices.map { it.checked }.toMutableList()
         var confirmButton: TextView? = null
-        val refreshConfirm = { confirmButton?.let { Ui.setBusy(it, choices.isNotEmpty() && states.none { on -> on }) } }
+        val refreshConfirm = { confirmButton?.let { Ui.setBusy(it, choices.isNotEmpty() && !choicesOptional && states.none { on -> on }) } }
         choices.forEachIndexed { i, choice ->
             box.addView(
                 ChoiceRow(activity, choice) { on ->

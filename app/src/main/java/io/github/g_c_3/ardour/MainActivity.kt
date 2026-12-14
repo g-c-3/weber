@@ -1379,11 +1379,27 @@ class MainActivity : Activity() {
     private fun pinItems(): Array<MenuItem> {
         if (!HomeShortcut.supported(this)) return emptyArray()
         return arrayOf(
-            MenuItem("Pin to home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { pinPage() },
-            // Test entries of the app window (DECISIONS.md 297); the Shortcut or App choice replaces them.
-            MenuItem("Pin as app (test)", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { pinPage(PIN_APP) },
-            MenuItem("Pin as app, own cookies (test)", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { pinPage(PIN_APP_OWN) },
+            MenuItem("Pin to home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { askPin() },
         )
+    }
+
+    // Pin to home asks how the page opens (DECISIONS.md 298): a shortcut opens it in Ardour, an app opens it full screen in a window
+    // of its own. The name is the page's title, changeable. The switch gives the app its own cookies; it matters only for an app.
+    private fun askPin() {
+        if (sheet.showing) return
+        val title = EngineAdapter.pageTitle()?.trim().orEmpty().ifEmpty { siteHost()?.removePrefix("www.").orEmpty() }
+        sheet.show(
+            title = "Add to home screen",
+            body = "A shortcut opens the page in Ardour. An app opens it full screen, with no address bar or tabs, in a window of its own.",
+            confirm = "App",
+            choices = listOf(Choice("Keep separate from browser", "Its own cookies, not shared with the browser. You sign in again inside the app.", false)),
+            cancelLabel = "Shortcut",
+            onCancelTap = { pinPage(PIN_SHORTCUT, sheet.fieldText) },
+            field = title.take(40),
+            fieldHint = "Name",
+            fieldPlain = true,
+            choicesOptional = true,
+        ) { states -> pinPage(if (states.firstOrNull() == true) PIN_APP_OWN else PIN_APP, sheet.fieldText) }
     }
 
     private var pinToken = 0
@@ -1391,13 +1407,14 @@ class MainActivity : Activity() {
 
     // With the Settings switch "Sharper Pin icon" on and no icon of 96 px or more, the page's large icon is looked for first
     // (DECISIONS.md 268); any miss, or 8 seconds, pins with what is at hand.
-    private fun pinPage(kind: Int = PIN_SHORTCUT) {
+    private fun pinPage(kind: Int = PIN_SHORTCUT, name: String? = null) {
         val url = EngineAdapter.currentUrl() ?: return
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
-        val title = EngineAdapter.pageTitle()
+        val title = name?.trim()?.takeIf { it.isNotEmpty() } ?: EngineAdapter.pageTitle()
         val small = EngineAdapter.pageIcon()
         val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
-        if (enough || !Prefs.get(this, Prefs.PIN_SHARP, false) || !url.startsWith("https://")) {
+        // Choosing App looks for the large icon whatever the Settings switch says (DECISIONS.md 298).
+        if (enough || !(Prefs.get(this, Prefs.PIN_SHARP, false) || kind != PIN_SHORTCUT) || !url.startsWith("https://")) {
             pinNow(url, title, small, kind)
             return
         }
@@ -1427,7 +1444,7 @@ class MainActivity : Activity() {
             showNotice("Your launcher cannot pin")
             return false
         }
-        pinPage()
+        askPin()
         return true
     }
 
