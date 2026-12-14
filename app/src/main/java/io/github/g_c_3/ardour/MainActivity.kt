@@ -307,6 +307,7 @@ class MainActivity : Activity() {
         builtTone = Ui.tone
         CrashLog.install(this)
         EngineAdapter.sweepAutoCookies(this)
+        WebApps.prune(this)
         // The ad and tracker host lists load once, off the main thread (DECISIONS.md 189).
         Thread { Blocker.load(applicationContext) }.start()
         SearchEngines.load(this)
@@ -1392,7 +1393,7 @@ class MainActivity : Activity() {
             title = "Add to home screen",
             body = "A shortcut opens the page in Ardour. An app opens it full screen, with no address bar or tabs, in a window of its own.",
             confirm = "App",
-            choices = listOf(Choice("Keep separate from browser", "Its own cookies, not shared with the browser. You sign in again inside the app.", false)),
+            choices = listOf(Choice("Keep separate from browser", "Its own cookies, not shared with the browser. Your sign-in is copied once; you may need to sign in again.", false)),
             cancelLabel = "Shortcut",
             onCancelTap = { pinPage(PIN_SHORTCUT, sheet.fieldText) },
             field = title.take(40),
@@ -1449,7 +1450,11 @@ class MainActivity : Activity() {
     }
 
     private fun pinNow(url: String, title: String?, picture: Bitmap?, kind: Int = PIN_SHORTCUT) {
-        val done = if (kind == PIN_SHORTCUT) HomeShortcut.pin(this, url, title, picture) else HomeShortcut.pinApp(this, url, title, picture, kind == PIN_APP_OWN)
+        val own = kind == PIN_APP_OWN
+        // An app with its own cookies starts with a copy of this page's cookies (DECISIONS.md 299).
+        if (own) EngineAdapter.copyCookiesToProfile(url, AppActivity.PROFILE_PREFIX + HomeShortcut.appId(url))
+        val done = if (kind == PIN_SHORTCUT) HomeShortcut.pin(this, url, title, picture) else HomeShortcut.pinApp(this, url, title, picture, own)
+        if (done && kind != PIN_SHORTCUT) android.net.Uri.parse(url).host?.let { WebApps.add(this, HomeShortcut.appId(url), it, own) }
         if (!done) showNotice("Could not pin")
     }
 

@@ -1,0 +1,51 @@
+package io.github.g_c_3.ardour
+
+import android.content.Context
+import android.content.pm.ShortcutManager
+
+// The app windows made with Pin as app (DECISIONS.md 299): per app its id, whether it has its own cookies, the site's key and when
+// it was made. Private storage; no address, no cookie, no page content.
+object WebApps {
+    private const val FILE = "webapps"
+    // A shortcut the launcher is still asking the user about is not yet pinned.
+    private const val GRACE_MS = 10 * 60 * 1000L
+
+    private fun store(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun add(context: Context, id: String, host: String, own: Boolean) {
+        store(context).edit().putString(id, "${if (own) 1 else 0}|${SiteRules.key(host)}|${System.currentTimeMillis()}").apply()
+    }
+
+    // True when `host` is the site of an app that shares the browser's cookies: the automatic deletions leave it alone.
+    fun protects(context: Context, host: String): Boolean {
+        val key = SiteRules.key(host)
+        return store(context).all.values.any { value ->
+            val part = (value as? String)?.split('|')
+            part != null && part.size == 3 && part[0] == "0" && part[1] == key
+        }
+    }
+
+    // At the start of the app: an app whose shortcut is no longer pinned is forgotten, and its own cookie profile is deleted
+    // (Android reports no removed shortcut, so the pinned list is compared, NOTES 71). Nothing is done when the list cannot be read.
+    fun prune(context: Context) {
+        val manager = context.getSystemService(ShortcutManager::class.java) ?: return
+        val pinned = try {
+            manager.pinnedShortcuts.map { it.id }.toSet()
+        } catch (e: Exception) {
+            Trace.log("APP", "prune skipped, pinned list unreadable")
+            return
+        }
+        val prefs = store(context)
+        val now = System.currentTimeMillis()
+        var forgotten = 0
+        for ((id, value) in prefs.all) {
+            val part = (value as? String)?.split('|') ?: continue
+            if (part.size != 3 || "app-$id" in pinned) continue
+            if (now - (part[2].toLongOrNull() ?: 0L) < GRACE_MS) continue
+            if (part[0] == "1" && !EngineAdapter.deleteAppProfile(AppActivity.PROFILE_PREFIX + id)) continue
+            prefs.edit().remove(id).apply()
+            forgotten++
+        }
+        Trace.log("APP", "prune pinned=${pinned.size} forgotten=$forgotten")
+    }
+}

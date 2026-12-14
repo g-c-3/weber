@@ -51,6 +51,9 @@ object HomeShortcut {
         false
     }
 
+    // The app made for this address: the id of its shortcut, its record and its own cookie profile (DECISIONS.md 299).
+    fun appId(url: String): String = Integer.toHexString(url.hashCode())
+
     private fun iconFor(context: Context, favicon: Bitmap?): Icon =
         if (favicon != null && favicon.width >= MIN_ICON && favicon.height >= MIN_ICON) {
             Icon.createWithAdaptiveBitmap(tile(favicon))
@@ -69,7 +72,7 @@ object HomeShortcut {
             false
         } else {
             val label = (title?.trim()?.takeIf { it.isNotEmpty() } ?: host.removePrefix("www.")).take(40)
-            val id = Integer.toHexString(url.hashCode())
+            val id = appId(url)
             val open = Intent(Intent.ACTION_VIEW, uri).setClass(context, AppActivity::class.java)
                 .putExtra(AppActivity.EXTRA_NAME, label)
                 .putExtra(AppActivity.EXTRA_ID, id)

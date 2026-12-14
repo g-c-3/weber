@@ -1577,6 +1577,40 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         }
     }
 
+    // An app that shares the browser's cookies keeps its site's data from the automatic deletions (DECISIONS.md 299).
+    private fun appProtected(host: String): Boolean {
+        val context = webView?.context ?: autoContext ?: return false
+        return WebApps.protects(context, host)
+    }
+
+    // The own-cookies choice (DECISIONS.md 299): the page's cookies, name and value, copied once from the browser's jar into the
+    // profile `profile`. The engine gives no expiry, path or flags, so each is set for the page's host, path "/", secure on https,
+    // for 30 days. Only the count is traced. Returns how many were copied.
+    fun copyCookiesToProfile(url: String, profile: String): Int {
+        val uri = Uri.parse(url)
+        val host = uri.host ?: return 0
+        return try {
+            val target = ProfileStore.getInstance().getOrCreateProfile(profile).cookieManager
+            val root = "${uri.scheme}://$host/"
+            val pairs = CookieManager.getInstance().getCookie(url)?.split(';')?.map { it.trim() }?.filter { it.contains('=') && !it.startsWith("=") }.orEmpty()
+            for (pair in pairs) target.setCookie(root, pair + "; Path=/; Max-Age=2592000" + if (uri.scheme == "https") "; Secure" else "")
+            target.flush()
+            Trace.log("APP", "cookies copied ${pairs.size}")
+            pairs.size
+        } catch (e: Exception) {
+            Trace.log("APP", "cookie copy failed ${e.javaClass.simpleName}")
+            0
+        }
+    }
+
+    // False when the profile is in use or the engine refuses; the caller tries again at the next start.
+    fun deleteAppProfile(name: String): Boolean = try {
+        ProfileStore.getInstance().deleteProfile(name)
+        true
+    } catch (e: Exception) {
+        false
+    }
+
     // The reduced agent Chrome itself sends (DECISIONS.md 214): the phone's model and firmware build become "Android 10; K",
     // the WebView markers (`wv`, `Version/4.0`) go, and the engine version keeps only its major number.
     private fun reducedAgent(full: String): String =
@@ -2189,6 +2223,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
             val uri = Uri.parse(url)
             val host = uri.host?.lowercase() ?: continue
             if (SiteRules.effective(context, host, SiteRules.AUTO_COOKIES) != SiteRules.ON) continue
+            if (WebApps.protects(context, host)) continue
             clearCookies(url, uri, host)
             roots.add("${uri.scheme}://$host/")
             sites++
@@ -2207,6 +2242,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         val hosts = SiteRules.sitesWithRules(context).filter { SiteRules.siteChoice(context, it, SiteRules.AUTO_COOKIES) == SiteRules.ON }
         if (hosts.isEmpty()) return
         for (host in hosts) {
+            if (WebApps.protects(context, host)) continue
             for (h in listOf(host, "www.$host")) {
                 val root = "https://$h/"
                 clearCookies(root, Uri.parse(root), h)
@@ -2342,6 +2378,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         var removed = 0
         val everything = webView?.context?.let { Prefs.get(it, Prefs.DELETE_ALL_SIGNINS) } ?: false
         for ((host, baseline) in sites) {
+            if (appProtected(host)) continue
             val root = "${schemes[host] ?: "https"}://$host/"
             // With the Settings switch on (DECISIONS.md 151) every cookie of the site goes, earlier sign-ins included.
             val added = if (everything) cookieNameSet(root) else cookieNameSet(root) - baseline
