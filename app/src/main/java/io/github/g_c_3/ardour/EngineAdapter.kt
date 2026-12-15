@@ -1664,6 +1664,16 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         webView?.evaluateJavascript(WebBridge.saveCall("h", "", url), null)
     }
 
+    // The layout probe (DECISIONS.md 306): two reads of numbers, after a tap, written to the trace. The tag tells which one.
+    fun probeLayoutAfterTap(context: Context) {
+        if (!Prefs.get(context, Prefs.DIAG_LAYOUT_PROBE)) return
+        for ((tag, delay) in listOf("600ms" to 600L, "1500ms" to 1500L)) {
+            probeHandler.postDelayed({
+                webView?.evaluateJavascript(LayoutProbe.SCRIPT) { Trace.log("LAYOUT", "$tag ${it?.trim('"') ?: "-"}") }
+            }, delay)
+        }
+    }
+
     // The name the page gave (`a.download`) and the type of its blob, read from what the script noted; the card shows them.
     fun blobInfo(offer: Downloads.Offer, done: (Downloads.Offer) -> Unit) {
         val view = webView
