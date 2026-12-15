@@ -22,6 +22,9 @@ object HomeShortcut {
     // icon looked soft, session 82).
     const val MIN_ICON = 96
 
+    // How much larger than the launcher's visible window the picture is drawn in a pinned icon (DECISIONS.md 301).
+    private const val FILL = 1.15f
+
     fun supported(context: Context): Boolean = try {
         context.getSystemService(ShortcutManager::class.java)?.isRequestPinShortcutSupported == true
     } catch (_: Exception) {
@@ -90,14 +93,16 @@ object HomeShortcut {
     }
 
     // The launcher shows the middle 72 of the 108 units and its mask may cut the corners. An icon with a flat background fills that
-    // window and the background colour fills the rest; one with a see-through background sits smaller on white.
+    // window and the background colour fills the rest; one with a see-through background sits smaller on white. Both are drawn
+    // FILL times larger (DECISIONS.md 301): measured on a home screen, the same pages pinned from Chrome showed 1.13 to 1.18 times
+    // the picture size of Ardour's, so the picture's outer margin may be cut by the launcher's mask.
     private fun tile(icon: Bitmap): Bitmap {
         val size = 432
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val flat = flatColor(icon)
         canvas.drawColor(flat ?: Color.WHITE)
-        val window = size * 72f / 108f
+        val window = size * 72f / 108f * FILL
         val side = if (flat != null) window else window * 0.75f
         val scale = side / max(icon.width, icon.height)
         val w = icon.width * scale
