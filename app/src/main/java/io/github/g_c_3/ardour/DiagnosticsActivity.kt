@@ -92,6 +92,14 @@ class DiagnosticsActivity : Activity() {
             ytAds.text = ytAdsLabel()
             EngineAdapter.refreshHiding()
         }
+        // DECISIONS.md 305: a test, off by default. No element hiding and no page bridge script on any page; takes effect on the next load.
+        fun pageScriptsLabel() = if (Prefs.get(ctx, Prefs.DIAG_NO_PAGE_SCRIPTS)) "Ardour's page scripts: off (test)" else "Ardour's page scripts: on"
+        val pageScripts = Ui.secondaryButton(ctx, pageScriptsLabel())
+        pageScripts.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_NO_PAGE_SCRIPTS, !Prefs.get(ctx, Prefs.DIAG_NO_PAGE_SCRIPTS))
+            pageScripts.text = pageScriptsLabel()
+            EngineAdapter.refreshHiding()
+        }
         fun adChecksLabel() = when (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)) {
             1 -> "YouTube ad checks: answered empty"
             2 -> "YouTube ad checks: let through"
@@ -157,6 +165,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(script, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(pageScripts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(ytHiding, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

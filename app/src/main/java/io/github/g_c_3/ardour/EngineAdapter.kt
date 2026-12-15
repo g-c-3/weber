@@ -193,6 +193,10 @@ object EngineAdapter {
     private fun applyHiding(view: WebView) {
         hidingScripts.remove(view)?.forEach { it.remove() }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        if (Prefs.get(view.context, Prefs.DIAG_NO_PAGE_SCRIPTS)) {
+            Trace.log("ENGINE", "element hiding scripts 0 set (page scripts off, diagnostics)")
+            return
+        }
         val handlers = ArrayList<ScriptHandler>()
         val began = SystemClock.uptimeMillis()
         ElementHiding.script(view.context)?.let { js ->
@@ -1697,6 +1701,10 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         val install = Prefs.get(context, Prefs.INSTALL_PROMPT, false)
         val save = Prefs.get(context, Prefs.DOWNLOADS, true)
         bridgeScripts.remove(view)?.remove()
+        if (Prefs.get(context, Prefs.DIAG_NO_PAGE_SCRIPTS)) {
+            Trace.log("ENGINE", "web bridge 0 set (page scripts off, diagnostics)")
+            return
+        }
         if (!share && !speech && !install && !save) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)

@@ -35,7 +35,7 @@ object WebBridge {
     private var applied: String? = null
 
     private fun signature(context: Context) =
-        "${Prefs.get(context, Prefs.WEB_SHARE, true)}${Prefs.get(context, Prefs.WEB_SPEECH, true)}${Prefs.get(context, Prefs.INSTALL_PROMPT, false)}${Prefs.get(context, Prefs.DOWNLOADS, true)}"
+        "${Prefs.get(context, Prefs.WEB_SHARE, true)}${Prefs.get(context, Prefs.WEB_SPEECH, true)}${Prefs.get(context, Prefs.INSTALL_PROMPT, false)}${Prefs.get(context, Prefs.DOWNLOADS, true)}${Prefs.get(context, Prefs.DIAG_NO_PAGE_SCRIPTS)}"
 
     fun changed(context: Context) = applied != null && applied != signature(context)
 
