@@ -1654,6 +1654,16 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     private val bridgeListening = java.util.WeakHashMap<WebView, Boolean>()
     private val bridgeScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
 
+    // A page-made file offered for saving (DECISIONS.md 303): the page bridge's script holds it at the offer and sends it in pieces
+    // after Save. They run in the open tab's page; without the bridge script they do nothing and the notice says so.
+    fun blobHold(url: String) {
+        webView?.evaluateJavascript(WebBridge.saveCall("h", "", url), null)
+    }
+
+    fun blobSend(token: String, url: String) {
+        webView?.evaluateJavascript(WebBridge.saveCall("s", token, url), null)
+    }
+
     // Web Share and speech reading for pages (DECISIONS.md 216): one message listener and the script that makes the two APIs.
     // The logic is in WebBridge; the engine calls are here.
     private fun applyBridge(view: WebView) {
@@ -1662,8 +1672,9 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         val share = Prefs.get(context, Prefs.WEB_SHARE, true)
         val speech = Prefs.get(context, Prefs.WEB_SPEECH, true)
         val install = Prefs.get(context, Prefs.INSTALL_PROMPT, false)
+        val save = Prefs.get(context, Prefs.DOWNLOADS, true)
         bridgeScripts.remove(view)?.remove()
-        if (!share && !speech && !install) return
+        if (!share && !speech && !install && !save) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) return
@@ -1680,7 +1691,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
                     }
                 }
             }
-            bridgeScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, WebBridge.script(share, speech, install), setOf("*"))
+            bridgeScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, WebBridge.script(share, speech, install, save), setOf("*"))
         } catch (_: IllegalArgumentException) {
             // A rule or name was refused; pages keep working without these two features.
             bridgeListening.remove(view)

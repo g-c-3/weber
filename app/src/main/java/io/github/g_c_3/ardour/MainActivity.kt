@@ -279,6 +279,9 @@ class MainActivity : Activity() {
                 showNotice(why)
                 return
             }
+            Downloads.onResult = { showNotice(it) }
+            // A page-made file: the page keeps it ready now, because many pages drop the address a moment after the tap.
+            if (offer.scheme == "blob") EngineAdapter.blobHold(offer.url)
             val tab = EngineAdapter.activeTab()
             val isPrivate = tab?.shield == true || tab?.stealth == true
             sheet.show(
@@ -287,7 +290,11 @@ class MainActivity : Activity() {
                     if (isPrivate) "\nA saved file stays in Downloads: Shield and Stealth do not delete it." else "",
                 confirm = "Save",
                 onConfirm = {
-                    val started = Downloads.start(this@MainActivity, offer)
+                    val started = when (offer.scheme) {
+                        "blob" -> Downloads.startBlob(this@MainActivity, offer)?.let { EngineAdapter.blobSend(it, offer.url); true } ?: false
+                        "data" -> Downloads.saveData(this@MainActivity, offer)
+                        else -> Downloads.start(this@MainActivity, offer)
+                    }
                     showNotice(if (started) "Saving ${offer.name}" else "Could not start the download")
                 },
             )

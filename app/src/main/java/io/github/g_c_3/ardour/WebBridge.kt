@@ -35,7 +35,7 @@ object WebBridge {
     private var applied: String? = null
 
     private fun signature(context: Context) =
-        "${Prefs.get(context, Prefs.WEB_SHARE, true)}${Prefs.get(context, Prefs.WEB_SPEECH, true)}${Prefs.get(context, Prefs.INSTALL_PROMPT, false)}"
+        "${Prefs.get(context, Prefs.WEB_SHARE, true)}${Prefs.get(context, Prefs.WEB_SPEECH, true)}${Prefs.get(context, Prefs.INSTALL_PROMPT, false)}${Prefs.get(context, Prefs.DOWNLOADS, true)}"
 
     fun changed(context: Context) = applied != null && applied != signature(context)
 
@@ -45,6 +45,13 @@ object WebBridge {
     }
 
     val name: String get() = objectName
+
+    // The page-side function that reads a page-made file for Save (DECISIONS.md 303); only the script and the app know its name.
+    private val saveName = "_" + ByteArray(6).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    // The call that holds ("h") or sends ("s") the page's blob; the address is quoted as a script string.
+    fun saveCall(mode: String, token: String, url: String): String =
+        "(function(){try{window[" + JSONObject.quote(saveName) + "](" + JSONObject.quote(mode) + "," + JSONObject.quote(token) + "," + JSONObject.quote(url) + ");}catch(e){return;}})();"
 
     // `owner` is the page view that sent the message, as an opaque token; `reply` sends text back to the sending frame.
     fun handle(context: Context, data: String?, origin: Uri, owner: Any, reply: (String) -> Unit) {
@@ -63,6 +70,7 @@ object WebBridge {
                 "speak" -> if (Prefs.get(context, Prefs.WEB_SPEECH, true)) speak(context, owner, o, reply)
                 "cancel" -> if (Prefs.get(context, Prefs.WEB_SPEECH, true)) cancelAll("canceled")
                 "install" -> if (Prefs.get(context, Prefs.INSTALL_PROMPT, false)) install(owner, o, reply)
+                "save" -> if (Prefs.get(context, Prefs.DOWNLOADS, true)) Downloads.chunk(context, o, origin)
             }
         }
     }
@@ -254,8 +262,9 @@ object WebBridge {
 
     // ---- The page side ----
 
-    fun script(share: Boolean, speech: Boolean, install: Boolean): String {
+    fun script(share: Boolean, speech: Boolean, install: Boolean, save: Boolean): String {
         val sb = StringBuilder(HEAD.replace("%N%", objectName))
+        if (save) sb.append(SAVE.replace("%S%", saveName))
         if (share) sb.append(SHARE)
         if (speech) sb.append(SPEECH)
         if (install) sb.append(INSTALL)
@@ -281,6 +290,25 @@ if(m.t==="share"){var p=sh[m.id];delete sh[m.id];if(p){if(m.s==="ok")p.ok();else
 else if(m.t==="install"){var q=ins[m.id];delete ins[m.id];if(q)q(m.s==="ok"?{outcome:"accepted",platform:"web"}:{outcome:"dismissed",platform:""});}
 else if(m.t==="ev"){var u=sp[m.id];if(!u)return;if(m.s==="start"){fire(u,"start");return;}delete sp[m.id];
 if(m.s==="end"){fire(u,"end");return;}var e=new Event("error");e.error=m.s==="canceled"?"canceled":"synthesis-failed";fire(u,"error",e);}};
+"""
+
+    // A file the page makes itself (DECISIONS.md 303). Held at the offer, because pages often revoke the address at once; sent to the
+    // app in pieces of 90,000 bytes after the owner taps Save. Reads only the address the engine reported as offered.
+    private const val SAVE = """
+var held={};
+def(window,"%S%",function(m,tok,u){
+try{
+if(m==="h"){fetch(u).then(function(r){return r.blob();}).then(function(b){held[u]=b;}).catch(function(){});return;}
+var go=function(b){var size=b.size,pos=0,i=0,CH=90000;
+(function next(){var fr=new FileReader();
+fr.onload=function(){var d=String(fr.result),c=d.indexOf(",");pos+=CH;var last=pos>=size;
+send({t:"save",k:tok,i:i++,d:d.substring(c+1),l:last});if(!last)setTimeout(next,0);};
+fr.onerror=function(){send({t:"save",k:tok,e:"read"});};
+fr.readAsDataURL(b.slice(pos,pos+CH));})();};
+var b=held[u];delete held[u];
+if(b){go(b);}else{fetch(u).then(function(r){return r.blob();}).then(go).catch(function(){send({t:"save",k:tok,e:"fetch"});});}
+}catch(x){send({t:"save",k:tok,e:"script"});}
+},true);
 """
 
     private const val SHARE = """

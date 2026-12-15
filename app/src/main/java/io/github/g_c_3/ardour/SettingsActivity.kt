@@ -98,7 +98,7 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Fade pages in", "A new page fades in when it first appears. Follows the phone's animation setting.", Prefs.FADE_PAGES, true))
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Save files", "When a page offers a file, a card asks first, then the phone's own downloader saves it to the Downloads folder with Ardour's sign-in for that page. A file saved from a Shield or Stealth tab stays in Downloads: Ardour does not delete it. Files a page makes itself cannot be saved yet.", Prefs.DOWNLOADS, true))
+            addView(switchRow("Save files", "When a page offers a file, a card asks first, then the phone's own downloader saves it to the Downloads folder with Ardour's sign-in for that page. A file saved from a Shield or Stealth tab stays in Downloads: Ardour does not delete it. A file the page makes itself is read from the page and saved too.", Prefs.DOWNLOADS, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Darker pages", "Darkens pages that have no dark look of their own, whatever Ardour's theme is. Open pages reload when you change it. Some pages may look odd.", Prefs.DARK_PAGES))
             addView(Ui.divider(this@SettingsActivity))
