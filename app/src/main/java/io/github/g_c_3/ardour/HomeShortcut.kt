@@ -94,7 +94,7 @@ object HomeShortcut {
 
     // The launcher shows the middle 72 of the 108 units and its mask may cut the corners. An icon with a flat background fills that
     // window and the background colour fills the rest; one with a see-through background sits smaller on white. Both are drawn
-    // FILL times larger (DECISIONS.md 301): measured on a home screen, the same pages pinned from Chrome showed 1.13 to 1.18 times
+    // FILL times larger (DECISIONS.md 301): measured on a home screen, two icons pinned from Chrome showed 1.13 to 1.18 times
     // the picture size of Ardour's, so the picture's outer margin may be cut by the launcher's mask.
     private fun tile(icon: Bitmap): Bitmap {
         val size = 432
