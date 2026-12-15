@@ -28,6 +28,9 @@ object Downloads {
         // Host name only, for the card and the trace: a blob address carries its page's host after the colon.
         val host: String get() = try { Uri.parse(if (scheme == "blob") url.removePrefix("blob:") else url).host.orEmpty() } catch (e: Exception) { "" }
         val name: String get() = fileName(this)
+
+        // The same offer with the name and type the page told (a blob carries neither through the engine).
+        fun named(newName: String?, newMime: String?): Offer = Offer(url, agent, newName ?: suggested, newMime ?: mime, length, cookie)
     }
 
     private class Sink(val uri: Uri, val out: OutputStream, val name: String, var bytes: Long = 0L, var next: Int = 0)

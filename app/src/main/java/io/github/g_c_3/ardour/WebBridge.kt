@@ -51,7 +51,7 @@ object WebBridge {
 
     // The call that holds ("h") or sends ("s") the page's blob; the address is quoted as a script string.
     fun saveCall(mode: String, token: String, url: String): String =
-        "(function(){try{window[" + JSONObject.quote(saveName) + "](" + JSONObject.quote(mode) + "," + JSONObject.quote(token) + "," + JSONObject.quote(url) + ");}catch(e){return;}})();"
+        "(function(){try{return window[" + JSONObject.quote(saveName) + "](" + JSONObject.quote(mode) + "," + JSONObject.quote(token) + "," + JSONObject.quote(url) + ");}catch(e){return null;}})();"
 
     // `owner` is the page view that sent the message, as an opaque token; `reply` sends text back to the sending frame.
     fun handle(context: Context, data: String?, origin: Uri, owner: Any, reply: (String) -> Unit) {
@@ -295,9 +295,13 @@ if(m.s==="end"){fire(u,"end");return;}var e=new Event("error");e.error=m.s==="ca
     // A file the page makes itself (DECISIONS.md 303). Held at the offer, because pages often revoke the address at once; sent to the
     // app in pieces of 90,000 bytes after the owner taps Save. Reads only the address the engine reported as offered.
     private const val SAVE = """
-var held={};
+var held={},names={},types={};
+try{var oc=URL.createObjectURL;def(URL,"createObjectURL",function(o){var u=oc.apply(URL,arguments);try{if(o&&o.type)types[u]=o.type;}catch(x){return u;}return u;},true);}catch(x){}
+try{var ck=HTMLAnchorElement.prototype.click;def(HTMLAnchorElement.prototype,"click",function(){try{if(this.download&&this.href&&this.href.indexOf("blob:")===0)names[this.href]=this.download;}catch(x){}return ck.apply(this,arguments);},true);}catch(x){}
+try{document.addEventListener("click",function(e){try{var a=e.target&&e.target.closest?e.target.closest("a[download]"):null;if(a&&a.href&&a.href.indexOf("blob:")===0)names[a.href]=a.download;}catch(x){return;}},true);}catch(x){}
 def(window,"%S%",function(m,tok,u){
 try{
+if(m==="i"){return {n:names[u]||"",y:types[u]||""};}
 if(m==="h"){fetch(u).then(function(r){return r.blob();}).then(function(b){held[u]=b;}).catch(function(){});return;}
 var go=function(b){var size=b.size,pos=0,i=0,CH=90000;
 (function next(){var fr=new FileReader();

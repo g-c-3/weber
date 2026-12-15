@@ -280,8 +280,17 @@ class MainActivity : Activity() {
                 return
             }
             Downloads.onResult = { showNotice(it) }
-            // A page-made file: the page keeps it ready now, because many pages drop the address a moment after the tap.
-            if (offer.scheme == "blob") EngineAdapter.blobHold(offer.url)
+            // A page-made file: the page keeps it ready now, because many pages drop the address a moment after the tap, and
+            // tells its name and type (the engine passes neither for a blob), then the card is shown (DECISIONS.md 304).
+            if (offer.scheme == "blob") {
+                EngineAdapter.blobHold(offer.url)
+                EngineAdapter.blobInfo(offer) { named -> askSave(named) }
+                return
+            }
+            askSave(offer)
+        }
+
+        private fun askSave(offer: Downloads.Offer) {
             val tab = EngineAdapter.activeTab()
             val isPrivate = tab?.shield == true || tab?.stealth == true
             sheet.show(

@@ -1660,6 +1660,29 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         webView?.evaluateJavascript(WebBridge.saveCall("h", "", url), null)
     }
 
+    // The name the page gave (`a.download`) and the type of its blob, read from what the script noted; the card shows them.
+    fun blobInfo(offer: Downloads.Offer, done: (Downloads.Offer) -> Unit) {
+        val view = webView
+        if (view == null) {
+            done(offer)
+            return
+        }
+        view.evaluateJavascript(WebBridge.saveCall("i", "", offer.url)) { raw ->
+            var name: String? = null
+            var type: String? = null
+            try {
+                val o = JSONObject(raw ?: "")
+                name = o.optString("n").ifBlank { null }
+                type = o.optString("y").ifBlank { null }
+            } catch (e: JSONException) {
+                // Nothing noted: the engine's own guess stays.
+            }
+            val guess = if (name != null) name else try { URLUtil.guessFileName(offer.url, null, type) } catch (e: Exception) { null }
+            Trace.log("DOWNLOAD", "blob info name=${name != null} type=${type ?: "-"}")
+            done(offer.named(guess, type))
+        }
+    }
+
     fun blobSend(token: String, url: String) {
         webView?.evaluateJavascript(WebBridge.saveCall("s", token, url), null)
     }
