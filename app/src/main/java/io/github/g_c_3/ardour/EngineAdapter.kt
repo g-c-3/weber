@@ -37,6 +37,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.URLUtil
 import android.webkit.WebViewClient
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
@@ -88,6 +89,9 @@ interface PageListener {
 
     // A page tried to open a window without a tap and the pop-up choice was Ask: it was blocked.
     fun onPopupBlocked(host: String?) {}
+
+    // A page offers a file to save (DECISIONS.md 302). Ignored where nothing overrides it (an app window).
+    fun onDownload(offer: Downloads.Offer) {}
 
     // A tapped link of an app window that leaves the app's site (DECISIONS.md 297): the screen opens it in the browser.
     fun onLeaveApp(url: String) {}
@@ -1234,6 +1238,21 @@ object EngineAdapter {
                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Trace.log("CONSOLE", Trace.scrub(message.message()))
                 return super.onConsoleMessage(message)
             }
+        }
+        // A file the page offers (DECISIONS.md 302): the cookie comes from this view's own profile, for that one address only.
+        view.setDownloadListener { url, agent, disposition, mime, length ->
+            if (!live(view)) return@setDownloadListener
+            val address = url ?: return@setDownloadListener
+            val cookie = try {
+                val manager = if (profileName == Profile.DEFAULT_PROFILE_NAME) CookieManager.getInstance() else ProfileStore.getInstance().getProfile(profileName)?.cookieManager
+                manager?.getCookie(address)
+            } catch (e: Exception) {
+                null
+            }
+            val suggested = try { URLUtil.guessFileName(address, disposition, mime) } catch (e: Exception) { null }
+            val offer = Downloads.Offer(address, agent, suggested, mime, length, cookie)
+            Trace.log("DOWNLOAD", "offered scheme=${offer.scheme} host=${offer.host} mime=${mime ?: "-"} length=$length cookie=${cookie != null}")
+            listener.onDownload(offer)
         }
         // Find in page results: active match is 0-based, total is the match count.
         view.setFindListener { active, total, _ -> if (live(view)) listener.onFind(active, total) }

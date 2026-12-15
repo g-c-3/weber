@@ -266,6 +266,33 @@ class MainActivity : Activity() {
 
         override fun onPopupBlocked(host: String?) = showNotice("Pop-up blocked" + (host?.let { " on $it" } ?: ""))
 
+        // A page offers a file (DECISIONS.md 302): refuse what cannot be saved with a notice, else ask first.
+        override fun onDownload(offer: Downloads.Offer) {
+            if (!Prefs.get(this@MainActivity, Prefs.DOWNLOADS, true)) {
+                Trace.log("DOWNLOAD", "switch off")
+                showNotice("Saving files is off in Settings")
+                return
+            }
+            val why = Downloads.refusal(offer)
+            if (why != null) {
+                Trace.log("DOWNLOAD", "refused scheme=${offer.scheme}")
+                showNotice(why)
+                return
+            }
+            val tab = EngineAdapter.activeTab()
+            val isPrivate = tab?.shield == true || tab?.stealth == true
+            sheet.show(
+                title = "Save file?",
+                body = "${offer.name}\n${Downloads.sizeText(offer.length)} from ${offer.host}" +
+                    if (isPrivate) "\nA saved file stays in Downloads: Shield and Stealth do not delete it." else "",
+                confirm = "Save",
+                onConfirm = {
+                    val started = Downloads.start(this@MainActivity, offer)
+                    showNotice(if (started) "Saving ${offer.name}" else "Could not start the download")
+                },
+            )
+        }
+
         override fun onCommitVisible() {
             committedId = loadId
             Trace.log("UI", "commit load=$loadId")

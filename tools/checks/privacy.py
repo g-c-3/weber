@@ -40,10 +40,10 @@ def run():
             for pat, why in FORBIDDEN:
                 if re.search(pat, line):
                     out.append(Finding("error", NAME, f"{rel(p)}:{n}", why))
-            if re.search(r"HttpURLConnection|OkHttp|URL\(\s*\"|openConnection|java\.net\.Socket", line):
+            if re.search(r"HttpURLConnection|OkHttp|URL\(\s*\"|openConnection|java\.net\.Socket|DownloadManager", line):
                 # The updater is sideload only; search suggestions (DECISIONS.md 119, 125) and the Sharper Pin icon (268) are approved
-                # for both flavors.
-                if "sideload" not in p.parts and p.name not in ("Suggestions.kt", "IconFetch.kt"):
+                # for both flavors. Downloads.kt hands a file the owner agreed to save to the system downloader (302).
+                if "sideload" not in p.parts and p.name not in ("Suggestions.kt", "IconFetch.kt", "Downloads.kt"):
                     out.append(Finding("error", NAME, f"{rel(p)}:{n}", "network code outside the sideload source set: a new app connection needs approval"))
     # every literal host in code and manifests
     hosts = {}

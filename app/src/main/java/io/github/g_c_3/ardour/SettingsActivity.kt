@@ -98,6 +98,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Fade pages in", "A new page fades in when it first appears. Follows the phone's animation setting.", Prefs.FADE_PAGES, true))
             addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Save files", "When a page offers a file, a card asks first, then the phone's own downloader saves it to the Downloads folder with Ardour's sign-in for that page. A file saved from a Shield or Stealth tab stays in Downloads: Ardour does not delete it. Files a page makes itself cannot be saved yet.", Prefs.DOWNLOADS, true))
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Darker pages", "Darkens pages that have no dark look of their own, whatever Ardour's theme is. Open pages reload when you change it. Some pages may look odd.", Prefs.DARK_PAGES))
             addView(Ui.divider(this@SettingsActivity))
             addView(effectRow("Twilight", "A warm orange tint over pages, easier on the eyes at night. Slide to set how strong it is: 0% is off, 100% is the deepest tint. The screen shows a preview while you slide. A site can have its own value in its site settings.", Prefs.TWILIGHT_PCT))
