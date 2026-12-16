@@ -1670,10 +1670,10 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         webView?.evaluateJavascript(WebBridge.saveCall("h", "", url), null)
     }
 
-    // The layout probe (DECISIONS.md 306): two reads of numbers, after a tap, written to the trace. The tag tells which one.
+    // The layout probe (DECISIONS.md 306): several reads of numbers, after a tap, written to the trace. The tag tells which one.
     fun probeLayoutAfterTap(context: Context) {
         if (!Prefs.get(context, Prefs.DIAG_LAYOUT_PROBE)) return
-        for ((tag, delay) in listOf("300ms" to 300L, "600ms" to 600L, "1000ms" to 1000L, "1500ms" to 1500L)) {
+        for ((tag, delay) in listOf("40ms" to 40L, "100ms" to 100L, "160ms" to 160L, "220ms" to 220L, "300ms" to 300L, "600ms" to 600L, "1500ms" to 1500L)) {
             probeHandler.postDelayed({
                 webView?.let { v ->
                     // The page view's own state: shown, window focus, layer, size and the layout settings in force.

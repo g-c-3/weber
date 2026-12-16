@@ -1,6 +1,6 @@
 package io.github.g_c_3.ardour
 
-// A test, off by default (Diagnostics, DECISIONS.md 306): after a tap, one read of the open page's animation and layout numbers.
+// A test, off by default (Diagnostics, DECISIONS.md 306): after a tap, several reads of the open page's animation and layout numbers.
 // Returns one line of words and numbers only: never page text, addresses, ids or class names (tag names and numbers). Changes nothing on the page.
 object LayoutProbe {
     const val SCRIPT = """(function(){try{
@@ -39,7 +39,10 @@ r.push("tf=["+tf.join(" | ")+"]");
 r.push("mq=h"+(matchMedia("(hover: hover)").matches?1:0)+" c"+(matchMedia("(pointer: coarse)").matches?1:0)+" scr="+screen.width+"x"+screen.height);
 var zq=le[0],zh=0,zl=null;
 while(zq&&zh<10){var zp=zq.parentElement;if(zp&&zp.children.length>=5){zl=zp;break;}zq=zp;zh++;}
-if(zl){var zL=[],zk=zl.children;for(var zi=0;zi<zk.length&&zi<10;zi++){var zb=zk[zi].getBoundingClientRect(),zc=getComputedStyle(zk[zi]);zL.push(zk[zi].tagName.toLowerCase()+"@"+n(zb.top)+"/"+n(zb.height)+" d="+zc.display+" p="+zc.position+" ov="+zc.overflowY+" h="+zc.height+" mh="+zc.maxHeight+" o="+zc.opacity+" td="+zc.transitionDuration+" an="+(zc.animationName==="none"?0:1));}
+if(zl){var zL=[],zk=zl.children;for(var zi=0;zi<zk.length&&zi<10;zi++){var zb=zk[zi].getBoundingClientRect(),zc=getComputedStyle(zk[zi]);var ex="";if(zi<3){var ze=zk[zi],at=[],sty=[],ai;for(ai=0;ai<ze.attributes.length&&ai<8;ai++){var an=ze.attributes[ai].name;if(an!=="class"&&an!=="id")at.push(an);}
+if(ze.style){for(ai=0;ai<ze.style.length&&ai<12;ai++)sty.push(ze.style[ai]);}
+ex=" l="+n(zb.left)+" w="+n(zb.width)+" tl="+(ze.textContent||"").length+" cc="+ze.childElementCount+" at=["+at.join(",")+"] st=["+sty.join(",")+"]";}
+zL.push(zk[zi].tagName.toLowerCase()+"@"+n(zb.top)+"/"+n(zb.height)+" d="+zc.display+" p="+zc.position+" ov="+zc.overflowY+" h="+zc.height+" mh="+zc.maxHeight+" o="+zc.opacity+" td="+zc.transitionDuration+" an="+(zc.animationName==="none"?0:1)+ex);}
 r.push("rows["+zh+","+zk.length+"]="+zL.join(" | "));}else{r.push("rows=none");}
 return r.join(" ; ");}catch(e){return "probe failed";}})();"""
 }
