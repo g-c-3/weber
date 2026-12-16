@@ -1,7 +1,7 @@
 package io.github.g_c_3.ardour
 
 // A test, off by default (Diagnostics, DECISIONS.md 306): after a tap, one read of the open page's animation and layout numbers.
-// Returns one line of words and numbers only: never page text, addresses, ids or class names. Changes nothing on the page.
+// Returns one line of words and numbers only: never page text, addresses, ids or class names (tag names and numbers). Changes nothing on the page.
 object LayoutProbe {
     const val SCRIPT = """(function(){try{
 function n(v){return typeof v==="number"&&isFinite(v)?Math.round(v*10)/10:"-";}
@@ -23,5 +23,19 @@ for(i=0;i<fr.length;i++){var y=Math.round(innerHeight*fr[i]);var l=document.elem
 if(!e){p.push("-");continue;}var b=e.getBoundingClientRect(),c=getComputedStyle(e);
 p.push(e.tagName.toLowerCase()+"@"+n(b.top)+"/"+n(b.height)+" o="+c.opacity+" tr="+(c.transform==="none"?"none":c.transform.replace(/[^0-9.,() -]/g,"").slice(0,40)));}
 r.push("pts="+p.join(" | "));
+var ae=document.activeElement,fv="-";
+try{fv=ae&&ae.matches(":focus-visible")?1:0;}catch(z){}
+r.push("ae="+(ae?ae.tagName.toLowerCase():"-")+" fv="+fv+" hf="+(document.hasFocus()?1:0));
+var se=document.scrollingElement;
+r.push("scr="+n(window.scrollX)+","+n(window.scrollY)+" se="+n(se&&se.scrollTop));
+var chain=[];
+function walk(q,tag){var k=0;while(q&&q!==document.documentElement&&k<14){if(q.scrollTop||q.scrollLeft){var c=getComputedStyle(q);chain.push(tag+":"+q.tagName.toLowerCase()+" st="+n(q.scrollTop)+" sl="+n(q.scrollLeft)+" sh="+q.scrollHeight+" ch="+q.clientHeight+" ov="+c.overflowY);}q=q.parentElement;k++;}}
+var le=document.elementsFromPoint?document.elementsFromPoint(x,Math.round(innerHeight*0.18)):[];
+walk(le[0],"pt");walk(ae,"ae");
+r.push("sc=["+chain.join(" | ")+"]");
+var tf=[],q2=le[0],k2=0;
+while(q2&&q2!==document.documentElement&&k2<14){var cs=getComputedStyle(q2);if(cs.transform!=="none")tf.push(q2.tagName.toLowerCase()+":"+cs.transform.replace(/[^0-9.,() -]/g,"").slice(0,48));q2=q2.parentElement;k2++;}
+r.push("tf=["+tf.join(" | ")+"]");
+r.push("mq=h"+(matchMedia("(hover: hover)").matches?1:0)+" c"+(matchMedia("(pointer: coarse)").matches?1:0)+" scr="+screen.width+"x"+screen.height);
 return r.join(" ; ");}catch(e){return "probe failed";}})();"""
 }
