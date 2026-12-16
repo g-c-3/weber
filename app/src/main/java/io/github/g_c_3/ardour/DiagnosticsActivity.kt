@@ -107,6 +107,19 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.DIAG_LAYOUT_PROBE, !Prefs.get(ctx, Prefs.DIAG_LAYOUT_PROBE))
             probe.text = probeLabel()
         }
+        // Tests for the chat site's menu bug: each applies to page views made after the change, so close the app fully and open it again.
+        fun plainLabel() = if (Prefs.get(ctx, Prefs.DIAG_PLAIN_LAYOUT)) "Plain page layout: on (test, restart app)" else "Plain page layout: off"
+        val plain = Ui.secondaryButton(ctx, plainLabel())
+        plain.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_PLAIN_LAYOUT, !Prefs.get(ctx, Prefs.DIAG_PLAIN_LAYOUT))
+            plain.text = plainLabel()
+        }
+        fun oneWindowLabel() = if (Prefs.get(ctx, Prefs.DIAG_ONE_WINDOW)) "Extra page windows: off (test, restart app)" else "Extra page windows: on"
+        val oneWindow = Ui.secondaryButton(ctx, oneWindowLabel())
+        oneWindow.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_ONE_WINDOW, !Prefs.get(ctx, Prefs.DIAG_ONE_WINDOW))
+            oneWindow.text = oneWindowLabel()
+        }
         fun adChecksLabel() = when (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)) {
             1 -> "YouTube ad checks: answered empty"
             2 -> "YouTube ad checks: let through"
@@ -178,6 +191,12 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(probe, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(plain, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(oneWindow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(ytHiding, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

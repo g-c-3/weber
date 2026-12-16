@@ -99,6 +99,8 @@ object Prefs {
     const val DIAG_NO_VIDEO_ADS = "diag_no_video_ads"
     const val DIAG_NO_PAGE_SCRIPTS = "diag_no_page_scripts" // test: no element hiding and no page bridge script (DECISIONS.md 305); off by default
     const val DIAG_LAYOUT_PROBE = "diag_layout_probe" // test: after a tap, one read of the page's animation and layout numbers (DECISIONS.md 306); off by default
+    const val DIAG_PLAIN_LAYOUT = "diag_plain_layout" // test: page views keep the engine's own layout settings (no wide viewport, overview or text auto-sizing); off by default; new views only
+    const val DIAG_ONE_WINDOW = "diag_one_window" // test: page views do not support extra windows; off by default; new views only
     const val DIAG_YT_HIDING = "diag_youtube_hiding"
     // DECISIONS.md 283, 285: how two Google ad-check requests of a YouTube page are answered: 0 blocked (403), 1 answered empty and readable,
     // 2 let through (the default since 3.4.6). The key changed with the default, so a value stored by the test builds is not read.

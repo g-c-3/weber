@@ -1076,6 +1076,9 @@ object EngineAdapter {
         val darkening = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
         if (darkening) WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, dark)
         Trace.log("ENGINE", "darker pages on=$dark darkening supported=$darkening")
+        val plainLayout = Prefs.get(context, Prefs.DIAG_PLAIN_LAYOUT)
+        val oneWindow = Prefs.get(context, Prefs.DIAG_ONE_WINDOW)
+        Trace.log("ENGINE", "page view tests plainLayout=$plainLayout oneWindow=$oneWindow")
         view.settings.apply {
             javaScriptEnabled = true
             // Off by default in WebView; most sites need it to run (DECISIONS.md 45).
@@ -1089,12 +1092,15 @@ object EngineAdapter {
             // without a mobile viewport get a 980 px layout shown fitted to the screen, pages with one keep it, and
             // text is auto-sized. With the engine defaults every page is laid out at the screen width, so pages
             // built for desktop were cut off (DECISIONS.md 64).
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+            // Test switch (menu bug): with it on the three layout settings stay at the engine's own values.
+            if (!plainLayout) {
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+            }
             // A tapped link or script that asks for a new window gets one, as a tab (DECISIONS.md 161).
             // An app window opens no windows: a tapped link that asks for one loads in the window or leaves the app (DECISIONS.md 297).
-            setSupportMultipleWindows(!app)
+            setSupportMultipleWindows(!app && !oneWindow)
         }
         applyHiding(view)
         defaultAgent = view.settings.userAgentString
