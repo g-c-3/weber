@@ -3,6 +3,7 @@ package io.github.g_c_3.ardour
 // A test, off by default (Diagnostics, DECISIONS.md 306): after a tap, several reads of the open page's animation and layout numbers.
 // Returns one line of words and numbers only: never page text, addresses, ids or class names (tag names and numbers). Changes nothing on the page.
 // Data attributes (data-*) are read by name; a value shows only when it is at most 12 letters, digits or hyphens, else its length.
+// pad=: for up to 4 parent elements with a top padding, margin or offset, the computed numbers and the style rules that set them (sheet and rule number, the selector with class names and ids replaced and attribute values dropped, the property values, the media condition). Numbers and property values only; no text or addresses.
 object LayoutProbe {
     const val SCRIPT = """(function(){try{
 function n(v){return typeof v==="number"&&isFinite(v)?Math.round(v*10)/10:"-";}
@@ -52,5 +53,12 @@ var fl=[],fq=le[0],fk=0;while(fq&&fk<16){fl.push(dfl(fq));fq=fq.parentElement;fk
 r.push("flags=["+fl.join(" | ")+"]");
 var bc=document.body?document.body.children:[],bl=[];for(i=0;i<bc.length&&i<8;i++)bl.push(dfl(bc[i]));
 r.push("bodyc["+bc.length+"]=["+bl.join(" | ")+"]");
+var PP=["padding-top","padding","padding-block-start","padding-block","margin-top","margin","margin-block-start","margin-block","top","inset","inset-block-start","transform","translate"];
+var cl=function(q){var t=q.replace(/\[[^\]]*\]/g,function(m){var e=m.indexOf("=");return e<0?m:m.slice(0,e)+"]";});return t.replace(/\.[A-Za-z_][\w-]*/g,".c").replace(/#[A-Za-z_][\w-]*/g,"#i").slice(0,110);};
+var nrs=0;
+var scan=function(rs,cond,el,out,sh){for(var ri=0;ri<rs.length&&nrs<30000;ri++){nrs++;var ru=rs[ri];if(ru.selectorText!==undefined){var ok=false;try{ok=el.matches(ru.selectorText);}catch(x){}if(ok){var d=[];for(var pi=0;pi<PP.length;pi++){var vv=ru.style.getPropertyValue(PP[pi]);if(vv)d.push(PP[pi]+":"+vv.slice(0,60));}if(d.length&&out.length<6)out.push(sh+"."+ri+" "+cl(ru.selectorText)+" {"+d.join(";")+"}"+(cond?" @"+cond:""));}}else if(ru.cssRules){var go=true;if(ru.media){try{go=window.matchMedia(ru.media.mediaText).matches;}catch(x){}}var cn=ru.conditionText!==undefined?ru.conditionText:(ru.media?ru.media.mediaText:"");if(go)scan(ru.cssRules,((cond?cond+" ":"")+cn).slice(0,60),el,out,sh);}}};
+var sts=[].slice.call(document.styleSheets).concat(document.adoptedStyleSheets||[]),ro=0,pd=[],pk=0,pe=le[0];
+while(pe&&pk<10&&pd.length<4){var pc=getComputedStyle(pe),pt=parseFloat(pc.paddingTop)||0,mt=parseFloat(pc.marginTop)||0;if(pt>0||mt>0||(pc.position!=="static"&&pc.top!=="auto")){var po=[],pin=[],si,pj;nrs=0;for(si=0;si<sts.length;si++){var rl=null;try{rl=sts[si].cssRules;}catch(x){ro++;continue;}if(sts[si].disabled)continue;scan(rl,"",pe,po,String(si));}for(pj=0;pj<PP.length;pj++){var iv=pe.style.getPropertyValue(PP[pj]);if(iv)pin.push(PP[pj]+":"+iv.slice(0,40));}pd.push(pe.tagName.toLowerCase()+"@"+pk+" pt="+pt+" mt="+mt+" top="+pc.top+" pos="+pc.position+" tf="+pc.transform.slice(0,40)+" inl=["+pin.join(";")+"] rules=["+po.join(" ; ")+"]");}pe=pe.parentElement;pk++;}
+r.push("pad sheets="+sts.length+" ro="+ro+" ["+pd.join(" || ")+"]");
 return r.join(" ; ");}catch(e){return "probe failed";}})();"""
 }
