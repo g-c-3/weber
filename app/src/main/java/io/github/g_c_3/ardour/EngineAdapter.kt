@@ -9,6 +9,7 @@ import android.view.MenuItem
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.animation.ValueAnimator
+import android.os.Build
 import android.os.Bundle
 import android.view.ContextThemeWrapper
 import android.view.ViewGroup
@@ -1670,6 +1671,16 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         webView?.evaluateJavascript(WebBridge.saveCall("h", "", url), null)
     }
 
+    // The page view's place for the layout probe (DECISIONS.md 307): position on screen, its top in its parent, the window's status bar and cutout tops, the last inset dispatch. Numbers only.
+    private fun viewPlace(v: WebView): String {
+        val xy = IntArray(2)
+        v.getLocationOnScreen(xy)
+        val win = v.rootWindowInsets
+        val status = if (win == null) -1 else if (Build.VERSION.SDK_INT >= 30) win.getInsets(android.view.WindowInsets.Type.statusBars()).top else 0
+        val cut = win?.displayCutout?.safeInsetTop ?: -1
+        return "loc=${xy[0]},${xy[1]} top=${v.top} ptop=${(v.parent as? View)?.top ?: -1} status=$status cut=$cut density=${v.resources.displayMetrics.density} ins=[${Ui.lastInsets}]"
+    }
+
     // The layout probe (DECISIONS.md 306): several reads of numbers, after a tap, written to the trace. The tag tells which one.
     fun probeLayoutAfterTap(context: Context) {
         if (!Prefs.get(context, Prefs.DIAG_LAYOUT_PROBE)) return
@@ -1682,7 +1693,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
                         "$tag native shown=${v.isShown} winvis=${v.windowVisibility} focus=${v.hasWindowFocus()} layer=${v.layerType} " +
                             "alpha=${v.alpha} size=${v.width}x${v.height} hw=${v.isHardwareAccelerated} textZoom=${v.settings.textZoom} " +
                             "fontScale=${v.resources.configuration.fontScale} algo=${v.settings.layoutAlgorithm} " +
-                            "wide=${v.settings.useWideViewPort} overview=${v.settings.loadWithOverviewMode}"
+                            "wide=${v.settings.useWideViewPort} overview=${v.settings.loadWithOverviewMode} ${viewPlace(v)}"
                     )
                 }
                 webView?.evaluateJavascript(LayoutProbe.SCRIPT) { Trace.log("LAYOUT", "$tag ${it?.trim('"') ?: "-"}") }

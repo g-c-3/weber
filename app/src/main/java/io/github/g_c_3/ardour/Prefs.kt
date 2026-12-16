@@ -99,6 +99,7 @@ object Prefs {
     const val DIAG_NO_VIDEO_ADS = "diag_no_video_ads"
     const val DIAG_NO_PAGE_SCRIPTS = "diag_no_page_scripts" // test: no element hiding and no page bridge script (DECISIONS.md 305); off by default
     const val DIAG_LAYOUT_PROBE = "diag_layout_probe" // test: after a tap, one read of the page's animation and layout numbers (DECISIONS.md 306); off by default
+    const val DIAG_CONSUME_INSETS = "diag_consume_insets" // test: the screens keep the window insets after padding for them, so the page view gets none (DECISIONS.md 307); off by default; restart app
     const val DIAG_PLAIN_LAYOUT = "diag_plain_layout" // test: page views keep the engine's own layout settings (no wide viewport, overview or text auto-sizing); off by default; new views only
     const val DIAG_ONE_WINDOW = "diag_one_window" // test: page views do not support extra windows; off by default; new views only
     const val DIAG_YT_HIDING = "diag_youtube_hiding"

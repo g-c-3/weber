@@ -114,6 +114,13 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.DIAG_PLAIN_LAYOUT, !Prefs.get(ctx, Prefs.DIAG_PLAIN_LAYOUT))
             plain.text = plainLabel()
         }
+        // DECISIONS.md 307: a test, off by default. The screens keep the window insets after padding for them, so the page gets no safe-area values.
+        fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_CONSUME_INSETS)) "Page insets: kept by the app (test, restart app)" else "Page insets: passed on"
+        val consume = Ui.secondaryButton(ctx, consumeLabel())
+        consume.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_CONSUME_INSETS, !Prefs.get(ctx, Prefs.DIAG_CONSUME_INSETS))
+            consume.text = consumeLabel()
+        }
         fun oneWindowLabel() = if (Prefs.get(ctx, Prefs.DIAG_ONE_WINDOW)) "Extra page windows: off (test, restart app)" else "Extra page windows: on"
         val oneWindow = Ui.secondaryButton(ctx, oneWindowLabel())
         oneWindow.setOnClickListener {
@@ -194,6 +201,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(plain, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(consume, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(oneWindow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

@@ -141,6 +141,38 @@ object Ui {
     // painted in the page colour and the bar icons set for it, so no grey strip shows behind the clock after the screen was
     // built again for another theme. Called after setContentView on every screen.
     @Suppress("DEPRECATION")
+    // DECISIONS.md 307: the numbers of each inset dispatch go to the trace (tag INSETS). With the test switch on, the insets
+    // go no further after the screen has padded itself for them, so the page view's safe-area values stay zero.
+    fun insetsAfterPadding(ctx: Context, who: String, insets: android.view.WindowInsets): android.view.WindowInsets {
+        val on = Prefs.get(ctx, Prefs.DIAG_CONSUME_INSETS)
+        val numbers = if (Build.VERSION.SDK_INT >= 30) {
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+            "bars=${bars.top}/${bars.bottom} cut=${insets.displayCutout?.safeInsetTop ?: 0}"
+        } else {
+            @Suppress("DEPRECATION")
+            "bars=${insets.systemWindowInsetTop}/${insets.systemWindowInsetBottom} cut=${insets.displayCutout?.safeInsetTop ?: 0}"
+        }
+        lastInsets = "$who $numbers consume=$on"
+        Trace.log("INSETS", lastInsets)
+        if (!on) return insets
+        return try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val types = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.ime()
+                android.view.WindowInsets.Builder(insets).setInsets(types, android.graphics.Insets.NONE).setDisplayCutout(null).build()
+            } else {
+                @Suppress("DEPRECATION")
+                insets.consumeSystemWindowInsets()
+            }
+        } catch (e: Exception) {
+            Trace.log("INSETS", "$who consume failed ${e.javaClass.simpleName}")
+            insets
+        }
+    }
+
+    // The last dispatch seen by `insetsAfterPadding`, for the layout probe's native line.
+    var lastInsets: String = "none"
+        private set
+
     fun styleWindow(window: Window) {
         window.setBackgroundDrawable(ColorDrawable(PAPER))
         window.statusBarColor = Color.TRANSPARENT

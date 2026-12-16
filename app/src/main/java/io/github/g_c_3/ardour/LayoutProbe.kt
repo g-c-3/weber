@@ -3,6 +3,7 @@ package io.github.g_c_3.ardour
 // A test, off by default (Diagnostics, DECISIONS.md 306): after a tap, several reads of the open page's animation and layout numbers.
 // Returns one line of words and numbers only: never page text, addresses, ids or class names (tag names and numbers). Changes nothing on the page.
 // Data attributes (data-*) are read by name; a value shows only when it is at most 12 letters, digits or hyphens, else its length.
+// env=: the page's safe-area top and bottom, read through one hidden element that is added and removed at once (DECISIONS.md 307). vpm=: the viewport tag's content, letters, digits and = , . - only. abs=: tag, top and the rules of absolute children of the fixed panel.
 // pad=: for up to 4 parent elements with a top padding, margin or offset, the computed numbers and the style rules that set them (sheet and rule number, the selector with class names and ids replaced and attribute values dropped, the property values, the media condition). Numbers and property values only; no text or addresses.
 object LayoutProbe {
     const val SCRIPT = """(function(){try{
@@ -60,5 +61,12 @@ var scan=function(rs,cond,el,out,sh){for(var ri=0;ri<rs.length&&nrs<30000;ri++){
 var sts=[].slice.call(document.styleSheets).concat(document.adoptedStyleSheets||[]),ro=0,pd=[],pk=0,pe=le[0];
 while(pe&&pk<10&&pd.length<4){var pc=getComputedStyle(pe),pt=parseFloat(pc.paddingTop)||0,mt=parseFloat(pc.marginTop)||0;if(pt>0||mt>0||(pc.position!=="static"&&pc.top!=="auto")){var po=[],pin=[],si,pj;nrs=0;for(si=0;si<sts.length;si++){var rl=null;try{rl=sts[si].cssRules;}catch(x){ro++;continue;}if(sts[si].disabled)continue;scan(rl,"",pe,po,String(si));}for(pj=0;pj<PP.length;pj++){var iv=pe.style.getPropertyValue(PP[pj]);if(iv)pin.push(PP[pj]+":"+iv.slice(0,40));}pd.push(pe.tagName.toLowerCase()+"@"+pk+" pt="+pt+" mt="+mt+" top="+pc.top+" pos="+pc.position+" tf="+pc.transform.slice(0,40)+" inl=["+pin.join(";")+"] rules=["+po.join(" ; ")+"]");}pe=pe.parentElement;pk++;}
 r.push("pad sheets="+sts.length+" ro="+ro+" ["+pd.join(" || ")+"]");
+var ev="-";try{var ee=document.createElement("div");ee.style.cssText="position:fixed;visibility:hidden;pointer-events:none;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";document.documentElement.appendChild(ee);var ec=getComputedStyle(ee);ev=ec.paddingTop+"/"+ec.paddingBottom;document.documentElement.removeChild(ee);}catch(x){ev="failed";}
+r.push("env="+ev);
+var vm=document.querySelectorAll("meta[name=viewport]"),vs=[];for(i=0;i<vm.length&&i<3;i++)vs.push((vm[i].getAttribute("content")||"").replace(/[^A-Za-z0-9=,. -]/g,"?").slice(0,100));
+r.push("vpm["+vm.length+"]="+(vs.join(" | ")||"none"));
+var ab=[],fp=le[0],fj=0;while(fp&&fj<10&&getComputedStyle(fp).position!=="fixed"){fp=fp.parentElement;fj++;}
+if(fp&&fj<10){var fc=fp.children;for(i=0;i<fc.length&&ab.length<3;i++){var cs=getComputedStyle(fc[i]);if(cs.position==="absolute"){var ao=[];nrs=0;for(si=0;si<sts.length;si++){var rl2=null;try{rl2=sts[si].cssRules;}catch(x){continue;}if(sts[si].disabled)continue;scan(rl2,"",fc[i],ao,String(si));}ab.push(fc[i].tagName.toLowerCase()+"#"+i+" top="+cs.top+" h="+cs.height+" rules=["+ao.join(" ; ")+"]");}}}
+r.push("abs=["+ab.join(" || ")+"]");
 return r.join(" ; ");}catch(e){return "probe failed";}})();"""
 }

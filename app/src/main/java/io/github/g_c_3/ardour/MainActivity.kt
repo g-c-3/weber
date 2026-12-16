@@ -429,7 +429,7 @@ class MainActivity : Activity() {
                 )
                 spaceTopBar()
             }
-            insets
+            Ui.insetsAfterPadding(this, "main", insets)
         }
         // The tab list covers the whole screen, so it sits beside the browser, not inside it (DECISIONS.md 162).
         val screen = FrameLayout(this)

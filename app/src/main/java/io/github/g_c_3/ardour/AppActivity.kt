@@ -65,7 +65,7 @@ class AppActivity : Activity() {
             } else {
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
             }
-            insets
+            Ui.insetsAfterPadding(this, "app", insets)
         }
         val gate = EngineAdapter.launchGateMessage(this)
         if (gate != null) {
