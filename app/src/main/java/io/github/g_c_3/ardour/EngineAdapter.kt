@@ -1669,6 +1669,16 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         if (!Prefs.get(context, Prefs.DIAG_LAYOUT_PROBE)) return
         for ((tag, delay) in listOf("600ms" to 600L, "1500ms" to 1500L)) {
             probeHandler.postDelayed({
+                webView?.let { v ->
+                    // The page view's own state: shown, window focus, layer, size and the layout settings in force.
+                    Trace.log(
+                        "LAYOUT",
+                        "$tag native shown=${v.isShown} winvis=${v.windowVisibility} focus=${v.hasWindowFocus()} layer=${v.layerType} " +
+                            "alpha=${v.alpha} size=${v.width}x${v.height} hw=${v.isHardwareAccelerated} textZoom=${v.settings.textZoom} " +
+                            "fontScale=${v.resources.configuration.fontScale} algo=${v.settings.layoutAlgorithm} " +
+                            "wide=${v.settings.useWideViewPort} overview=${v.settings.loadWithOverviewMode}"
+                    )
+                }
                 webView?.evaluateJavascript(LayoutProbe.SCRIPT) { Trace.log("LAYOUT", "$tag ${it?.trim('"') ?: "-"}") }
             }, delay)
         }
