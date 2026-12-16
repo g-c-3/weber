@@ -2,6 +2,7 @@ package io.github.g_c_3.ardour
 
 // A test, off by default (Diagnostics, DECISIONS.md 306): after a tap, several reads of the open page's animation and layout numbers.
 // Returns one line of words and numbers only: never page text, addresses, ids or class names (tag names and numbers). Changes nothing on the page.
+// Data attributes (data-*) are read by name; a value shows only when it is at most 12 letters, digits or hyphens, else its length.
 object LayoutProbe {
     const val SCRIPT = """(function(){try{
 function n(v){return typeof v==="number"&&isFinite(v)?Math.round(v*10)/10:"-";}
@@ -46,5 +47,10 @@ zL.push(zk[zi].tagName.toLowerCase()+"@"+n(zb.top)+"/"+n(zb.height)+" d="+zc.dis
 r.push("rows["+zh+","+zk.length+"]="+zL.join(" | "));
 var up=[],uq=zl,uk=0;while(uq&&uq!==document.body&&uk<5){var ub=uq.getBoundingClientRect(),uc=getComputedStyle(uq);up.push(uq.tagName.toLowerCase()+"@"+n(ub.top)+"/"+n(ub.height)+" pt="+uc.paddingTop+" mt="+uc.marginTop+" p="+uc.position+" d="+uc.display+" gap="+uc.rowGap+" ov="+uc.overflowY+" st="+n(uq.scrollTop)+" cc="+uq.children.length);uq=uq.parentElement;uk++;}
 r.push("up="+up.join(" | "));}else{r.push("rows=none");}
+var dfl=function(q){var o=[],ai,at=q.attributes;for(ai=0;ai<at.length&&o.length<12;ai++){var nm=at[ai].name;if(nm.indexOf("data-")===0){var vv=at[ai].value;o.push(nm+"="+(vv.length<=12&&!/[^a-z0-9-]/i.test(vv)?vv:"len"+vv.length));}}return q.tagName.toLowerCase()+"{"+o.join(",")+"}";};
+var fl=[],fq=le[0],fk=0;while(fq&&fk<16){fl.push(dfl(fq));fq=fq.parentElement;fk++;}
+r.push("flags=["+fl.join(" | ")+"]");
+var bc=document.body?document.body.children:[],bl=[];for(i=0;i<bc.length&&i<8;i++)bl.push(dfl(bc[i]));
+r.push("bodyc["+bc.length+"]=["+bl.join(" | ")+"]");
 return r.join(" ; ");}catch(e){return "probe failed";}})();"""
 }
