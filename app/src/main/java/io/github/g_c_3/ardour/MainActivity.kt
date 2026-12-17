@@ -1611,6 +1611,7 @@ class MainActivity : Activity() {
                 *resetItems(),
                 MenuItem("Data", enabled = hasPage && siteHost() != null, dividerBefore = true) { confirmClearSite() },
                 MenuItem("Site", enabled = hasPage && siteHost() != null) { openSiteSettings() },
+                MenuItem("Fix page", enabled = hasPage && siteHost() != null && errorView.visibility != View.VISIBLE) { startFix() },
                 MenuItem("Set home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { setHomepageFromPage() },
                 *pinItems(),
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
@@ -1642,6 +1643,78 @@ class MainActivity : Activity() {
     private fun siteHost(): String? {
         val uri = android.net.Uri.parse(EngineAdapter.currentUrl() ?: return null)
         return if (uri.scheme == "http" || uri.scheme == "https") uri.host else null
+    }
+
+    // Fix this page (DECISIONS.md 308): one protection off at a time for this site, a reload after each tap, and a question.
+    private var fix: FixPage? = null
+    private var fixAnswered = false
+
+    private fun startFix() {
+        val host = siteHost() ?: return
+        val f = FixPage(this, host, EngineAdapter.activeShield())
+        if (f.count == 0) {
+            sheet.showInfo("Nothing to turn off", "No protection that Ardour can switch off is on for $host. If the page still looks wrong, try Desktop in the menu.")
+            return
+        }
+        fix = f
+        sheet.show(
+            "Fix $host?",
+            "Ardour turns off one protection for this site at a time (${f.titles.joinToString(", ").lowercase()}), reloads the page and asks if it works. Nothing stays changed unless you say it is fixed.",
+            "Start",
+        ) { fixStep() }
+    }
+
+    private fun fixStep() {
+        val f = fix ?: return
+        val step = f.next()
+        if (step == null) {
+            fix = null
+            showNotice("Nothing fixed it. Your settings for ${f.host} are unchanged")
+            return
+        }
+        Trace.log("ACTION", "fix page: ${step.title} off")
+        fixAnswered = false
+        EngineAdapter.reload()
+        window.decorView.postDelayed({ fixWaitLoaded(f, step, 0) }, 700)
+    }
+
+    // The question comes when the page has loaded, so the page can be judged without the card over it.
+    private fun fixWaitLoaded(f: FixPage, step: FixPage.Step, tries: Int) {
+        if (fix !== f) return
+        if (siteHost() != f.host) {
+            fixAbandon("The page changed")
+            return
+        }
+        if (loading && tries < 40) {
+            window.decorView.postDelayed({ fixWaitLoaded(f, step, tries + 1) }, 400)
+            return
+        }
+        sheet.show(
+            "Is the page fixed?",
+            "${step.title} is off for ${f.host} and the page was reloaded. Look at the page, then answer.",
+            "Yes, fixed",
+            cancelLabel = "No, next",
+            onCancelTap = {
+                fixAnswered = true
+                Trace.log("ACTION", "fix page: ${step.title} back on")
+                f.restoreCurrent()
+                window.decorView.postDelayed({ fixStep() }, 260)
+            },
+            onDismiss = { window.decorView.post { if (!fixAnswered && fix === f) fixAbandon("Stopped") } },
+        ) {
+            fixAnswered = true
+            Trace.log("ACTION", "fix page: ${step.title} kept off")
+            f.keepCurrent()
+            fix = null
+            showNotice("${step.title} stays off for ${f.host}. Change it in Menu > Site")
+        }
+    }
+
+    private fun fixAbandon(text: String) {
+        val f = fix ?: return
+        f.restoreCurrent()
+        fix = null
+        showNotice("$text. Your settings for ${f.host} are unchanged")
     }
 
     // Asks first, with three choices (DECISIONS.md 81, 82). Login details and saved site data start ticked, cache not.

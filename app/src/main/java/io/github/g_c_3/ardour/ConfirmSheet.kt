@@ -26,6 +26,7 @@ class Choice(val label: String, val detail: String, val checked: Boolean)
 class ConfirmSheet(private val activity: Activity, private val onChange: () -> Unit) {
     private var backdrop: FrameLayout? = null
     private var card: LinearLayout? = null
+    private var dismissHook: (() -> Unit)? = null
 
     val showing: Boolean get() = backdrop != null
 
@@ -49,9 +50,11 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldNumeric: Boolean = false,
         fieldPlain: Boolean = false,
         choicesOptional: Boolean = false,
+        onDismiss: (() -> Unit)? = null, // runs when the card closes by any way, before a button's own action (DECISIONS.md 308)
         onConfirm: (List<Boolean>) -> Unit,
     ) {
         if (backdrop != null) return
+        dismissHook = onDismiss
         fieldText = field ?: ""
         val dim = FrameLayout(activity).apply {
             background = ColorDrawable(0x66101018)
@@ -261,6 +264,10 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             (dim.parent as? ViewGroup)?.removeView(dim)
         }.start()
         onChange()
+        dismissHook?.let {
+            dismissHook = null
+            it()
+        }
     }
 }
 
