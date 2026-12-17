@@ -1696,7 +1696,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
                             "wide=${v.settings.useWideViewPort} overview=${v.settings.loadWithOverviewMode} ${viewPlace(v)}"
                     )
                 }
-                webView?.evaluateJavascript(LayoutProbe.SCRIPT) { Trace.log("LAYOUT", "$tag ${it?.trim('"') ?: "-"}") }
+                webView?.evaluateJavascript(LayoutProbe.script(tag == "100ms" || tag == "600ms" || tag == "1500ms")) { Trace.log("LAYOUT", "$tag ${it?.trim('"') ?: "-"}") }
             }, delay)
         }
     }
