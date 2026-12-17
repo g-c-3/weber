@@ -2729,6 +2729,10 @@ private class SelectionWebView(context: Context, private val onSearch: (String) 
         super.onWindowVisibilityChanged(if (EngineAdapter.holdVisible && visibility != View.VISIBLE) View.VISIBLE else visibility)
     }
 
+    // DECISIONS.md 307: what the engine is given for the page's safe area.
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets =
+        super.onApplyWindowInsets(Ui.insetsForPage(context, insets))
+
     override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
         super.startActionMode(callback?.let { SearchEntry(it) }, type)
 

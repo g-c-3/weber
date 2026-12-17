@@ -114,11 +114,11 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.DIAG_PLAIN_LAYOUT, !Prefs.get(ctx, Prefs.DIAG_PLAIN_LAYOUT))
             plain.text = plainLabel()
         }
-        // DECISIONS.md 307: a test, off by default. The screens keep the window insets after padding for them, so the page gets no safe-area values.
-        fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_CONSUME_INSETS)) "Page insets: kept by the app (test, restart app)" else "Page insets: passed on"
+        // DECISIONS.md 307: on by default. The screens pad for the bars and the keyboard, so the page view gets no insets; off passes them on.
+        fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, true)) "Page insets: none, the app pads them (restart app)" else "Page insets: passed on (test, restart app)"
         val consume = Ui.secondaryButton(ctx, consumeLabel())
         consume.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_CONSUME_INSETS, !Prefs.get(ctx, Prefs.DIAG_CONSUME_INSETS))
+            Prefs.set(ctx, Prefs.DIAG_PAGE_INSETS, !Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, true))
             consume.text = consumeLabel()
         }
         fun oneWindowLabel() = if (Prefs.get(ctx, Prefs.DIAG_ONE_WINDOW)) "Extra page windows: off (test, restart app)" else "Extra page windows: on"
