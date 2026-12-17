@@ -160,7 +160,7 @@ object Ui {
     // What the page view itself is given (DECISIONS.md 307): it sits below the top bar inside screens that pad for the bars and the
     // keyboard, so it overlaps none of them and is given no bar, keyboard or cutout insets; the engine then reports a safe area of zero.
     fun insetsForPage(ctx: Context, insets: android.view.WindowInsets): android.view.WindowInsets {
-        val clear = Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, true)
+        val clear = Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false)
         var out = insets
         if (clear) {
             try {
