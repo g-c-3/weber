@@ -1,6 +1,7 @@
 package io.github.g_c_3.ardour
 
 import android.content.Context
+import android.os.SystemClock
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.Arrays
@@ -26,9 +27,14 @@ object Blocker {
     @Volatile private var trackerHosts: LongArray? = null
 
     // Reads the two lists; safe to call more than once and from any thread.
+    // The trace line says how long the reading took and when it ended after the app's process started, so the start-up cost can be measured.
     @Synchronized fun load(context: Context) {
+        if (adHosts != null && trackerHosts != null) return
+        val began = SystemClock.elapsedRealtime()
         if (adHosts == null) adHosts = read(context, "blocklists/ads.txt")
         if (trackerHosts == null) trackerHosts = read(context, "blocklists/trackers.txt")
+        val ended = SystemClock.elapsedRealtime()
+        Trace.log("ENGINE", "block lists read: ads ${adHosts?.size} trackers ${trackerHosts?.size} hosts in ${ended - began} ms, done ${ended - android.os.Process.getStartElapsedRealtime()} ms after the process started")
     }
 
     private fun read(context: Context, path: String): LongArray {

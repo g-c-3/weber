@@ -17,7 +17,7 @@ object HelpContent {
                 "A long press on the shield is the Quick Sweep: it cleans the open site at once.",
                 "Tabs can be opened, closed and moved with swipes on a strip above the address bar (switch it on in Settings).",
                 "One search field at a time: the start page box and the address bar do the same job, so the one you do not use fades away.",
-                "Everything stays on your phone. Ardour sends nothing about you anywhere.",
+                "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin, and the update check you tap (sideload version).",
             ),
         ),
         HelpSection(
