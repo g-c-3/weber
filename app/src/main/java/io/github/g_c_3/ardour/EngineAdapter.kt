@@ -1079,7 +1079,7 @@ object EngineAdapter {
         Trace.log("ENGINE", "darker pages on=$dark darkening supported=$darkening")
         val plainLayout = Prefs.get(context, Prefs.DIAG_PLAIN_LAYOUT)
         val oneWindow = Prefs.get(context, Prefs.DIAG_ONE_WINDOW)
-        Trace.log("ENGINE", "page view tests plainLayout=$plainLayout oneWindow=$oneWindow pageInsets=${Prefs.get(context, Prefs.DIAG_PAGE_INSETS)} rawInsets=${Prefs.get(context, Prefs.DIAG_RAW_INSETS)}")
+        Trace.log("ENGINE", "page view tests plainLayout=$plainLayout oneWindow=$oneWindow pageInsets=${Prefs.get(context, Prefs.DIAG_PAGE_INSETS)} rawInsets=${Prefs.get(context, Prefs.DIAG_RAW_INSETS)} padInsets=${Prefs.get(context, Prefs.DIAG_PAD_INSETS)}")
         view.settings.apply {
             javaScriptEnabled = true
             // Off by default in WebView; most sites need it to run (DECISIONS.md 45).

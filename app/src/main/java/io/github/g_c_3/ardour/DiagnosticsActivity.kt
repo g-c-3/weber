@@ -122,6 +122,13 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.DIAG_RAW_INSETS, !Prefs.get(ctx, Prefs.DIAG_RAW_INSETS))
             raw.text = rawLabel()
         }
+        // DECISIONS.md 311: a test; the views that pad for the bars pass on zero insets to the page below them; restart the app.
+        fun padLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAD_INSETS)) "Padding views pass on zero insets: on (test, restart app)" else "Padding views pass on zero insets: off"
+        val pad = Ui.secondaryButton(ctx, padLabel())
+        pad.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_PAD_INSETS, !Prefs.get(ctx, Prefs.DIAG_PAD_INSETS))
+            pad.text = padLabel()
+        }
         fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false)) "Page insets: none, the app pads them (test, restart app)" else "Page insets: passed on"
         val consume = Ui.secondaryButton(ctx, consumeLabel())
         consume.setOnClickListener {
@@ -211,6 +218,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(raw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(consume, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

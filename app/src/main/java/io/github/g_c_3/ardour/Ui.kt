@@ -142,10 +142,15 @@ object Ui {
     // built again for another theme. Called after setContentView on every screen.
     @Suppress("DEPRECATION")
     // DECISIONS.md 307: the numbers of each inset dispatch go to the trace (tag INSETS). The screens pad for the bars and the keyboard themselves.
-    fun insetsAfterPadding(who: String, insets: android.view.WindowInsets): android.view.WindowInsets {
+    // DECISIONS.md 311: with the test switch the view that pads for the bars and the keyboard passes on zero for them, as the engine's
+    // note on insets asks; a parent that pads and returns the insets unchanged gives the page extra spacing.
+    fun insetsAfterPadding(ctx: Context, who: String, insets: android.view.WindowInsets): android.view.WindowInsets {
         lastInsets = "$who ${insetNumbers(insets)}"
         Trace.log("INSETS", lastInsets)
-        return insets
+        if (!Prefs.get(ctx, Prefs.DIAG_PAD_INSETS)) return insets
+        val out = clearedCopy(insets)
+        Trace.log("INSETS", "$who passes on ${insetNumbers(out)}")
+        return out
     }
 
     private fun insetNumbers(insets: android.view.WindowInsets): String =
