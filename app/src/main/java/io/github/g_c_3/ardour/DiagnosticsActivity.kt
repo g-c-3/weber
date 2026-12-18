@@ -129,6 +129,11 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.DIAG_PAD_INSETS, !Prefs.get(ctx, Prefs.DIAG_PAD_INSETS))
             pad.text = padLabel()
         }
+        // DECISIONS.md 312: the built-in safe-area test page, in its own window; the page's tag is changed by its buttons.
+        val satNone = Ui.secondaryButton(ctx, "Safe-area test page (no viewport-fit at load)")
+        satNone.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_COVER, false)) }
+        val satCover = Ui.secondaryButton(ctx, "Safe-area test page (viewport-fit=cover at load)")
+        satCover.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_COVER, true)) }
         fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false)) "Page insets: none, the app pads them (test, restart app)" else "Page insets: passed on"
         val consume = Ui.secondaryButton(ctx, consumeLabel())
         consume.setOnClickListener {
@@ -221,6 +226,12 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(satNone, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(satCover, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(consume, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

@@ -1535,6 +1535,11 @@ object EngineAdapter {
         (view as? WebView)?.let { startLoad(it, address) }
     }
 
+    // DECISIONS.md 312: the built-in test page of Diagnostics, from text, no request.
+    fun appLoadHtml(view: View, html: String) {
+        (view as? WebView)?.loadDataWithBaseURL(SafeAreaTest.BASE, html, "text/html", "UTF-8", null)
+    }
+
     // True when the page went back one step; false at the first page.
     fun appBack(view: View): Boolean {
         val v = view as? WebView ?: return false
