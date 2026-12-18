@@ -115,6 +115,14 @@ class DiagnosticsActivity : Activity() {
             plain.text = plainLabel()
         }
         // DECISIONS.md 307: a test, off by default (no effect on the page's safe area in the 3.8.0 trace). On: the page view gets no insets.
+        // DECISIONS.md 309: on by default. A page script turns viewport-fit=cover into auto, so the page's safe area is zero; the next page load.
+        fun coverLabel() = if (Prefs.get(ctx, Prefs.DIAG_NO_COVER_FIX)) "Safe-area fix script: off" else "Safe-area fix script: on"
+        val cover = Ui.secondaryButton(ctx, coverLabel())
+        cover.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_NO_COVER_FIX, !Prefs.get(ctx, Prefs.DIAG_NO_COVER_FIX))
+            cover.text = coverLabel()
+            EngineAdapter.refreshCoverFix()
+        }
         fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false)) "Page insets: none, the app pads them (test, restart app)" else "Page insets: passed on"
         val consume = Ui.secondaryButton(ctx, consumeLabel())
         consume.setOnClickListener {
@@ -201,6 +209,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(plain, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(cover, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(consume, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

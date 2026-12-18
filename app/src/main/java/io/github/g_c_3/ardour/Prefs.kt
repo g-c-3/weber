@@ -100,6 +100,7 @@ object Prefs {
     const val DIAG_NO_PAGE_SCRIPTS = "diag_no_page_scripts" // test: no element hiding and no page bridge script (DECISIONS.md 305); off by default
     const val DIAG_LAYOUT_PROBE = "diag_layout_probe" // test: after a tap, one read of the page's animation and layout numbers (DECISIONS.md 306); off by default
     const val DIAG_PAGE_INSETS = "diag_page_insets" // the page view gets no bar, keyboard or cutout insets, the screens pad for them (DECISIONS.md 307); a test, off by default (true = none); restart app
+    const val DIAG_NO_COVER_FIX = "diag_no_cover_fix" // the page script that turns viewport-fit=cover into auto (DECISIONS.md 309); on unless this is true; page loads after the change
     const val DIAG_PLAIN_LAYOUT = "diag_plain_layout" // test: page views keep the engine's own layout settings (no wide viewport, overview or text auto-sizing); off by default; new views only
     const val DIAG_ONE_WINDOW = "diag_one_window" // test: page views do not support extra windows; off by default; new views only
     const val DIAG_YT_HIDING = "diag_youtube_hiding"

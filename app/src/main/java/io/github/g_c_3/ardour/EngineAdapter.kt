@@ -1664,6 +1664,29 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
 
     private val bridgeListening = java.util.WeakHashMap<WebView, Boolean>()
     private val bridgeScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+    private val coverScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+
+    // DECISIONS.md 309: the page script that turns viewport-fit=cover into auto (ViewportFit.kt). Set for every page view, app windows included.
+    private fun applyCoverFix(view: WebView) {
+        coverScripts.remove(view)?.remove()
+        val state = when {
+            Prefs.get(view.context, Prefs.DIAG_NO_COVER_FIX) -> "off (diagnostics)"
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) -> "not supported"
+            else -> try {
+                coverScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, ViewportFit.SCRIPT, setOf("*"))
+                "set"
+            } catch (_: IllegalArgumentException) {
+                // The origin rule was refused; pages keep their own viewport tag.
+                "refused"
+            }
+        }
+        Trace.log("ENGINE", "cover fix script $state")
+    }
+
+    // A change of the Diagnostics switch: open tabs get the script set or removed; it takes effect from the next page load.
+    fun refreshCoverFix() {
+        for (tab in tabList) tab.engineView?.let { applyCoverFix(it) }
+    }
 
     // A page-made file offered for saving (DECISIONS.md 303): the page bridge's script holds it at the offer and sends it in pieces
     // after Save. They run in the open tab's page; without the bridge script they do nothing and the notice says so.
@@ -1834,6 +1857,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         applyLanguages(view)
         applyPrivacySignal(view)
         applyBridge(view)
+        applyCoverFix(view)
         val base = defaultAgent?.let { if (reduce) reducedAgent(it) else it }
         view.settings.apply {
             userAgentString = if (desktopSite && base != null) desktopAgent(base) else base
