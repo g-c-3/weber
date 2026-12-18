@@ -348,6 +348,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Prefs.applyTestPreset(this)
         Ui.applyTheme(this)
         setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
         super.onCreate(savedInstanceState)

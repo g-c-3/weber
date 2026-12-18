@@ -161,22 +161,46 @@ object Ui {
     // keyboard, so it overlaps none of them and is given no bar, keyboard or cutout insets; the engine then reports a safe area of zero.
     fun insetsForPage(ctx: Context, insets: android.view.WindowInsets): android.view.WindowInsets {
         val clear = Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false)
-        var out = insets
-        if (clear) {
-            try {
-                out = if (Build.VERSION.SDK_INT >= 30) {
-                    val types = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.ime()
-                    android.view.WindowInsets.Builder(insets).setInsets(types, android.graphics.Insets.NONE).setDisplayCutout(null).build()
-                } else {
-                    @Suppress("DEPRECATION")
-                    insets.consumeDisplayCutout().consumeSystemWindowInsets()
-                }
-            } catch (e: Exception) {
-                Trace.log("INSETS", "page clear failed ${e.javaClass.simpleName}")
-            }
-        }
+        val out = if (clear) clearedCopy(insets) else insets
         Trace.log("INSETS", "web in ${insetNumbers(insets)} out ${insetNumbers(out)} clear=$clear")
         return out
+    }
+
+    private fun clearedCopy(insets: android.view.WindowInsets): android.view.WindowInsets =
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val types = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.ime()
+                android.view.WindowInsets.Builder(insets).setInsets(types, android.graphics.Insets.NONE).setDisplayCutout(null).build()
+            } else {
+                @Suppress("DEPRECATION")
+                insets.consumeDisplayCutout().consumeSystemWindowInsets()
+            }
+        } catch (e: Exception) {
+            Trace.log("INSETS", "page clear failed ${e.javaClass.simpleName}")
+            insets
+        }
+
+    private val rawCallers = HashMap<String, Int>()
+    private var rawCalls = 0
+
+    // DECISIONS.md 310: with the dispatched insets cleared the engine still reported a safe area of 52 px (3.8.3 trace), so it may read the
+    // window's raw insets from the page view itself. Who reads is traced (each caller once, again at its 50th and 500th read, the
+    // first 2000 reads only); with the test switch the answer is the cleared copy.
+    fun rawInsetsRead(ctx: Context, raw: android.view.WindowInsets?): android.view.WindowInsets? {
+        val clear = Prefs.get(ctx, Prefs.DIAG_RAW_INSETS)
+        synchronized(rawCallers) {
+            if (rawCalls < 2000 && (rawCallers.size < 24)) {
+                rawCalls++
+                val caller = Throwable().stackTrace.asSequence()
+                    .map { it.className.substringAfterLast('.') + "." + it.methodName }
+                    .filter { !it.startsWith("Ui.") && !it.startsWith("SelectionWebView.") }
+                    .take(3).joinToString(" < ")
+                val n = (rawCallers[caller] ?: 0) + 1
+                rawCallers[caller] = n
+                if (n == 1 || n == 50 || n == 500) Trace.log("INSETS", "raw read x$n by $caller clear=$clear")
+            }
+        }
+        return if (clear && raw != null) clearedCopy(raw) else raw
     }
 
     // The last dispatch seen by `insetsAfterPadding`, for the layout probe's native line.
