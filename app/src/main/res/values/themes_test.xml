@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DECISIONS.md 313: themes of the safe-area test window that opts out of edge to edge on Android 15 (see values-v35); the same as the
+         plain themes below Android 15. -->
+    <style name="Theme.Ardour.NoEdge" parent="Theme.Ardour" />
+    <style name="Theme.Ardour.Dark.NoEdge" parent="Theme.Ardour.Dark" />
+</resources>

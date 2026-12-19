@@ -15,10 +15,19 @@ class SafeAreaTestActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
-        setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
+        // DECISIONS.md 313: with EXTRA_NO_EDGE the window opts out of edge to edge (works on Android 15 only).
+        val noEdge = intent.getBooleanExtra(EXTRA_NO_EDGE, false)
+        setTheme(
+            when {
+                noEdge && Ui.dark -> R.style.Theme_Ardour_Dark_NoEdge
+                noEdge -> R.style.Theme_Ardour_NoEdge
+                Ui.dark -> R.style.Theme_Ardour_Dark
+                else -> R.style.Theme_Ardour
+            }
+        )
         super.onCreate(savedInstanceState)
         val cover = intent.getBooleanExtra(EXTRA_COVER, false)
-        Trace.log("ENGINE", "safe-area test page opened coverAtLoad=$cover")
+        Trace.log("ENGINE", "safe-area test page opened coverAtLoad=$cover noEdge=$noEdge")
         val shell = FrameLayout(this).apply { setBackgroundColor(Ui.PAPER) }
         shell.setOnApplyWindowInsetsListener { v, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -55,5 +64,6 @@ class SafeAreaTestActivity : Activity() {
 
     companion object {
         const val EXTRA_COVER = "cover_at_load"
+        const val EXTRA_NO_EDGE = "no_edge"
     }
 }

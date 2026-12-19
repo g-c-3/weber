@@ -134,6 +134,9 @@ class DiagnosticsActivity : Activity() {
         satNone.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_COVER, false)) }
         val satCover = Ui.secondaryButton(ctx, "Safe-area test page (viewport-fit=cover at load)")
         satCover.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_COVER, true)) }
+        // DECISIONS.md 313: the same page in a window that opts out of edge to edge (Android 15 only).
+        val satNoEdge = Ui.secondaryButton(ctx, "Safe-area test page (window not edge to edge)")
+        satNoEdge.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_NO_EDGE, true)) }
         fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false)) "Page insets: none, the app pads them (test, restart app)" else "Page insets: passed on"
         val consume = Ui.secondaryButton(ctx, consumeLabel())
         consume.setOnClickListener {
@@ -232,6 +235,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(satCover, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(satNoEdge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(consume, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

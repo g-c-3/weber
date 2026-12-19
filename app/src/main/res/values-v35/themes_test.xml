@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DECISIONS.md 313: for an app that targets 36 the opt-out keeps working on Android 15 and is disabled on Android 16. -->
+    <style name="Theme.Ardour.NoEdge" parent="Theme.Ardour">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+    <style name="Theme.Ardour.Dark.NoEdge" parent="Theme.Ardour.Dark">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
