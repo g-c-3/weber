@@ -44,15 +44,12 @@ class SafeAreaTestActivity : Activity() {
                 @Suppress("DEPRECATION")
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
             }
-            if (cutout) {
-                val c = insets.displayCutout
-                val line = "mode=${window.attributes.layoutInDisplayCutoutMode} safe l=${c?.safeInsetLeft} t=${c?.safeInsetTop} r=${c?.safeInsetRight} b=${c?.safeInsetBottom} rects=${c?.boundingRects?.size} shell=${v.width}x${v.height} pad l=${v.paddingLeft} t=${v.paddingTop} r=${v.paddingRight} b=${v.paddingBottom}"
-                if (line != lastCut) {
-                    lastCut = line
-                    Trace.log("ENGINE", "test page cutout $line")
-                }
-            }
+            if (cutout) traceCutout(v, "insets")
             insets
+        }
+        if (cutout) {
+            shell.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> traceCutout(v, "layout") }
+            shell.postDelayed({ traceCutout(shell, "after 1 s") }, 1000)
         }
         val view = EngineAdapter.createAppView(this, listener, SafeAreaTest.BASE, null) { }
         page = view
@@ -60,6 +57,25 @@ class SafeAreaTestActivity : Activity() {
         EngineAdapter.appLoadHtml(view, SafeAreaTest.html(cover))
         setContentView(shell)
         Ui.styleWindow(window)
+    }
+
+    // DECISIONS.md 317: what the window and the system say about the cutout, from the window's own root insets (not the shell's listener).
+    // Numbers only; a new line only when a value changes; its own time as ms=.
+    private fun traceCutout(shell: View, why: String) {
+        val t0 = System.nanoTime()
+        val c = shell.rootWindowInsets?.displayCutout
+        val loc = IntArray(2)
+        shell.getLocationOnScreen(loc)
+        val dm = resources.displayMetrics
+        val rects = c?.boundingRects?.joinToString(";") { "${it.left},${it.top},${it.right},${it.bottom}" }
+        val line = "mode=${window.attributes.layoutInDisplayCutoutMode} orient=${resources.configuration.orientation} screen=${dm.widthPixels}x${dm.heightPixels} " +
+            "decor=${window.decorView.width}x${window.decorView.height} shell at ${loc[0]},${loc[1]} size ${shell.width}x${shell.height} " +
+            "pad l=${shell.paddingLeft} t=${shell.paddingTop} r=${shell.paddingRight} b=${shell.paddingBottom} " +
+            "safe l=${c?.safeInsetLeft} t=${c?.safeInsetTop} r=${c?.safeInsetRight} b=${c?.safeInsetBottom} rects=$rects"
+        if (line != lastCut) {
+            lastCut = line
+            Trace.log("ENGINE", "test page cutout why=$why $line ms=${(System.nanoTime() - t0) / 1_000_000}")
+        }
     }
 
     private val listener = object : PageListener {
