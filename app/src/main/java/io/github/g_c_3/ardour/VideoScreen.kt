@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 // never from here. The window is 16:9 in picture-in-picture: the engine does not give the video's own shape.
 class VideoScreen(private val activity: Activity, private val host: FrameLayout) {
     private var layer: FrameLayout? = null
+    private var holder: ViewGroup? = null // the view that holds the layer: the window's top layer or the screen layout (DECISIONS.md 318)
     private var oldFlags = 0
     private var ratio = Rational(16, 9) // the video's own shape once the page has told it
     private var actions: List<RemoteAction> = emptyList() // the play and pause button while the window is small (DECISIONS.md 273)
@@ -42,7 +43,13 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         }
         (view.parent as? ViewGroup)?.removeView(view)
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        host.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // DECISIONS.md 318: on the window's top layer the video reaches the screen's edge, past the content area that the system fits
+        // around the camera cutout. `getDecorView()` is documented to return a View, so the cast is guarded and the screen layout is the fallback.
+        val top = if (Prefs.get(activity, Prefs.DIAG_VIDEO_TOP_LAYER, true)) activity.window.decorView as? ViewGroup else null
+        val parent = top ?: host
+        parent.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        holder = parent
+        Trace.log("VIDEO", "layer on ${if (top != null) "window top layer" else "screen layout"}")
         layer = frame
         EngineAdapter.holdVisible = true
         frame.animate().alpha(1f).setDuration(180).start()
@@ -66,7 +73,8 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         val frame = layer ?: return
         layer = null
         frame.animate().cancel()
-        host.removeView(frame)
+        (holder ?: host).removeView(frame)
+        holder = null
         frame.removeAllViews()
         EngineAdapter.holdVisible = activity.isInPictureInPictureMode // the small window keeps the page counting as visible
         bars(hidden = false)

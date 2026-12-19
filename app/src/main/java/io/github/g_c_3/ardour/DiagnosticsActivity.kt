@@ -99,6 +99,13 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.WINDOW_BELOW_BARS, !Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true))
             below.text = belowLabel()
         }
+        // DECISIONS.md 318: full-screen video on the window's top layer, so it reaches the screen's edge in landscape (next video).
+        fun videoLayerLabel() = if (Prefs.get(ctx, Prefs.DIAG_VIDEO_TOP_LAYER, true)) "Full-screen video on the top layer: on" else "Full-screen video on the top layer: off"
+        val videoLayer = Ui.secondaryButton(ctx, videoLayerLabel())
+        videoLayer.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_VIDEO_TOP_LAYER, !Prefs.get(ctx, Prefs.DIAG_VIDEO_TOP_LAYER, true))
+            videoLayer.text = videoLayerLabel()
+        }
         // DECISIONS.md 312: the built-in safe-area test page, in its own window; the page's tag is changed by its buttons.
         val satNone = Ui.secondaryButton(ctx, "Safe-area test page (no viewport-fit at load)")
         satNone.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_COVER, false)) }
@@ -178,6 +185,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(videoLayer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(satNone, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

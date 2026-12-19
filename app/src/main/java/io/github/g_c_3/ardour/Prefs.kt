@@ -112,6 +112,7 @@ object Prefs {
     const val YT_TIMER_A_DEFAULT = 5000
     const val YT_TIMER_B_DEFAULT = 17000
     const val DIAG_YT_FRESH = "diag_yt_fresh"
+    const val DIAG_VIDEO_TOP_LAYER = "diag_video_top_layer" // DECISIONS.md 318: full-screen video on the window's top layer; on unless switched off
     const val DIAG_YT_SOUND = "diag_yt_sound"
     const val YT_AD_CHECKS_DEFAULT = 2
 
