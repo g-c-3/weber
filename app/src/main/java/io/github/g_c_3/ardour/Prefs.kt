@@ -102,10 +102,10 @@ object Prefs {
     const val DIAG_PAGE_INSETS = "diag_page_insets" // the page view gets no bar, keyboard or cutout insets, the screens pad for them (DECISIONS.md 307); a test, off by default (true = none); restart app
     const val DIAG_RAW_INSETS = "diag_raw_insets" // test: the page view's answer to a read of the window's raw insets is the cleared copy (DECISIONS.md 310); off by default; page loads after the change
     const val DIAG_PAD_INSETS = "diag_pad_insets" // test: the views that pad for the bars and the keyboard pass on zero bar, keyboard and cutout insets to the page below them (DECISIONS.md 311); off by default; restart app
-    private const val TEST_PRESET = 2
+    const val WINDOW_BELOW_BARS = "window_below_bars" // DECISIONS.md 314: the main and app windows opt out of edge to edge (Android 15 only); on unless switched off; restart app
+    private const val TEST_PRESET = 3
 
-    // DECISIONS.md 310: once per preset number the test switches are set for the trace test of the menu bug (the probe and the padding views' zero insets
-    // on; the other tests off), so the owner only loads the page, opens the menu and saves the trace.
+    // DECISIONS.md 310: once per preset number the test switches are set for the trace test of the menu bug (the probe on; the other tests off), so the owner only loads the page, opens the menu and saves the trace.
     fun applyTestPreset(context: Context) {
         if (getInt(context, "test_preset", 0) >= TEST_PRESET) return
         store(context).edit()
@@ -115,7 +115,7 @@ object Prefs {
             .putBoolean(DIAG_LAYOUT_PROBE, true)
             .putBoolean(DIAG_PAGE_INSETS, false)
             .putBoolean(DIAG_RAW_INSETS, false)
-            .putBoolean(DIAG_PAD_INSETS, true)
+            .putBoolean(DIAG_PAD_INSETS, false)
             .putInt("test_preset", TEST_PRESET)
             .apply()
     }

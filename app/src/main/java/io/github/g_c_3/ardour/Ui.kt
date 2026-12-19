@@ -212,6 +212,20 @@ object Ui {
     var lastInsets: String = "none"
         private set
 
+    // DECISIONS.md 314: the theme of a window that holds a page. In an edge-to-edge window the engine gives every page a safe area at the
+    // top (52 px on the owner's phone) although the page sits below the bars (DP255, DP256). On Android 15 the opt-out of edge to edge
+    // still works for this target; on Android 16 it is disabled and the theme is the same as the plain one.
+    fun windowTheme(ctx: Context): Int {
+        val below = Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true)
+        Trace.log("ENGINE", "window below the bars=$below sdk=${Build.VERSION.SDK_INT}")
+        return when {
+            below && dark -> R.style.Theme_Ardour_Dark_NoEdge
+            below -> R.style.Theme_Ardour_NoEdge
+            dark -> R.style.Theme_Ardour_Dark
+            else -> R.style.Theme_Ardour
+        }
+    }
+
     fun styleWindow(window: Window) {
         window.setBackgroundDrawable(ColorDrawable(PAPER))
         window.statusBarColor = Color.TRANSPARENT

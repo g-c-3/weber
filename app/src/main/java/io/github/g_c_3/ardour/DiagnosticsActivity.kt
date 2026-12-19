@@ -129,6 +129,13 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.DIAG_PAD_INSETS, !Prefs.get(ctx, Prefs.DIAG_PAD_INSETS))
             pad.text = padLabel()
         }
+        // DECISIONS.md 314: on by default; the main and app windows opt out of edge to edge (Android 15 only); restart the app.
+        fun belowLabel() = if (Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true)) "Window below the status bar: on (Android 15, restart app)" else "Window below the status bar: off (restart app)"
+        val below = Ui.secondaryButton(ctx, belowLabel())
+        below.setOnClickListener {
+            Prefs.set(ctx, Prefs.WINDOW_BELOW_BARS, !Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true))
+            below.text = belowLabel()
+        }
         // DECISIONS.md 312: the built-in safe-area test page, in its own window; the page's tag is changed by its buttons.
         val satNone = Ui.secondaryButton(ctx, "Safe-area test page (no viewport-fit at load)")
         satNone.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_COVER, false)) }
@@ -226,6 +233,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(raw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

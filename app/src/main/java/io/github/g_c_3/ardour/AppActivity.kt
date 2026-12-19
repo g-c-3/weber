@@ -43,7 +43,7 @@ class AppActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
-        setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
+        setTheme(Ui.windowTheme(this))
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         val uri = intent.data

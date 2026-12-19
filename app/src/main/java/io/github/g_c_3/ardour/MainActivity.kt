@@ -350,7 +350,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Prefs.applyTestPreset(this)
         Ui.applyTheme(this)
-        setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
+        setTheme(Ui.windowTheme(this))
         super.onCreate(savedInstanceState)
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
@@ -473,7 +473,7 @@ class MainActivity : Activity() {
         pageView = null
         // Views built for the other Darker pages choice are ended here, their history kept (DECISIONS.md 205).
         if (darkStale) EngineAdapter.dropStaleViews(this)
-        setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
+        setTheme(Ui.windowTheme(this))
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
         builtTone = Ui.tone
