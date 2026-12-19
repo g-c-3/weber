@@ -37,7 +37,7 @@ class SafeAreaTestActivity : Activity() {
                 @Suppress("DEPRECATION")
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
             }
-            Ui.insetsAfterPadding(v.context, "test", insets)
+            insets
         }
         val view = EngineAdapter.createAppView(this, listener, SafeAreaTest.BASE, null) { }
         page = view

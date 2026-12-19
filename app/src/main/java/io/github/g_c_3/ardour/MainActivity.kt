@@ -341,14 +341,7 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
-    // The layout probe test (DECISIONS.md 306) reads the page after a tap; the tap itself is passed on untouched.
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) EngineAdapter.probeLayoutAfterTap(this)
-        return super.dispatchTouchEvent(ev)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
-        Prefs.applyTestPreset(this)
         Ui.applyTheme(this)
         setTheme(Ui.windowTheme(this))
         super.onCreate(savedInstanceState)
@@ -430,7 +423,7 @@ class MainActivity : Activity() {
                 )
                 spaceTopBar()
             }
-            Ui.insetsAfterPadding(v.context, "main", insets)
+            insets
         }
         // The tab list covers the whole screen, so it sits beside the browser, not inside it (DECISIONS.md 162).
         val screen = FrameLayout(this)

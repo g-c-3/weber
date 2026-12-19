@@ -9,7 +9,6 @@ import android.view.MenuItem
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.animation.ValueAnimator
-import android.os.Build
 import android.os.Bundle
 import android.view.ContextThemeWrapper
 import android.view.ViewGroup
@@ -194,10 +193,6 @@ object EngineAdapter {
     private fun applyHiding(view: WebView) {
         hidingScripts.remove(view)?.forEach { it.remove() }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        if (Prefs.get(view.context, Prefs.DIAG_NO_PAGE_SCRIPTS)) {
-            Trace.log("ENGINE", "element hiding scripts 0 set (page scripts off, diagnostics)")
-            return
-        }
         val handlers = ArrayList<ScriptHandler>()
         val began = SystemClock.uptimeMillis()
         ElementHiding.script(view.context)?.let { js ->
@@ -1077,9 +1072,6 @@ object EngineAdapter {
         val darkening = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
         if (darkening) WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, dark)
         Trace.log("ENGINE", "darker pages on=$dark darkening supported=$darkening")
-        val plainLayout = Prefs.get(context, Prefs.DIAG_PLAIN_LAYOUT)
-        val oneWindow = Prefs.get(context, Prefs.DIAG_ONE_WINDOW)
-        Trace.log("ENGINE", "page view tests plainLayout=$plainLayout oneWindow=$oneWindow pageInsets=${Prefs.get(context, Prefs.DIAG_PAGE_INSETS)} rawInsets=${Prefs.get(context, Prefs.DIAG_RAW_INSETS)} padInsets=${Prefs.get(context, Prefs.DIAG_PAD_INSETS)}")
         view.settings.apply {
             javaScriptEnabled = true
             // Off by default in WebView; most sites need it to run (DECISIONS.md 45).
@@ -1093,15 +1085,12 @@ object EngineAdapter {
             // without a mobile viewport get a 980 px layout shown fitted to the screen, pages with one keep it, and
             // text is auto-sized. With the engine defaults every page is laid out at the screen width, so pages
             // built for desktop were cut off (DECISIONS.md 64).
-            // Test switch (menu bug): with it on the three layout settings stay at the engine's own values.
-            if (!plainLayout) {
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
-            }
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
             // A tapped link or script that asks for a new window gets one, as a tab (DECISIONS.md 161).
             // An app window opens no windows: a tapped link that asks for one loads in the window or leaves the app (DECISIONS.md 297).
-            setSupportMultipleWindows(!app && !oneWindow)
+            setSupportMultipleWindows(!app)
         }
         applyHiding(view)
         defaultAgent = view.settings.userAgentString
@@ -1676,36 +1665,6 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         webView?.evaluateJavascript(WebBridge.saveCall("h", "", url), null)
     }
 
-    // The page view's place for the layout probe (DECISIONS.md 307): position on screen, its top in its parent, the window's status bar and cutout tops, the last inset dispatch. Numbers only.
-    private fun viewPlace(v: WebView): String {
-        val xy = IntArray(2)
-        v.getLocationOnScreen(xy)
-        val win = v.rootWindowInsets
-        val status = if (win == null) -1 else if (Build.VERSION.SDK_INT >= 30) win.getInsets(android.view.WindowInsets.Type.statusBars()).top else 0
-        val cut = win?.displayCutout?.safeInsetTop ?: -1
-        return "loc=${xy[0]},${xy[1]} top=${v.top} ptop=${(v.parent as? View)?.top ?: -1} status=$status cut=$cut density=${v.resources.displayMetrics.density} ins=[${Ui.lastInsets}]"
-    }
-
-    // The layout probe (DECISIONS.md 306): several reads of numbers, after a tap, written to the trace. The tag tells which one.
-    fun probeLayoutAfterTap(context: Context) {
-        if (!Prefs.get(context, Prefs.DIAG_LAYOUT_PROBE)) return
-        for ((tag, delay) in listOf("40ms" to 40L, "100ms" to 100L, "160ms" to 160L, "220ms" to 220L, "300ms" to 300L, "600ms" to 600L, "1500ms" to 1500L)) {
-            probeHandler.postDelayed({
-                webView?.let { v ->
-                    // The page view's own state: shown, window focus, layer, size and the layout settings in force.
-                    Trace.log(
-                        "LAYOUT",
-                        "$tag native shown=${v.isShown} winvis=${v.windowVisibility} focus=${v.hasWindowFocus()} layer=${v.layerType} " +
-                            "alpha=${v.alpha} size=${v.width}x${v.height} hw=${v.isHardwareAccelerated} textZoom=${v.settings.textZoom} " +
-                            "fontScale=${v.resources.configuration.fontScale} algo=${v.settings.layoutAlgorithm} " +
-                            "wide=${v.settings.useWideViewPort} overview=${v.settings.loadWithOverviewMode} ${viewPlace(v)}"
-                    )
-                }
-                webView?.evaluateJavascript(LayoutProbe.script(tag == "100ms" || tag == "600ms" || tag == "1500ms")) { Trace.log("LAYOUT", "$tag ${it?.trim('"') ?: "-"}") }
-            }, delay)
-        }
-    }
-
     // The name the page gave (`a.download`) and the type of its blob, read from what the script noted; the card shows them.
     fun blobInfo(offer: Downloads.Offer, done: (Downloads.Offer) -> Unit) {
         val view = webView
@@ -1743,10 +1702,6 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         val install = Prefs.get(context, Prefs.INSTALL_PROMPT, false)
         val save = Prefs.get(context, Prefs.DOWNLOADS, true)
         bridgeScripts.remove(view)?.remove()
-        if (Prefs.get(context, Prefs.DIAG_NO_PAGE_SCRIPTS)) {
-            Trace.log("ENGINE", "web bridge 0 set (page scripts off, diagnostics)")
-            return
-        }
         if (!share && !speech && !install && !save) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
@@ -2733,13 +2688,6 @@ private class SelectionWebView(context: Context, private val onSearch: (String) 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(if (EngineAdapter.holdVisible && visibility != View.VISIBLE) View.VISIBLE else visibility)
     }
-
-    // DECISIONS.md 307: what the engine is given for the page's safe area.
-    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets =
-        super.onApplyWindowInsets(Ui.insetsForPage(context, insets))
-
-    // DECISIONS.md 310: who reads the window's raw insets from the page view is traced; with the test switch the answer is cleared.
-    override fun getRootWindowInsets(): android.view.WindowInsets? = Ui.rawInsetsRead(context, super.getRootWindowInsets())
 
     override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
         super.startActionMode(callback?.let { SearchEntry(it) }, type)

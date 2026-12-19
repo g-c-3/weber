@@ -97,30 +97,8 @@ object Prefs {
     // Diagnostics only (DECISIONS.md 277): which of the YouTube page changes at Strong and Extreme holds videos back. The ad data
     // script stays on unless switched off; element hiding stays off on YouTube unless switched on.
     const val DIAG_NO_VIDEO_ADS = "diag_no_video_ads"
-    const val DIAG_NO_PAGE_SCRIPTS = "diag_no_page_scripts" // test: no element hiding and no page bridge script (DECISIONS.md 305); off by default
-    const val DIAG_LAYOUT_PROBE = "diag_layout_probe" // test: after a tap, one read of the page's animation and layout numbers (DECISIONS.md 306); off by default
-    const val DIAG_PAGE_INSETS = "diag_page_insets" // the page view gets no bar, keyboard or cutout insets, the screens pad for them (DECISIONS.md 307); a test, off by default (true = none); restart app
-    const val DIAG_RAW_INSETS = "diag_raw_insets" // test: the page view's answer to a read of the window's raw insets is the cleared copy (DECISIONS.md 310); off by default; page loads after the change
-    const val DIAG_PAD_INSETS = "diag_pad_insets" // test: the views that pad for the bars and the keyboard pass on zero bar, keyboard and cutout insets to the page below them (DECISIONS.md 311); off by default; restart app
     const val WINDOW_BELOW_BARS = "window_below_bars" // DECISIONS.md 314: the main and app windows opt out of edge to edge (Android 15 only); on unless switched off; restart app
-    private const val TEST_PRESET = 3
 
-    // DECISIONS.md 310: once per preset number the test switches are set for the trace test of the menu bug (the probe on; the other tests off), so the owner only loads the page, opens the menu and saves the trace.
-    fun applyTestPreset(context: Context) {
-        if (getInt(context, "test_preset", 0) >= TEST_PRESET) return
-        store(context).edit()
-            .putBoolean(DIAG_NO_PAGE_SCRIPTS, false)
-            .putBoolean(DIAG_PLAIN_LAYOUT, false)
-            .putBoolean(DIAG_ONE_WINDOW, false)
-            .putBoolean(DIAG_LAYOUT_PROBE, true)
-            .putBoolean(DIAG_PAGE_INSETS, false)
-            .putBoolean(DIAG_RAW_INSETS, false)
-            .putBoolean(DIAG_PAD_INSETS, false)
-            .putInt("test_preset", TEST_PRESET)
-            .apply()
-    }
-    const val DIAG_PLAIN_LAYOUT = "diag_plain_layout" // test: page views keep the engine's own layout settings (no wide viewport, overview or text auto-sizing); off by default; new views only
-    const val DIAG_ONE_WINDOW = "diag_one_window" // test: page views do not support extra windows; off by default; new views only
     const val DIAG_YT_HIDING = "diag_youtube_hiding"
     // DECISIONS.md 283, 285: how two Google ad-check requests of a YouTube page are answered: 0 blocked (403), 1 answered empty and readable,
     // 2 let through (the default since 3.4.6). The key changed with the default, so a value stored by the test builds is not read.

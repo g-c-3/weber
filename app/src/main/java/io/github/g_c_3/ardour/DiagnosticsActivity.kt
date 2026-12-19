@@ -92,43 +92,6 @@ class DiagnosticsActivity : Activity() {
             ytAds.text = ytAdsLabel()
             EngineAdapter.refreshHiding()
         }
-        // DECISIONS.md 305: a test, off by default. No element hiding and no page bridge script on any page; takes effect on the next load.
-        fun pageScriptsLabel() = if (Prefs.get(ctx, Prefs.DIAG_NO_PAGE_SCRIPTS)) "Ardour's page scripts: off (test)" else "Ardour's page scripts: on"
-        val pageScripts = Ui.secondaryButton(ctx, pageScriptsLabel())
-        pageScripts.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_NO_PAGE_SCRIPTS, !Prefs.get(ctx, Prefs.DIAG_NO_PAGE_SCRIPTS))
-            pageScripts.text = pageScriptsLabel()
-            EngineAdapter.refreshHiding()
-        }
-        // DECISIONS.md 306: a test, off by default. After each tap, two reads of animation and layout numbers go to the trace (tag LAYOUT).
-        fun probeLabel() = if (Prefs.get(ctx, Prefs.DIAG_LAYOUT_PROBE)) "Menu layout probe: on (test)" else "Menu layout probe: off"
-        val probe = Ui.secondaryButton(ctx, probeLabel())
-        probe.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_LAYOUT_PROBE, !Prefs.get(ctx, Prefs.DIAG_LAYOUT_PROBE))
-            probe.text = probeLabel()
-        }
-        // Tests for the chat site's menu bug: each applies to page views made after the change, so close the app fully and open it again.
-        fun plainLabel() = if (Prefs.get(ctx, Prefs.DIAG_PLAIN_LAYOUT)) "Plain page layout: on (test, restart app)" else "Plain page layout: off"
-        val plain = Ui.secondaryButton(ctx, plainLabel())
-        plain.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_PLAIN_LAYOUT, !Prefs.get(ctx, Prefs.DIAG_PLAIN_LAYOUT))
-            plain.text = plainLabel()
-        }
-        // DECISIONS.md 307: a test, off by default (no effect on the page's safe area in the 3.8.0 trace). On: the page view gets no insets.
-        // DECISIONS.md 310: a test; the page view's answer to a read of the window's raw insets is cleared; the next page load.
-        fun rawLabel() = if (Prefs.get(ctx, Prefs.DIAG_RAW_INSETS)) "Raw insets cleared: on (test)" else "Raw insets cleared: off"
-        val raw = Ui.secondaryButton(ctx, rawLabel())
-        raw.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_RAW_INSETS, !Prefs.get(ctx, Prefs.DIAG_RAW_INSETS))
-            raw.text = rawLabel()
-        }
-        // DECISIONS.md 311: a test; the views that pad for the bars pass on zero insets to the page below them; restart the app.
-        fun padLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAD_INSETS)) "Padding views pass on zero insets: on (test, restart app)" else "Padding views pass on zero insets: off"
-        val pad = Ui.secondaryButton(ctx, padLabel())
-        pad.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_PAD_INSETS, !Prefs.get(ctx, Prefs.DIAG_PAD_INSETS))
-            pad.text = padLabel()
-        }
         // DECISIONS.md 314: on by default; the main and app windows opt out of edge to edge (Android 15 only); restart the app.
         fun belowLabel() = if (Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true)) "Window below the status bar: on (Android 15, restart app)" else "Window below the status bar: off (restart app)"
         val below = Ui.secondaryButton(ctx, belowLabel())
@@ -144,18 +107,6 @@ class DiagnosticsActivity : Activity() {
         // DECISIONS.md 313: the same page in a window that opts out of edge to edge (Android 15 only).
         val satNoEdge = Ui.secondaryButton(ctx, "Safe-area test page (window not edge to edge)")
         satNoEdge.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_NO_EDGE, true)) }
-        fun consumeLabel() = if (Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false)) "Page insets: none, the app pads them (test, restart app)" else "Page insets: passed on"
-        val consume = Ui.secondaryButton(ctx, consumeLabel())
-        consume.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_PAGE_INSETS, !Prefs.get(ctx, Prefs.DIAG_PAGE_INSETS, false))
-            consume.text = consumeLabel()
-        }
-        fun oneWindowLabel() = if (Prefs.get(ctx, Prefs.DIAG_ONE_WINDOW)) "Extra page windows: off (test, restart app)" else "Extra page windows: on"
-        val oneWindow = Ui.secondaryButton(ctx, oneWindowLabel())
-        oneWindow.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_ONE_WINDOW, !Prefs.get(ctx, Prefs.DIAG_ONE_WINDOW))
-            oneWindow.text = oneWindowLabel()
-        }
         fun adChecksLabel() = when (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)) {
             1 -> "YouTube ad checks: answered empty"
             2 -> "YouTube ad checks: let through"
@@ -223,22 +174,7 @@ class DiagnosticsActivity : Activity() {
             addView(script, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
-            addView(pageScripts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(probe, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(plain, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(raw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
             addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(satNone, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -248,12 +184,6 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(satNoEdge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(consume, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(oneWindow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(ytHiding, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
