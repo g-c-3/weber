@@ -345,6 +345,7 @@ class MainActivity : Activity() {
         Ui.applyTheme(this)
         setTheme(Ui.windowTheme(this))
         super.onCreate(savedInstanceState)
+        Ui.cutoutIntoWindow(this, window)
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
         builtTone = Ui.tone

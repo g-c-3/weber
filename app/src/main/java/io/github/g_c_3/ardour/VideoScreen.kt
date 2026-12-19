@@ -81,7 +81,7 @@ class VideoScreen(private val activity: Activity, private val host: FrameLayout)
         val dm = activity.resources.displayMetrics
         Trace.log(
             "VIDEO",
-            "layer at ${a[0]},${a[1]} ${frame.width}x${frame.height} inner ${b[0]},${b[1]} ${inner.width}x${inner.height} " +
+            "layer mode=${activity.window.attributes.layoutInDisplayCutoutMode} orient=${activity.resources.configuration.orientation} at ${a[0]},${a[1]} ${frame.width}x${frame.height} inner ${b[0]},${b[1]} ${inner.width}x${inner.height} " +
                 "pad l=${inner.paddingLeft} t=${inner.paddingTop} r=${inner.paddingRight} b=${inner.paddingBottom} " +
                 "decor ${decor.width}x${decor.height} pad l=${decor.paddingLeft} t=${decor.paddingTop} r=${decor.paddingRight} b=${decor.paddingBottom} " +
                 "screen=${dm.widthPixels}x${dm.heightPixels} parent=${frame.parent?.javaClass?.simpleName} ms=${(System.nanoTime() - t0) / 1_000_000}"

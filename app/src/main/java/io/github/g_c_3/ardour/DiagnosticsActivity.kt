@@ -99,6 +99,13 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.WINDOW_BELOW_BARS, !Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true))
             below.text = belowLabel()
         }
+        // DECISIONS.md 320: the main window asks for the shortEdges cutout mode, so its frame is the whole screen in landscape.
+        fun cutoutLabel() = if (Prefs.get(ctx, Prefs.DIAG_WINDOW_INTO_CUTOUT, true)) "Window into the camera cutout: on (restart app)" else "Window into the camera cutout: off (restart app)"
+        val cutoutBtn = Ui.secondaryButton(ctx, cutoutLabel())
+        cutoutBtn.setOnClickListener {
+            Prefs.set(ctx, Prefs.DIAG_WINDOW_INTO_CUTOUT, !Prefs.get(ctx, Prefs.DIAG_WINDOW_INTO_CUTOUT, true))
+            cutoutBtn.text = cutoutLabel()
+        }
         // DECISIONS.md 318: full-screen video on the window's top layer, so it reaches the screen's edge in landscape (next video).
         fun videoLayerLabel() = if (Prefs.get(ctx, Prefs.DIAG_VIDEO_TOP_LAYER, true)) "Full-screen video on the top layer: on" else "Full-screen video on the top layer: off"
         val videoLayer = Ui.secondaryButton(ctx, videoLayerLabel())
@@ -188,6 +195,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(videoLayer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(cutoutBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(satNone, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

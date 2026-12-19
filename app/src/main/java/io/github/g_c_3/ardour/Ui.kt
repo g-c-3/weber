@@ -140,6 +140,15 @@ object Ui {
     // DECISIONS.md 314: the theme of a window that holds a page. In an edge-to-edge window the engine gives every page a safe area at the
     // top (52 px on the owner's phone) although the page sits below the bars (DP255, DP256). On Android 15 the opt-out of edge to edge
     // still works for this target; on Android 16 it is disabled and the theme is the same as the plain one.
+    // DECISIONS.md 320: the window's frame may reach into the camera cutout (the system keeps it clear of the cutout otherwise), so a full-screen video can fill the screen.
+    // Pages keep their content area; the system still fits that around the cutout.
+    fun cutoutIntoWindow(ctx: Context, window: Window) {
+        val on = Prefs.get(ctx, Prefs.DIAG_WINDOW_INTO_CUTOUT, true)
+        Trace.log("ENGINE", "window into the cutout=$on")
+        if (!on) return
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+    }
+
     fun windowTheme(ctx: Context): Int {
         val below = Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true)
         Trace.log("ENGINE", "window below the bars=$below sdk=${Build.VERSION.SDK_INT}")
