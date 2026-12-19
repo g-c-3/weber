@@ -6,17 +6,21 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.FrameLayout
 
 // DECISIONS.md 312. A window for the built-in safe-area test page (SafeAreaTest.kt): the page view is built and hosted as in an app
 // window (AppActivity): a shell that pads for the bars and the keyboard, then the page view. Opened only from Settings > Diagnostics.
 class SafeAreaTestActivity : Activity() {
     private var page: View? = null
+    private var lastCut = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Ui.applyTheme(this)
         // DECISIONS.md 313: with EXTRA_NO_EDGE the window opts out of edge to edge (works on Android 15 only).
-        val noEdge = intent.getBooleanExtra(EXTRA_NO_EDGE, false)
+        // DECISIONS.md 316: with EXTRA_CUTOUT the window also asks to reach into the camera cutout (shortEdges); it implies the opt-out.
+        val cutout = intent.getBooleanExtra(EXTRA_CUTOUT, false)
+        val noEdge = intent.getBooleanExtra(EXTRA_NO_EDGE, false) || cutout
         setTheme(
             when {
                 noEdge && Ui.dark -> R.style.Theme_Ardour_Dark_NoEdge
@@ -26,8 +30,11 @@ class SafeAreaTestActivity : Activity() {
             }
         )
         super.onCreate(savedInstanceState)
+        if (cutout) {
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        }
         val cover = intent.getBooleanExtra(EXTRA_COVER, false)
-        Trace.log("ENGINE", "safe-area test page opened coverAtLoad=$cover noEdge=$noEdge")
+        Trace.log("ENGINE", "safe-area test page opened coverAtLoad=$cover noEdge=$noEdge cutoutShortEdges=$cutout")
         val shell = FrameLayout(this).apply { setBackgroundColor(Ui.PAPER) }
         shell.setOnApplyWindowInsetsListener { v, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -36,6 +43,14 @@ class SafeAreaTestActivity : Activity() {
             } else {
                 @Suppress("DEPRECATION")
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            if (cutout) {
+                val c = insets.displayCutout
+                val line = "mode=${window.attributes.layoutInDisplayCutoutMode} safe l=${c?.safeInsetLeft} t=${c?.safeInsetTop} r=${c?.safeInsetRight} b=${c?.safeInsetBottom} rects=${c?.boundingRects?.size} shell=${v.width}x${v.height} pad l=${v.paddingLeft} t=${v.paddingTop} r=${v.paddingRight} b=${v.paddingBottom}"
+                if (line != lastCut) {
+                    lastCut = line
+                    Trace.log("ENGINE", "test page cutout $line")
+                }
             }
             insets
         }
@@ -65,5 +80,6 @@ class SafeAreaTestActivity : Activity() {
     companion object {
         const val EXTRA_COVER = "cover_at_load"
         const val EXTRA_NO_EDGE = "no_edge"
+        const val EXTRA_CUTOUT = "cutout_short_edges"
     }
 }

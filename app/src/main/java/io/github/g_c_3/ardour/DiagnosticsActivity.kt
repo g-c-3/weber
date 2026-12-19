@@ -107,6 +107,9 @@ class DiagnosticsActivity : Activity() {
         // DECISIONS.md 313: the same page in a window that opts out of edge to edge (Android 15 only).
         val satNoEdge = Ui.secondaryButton(ctx, "Safe-area test page (window not edge to edge)")
         satNoEdge.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_NO_EDGE, true)) }
+        // DECISIONS.md 316: the same window with a cutout mode asked for (landscape strip trial).
+        val satCutout = Ui.secondaryButton(ctx, "Safe-area test page (cutout: short edges, turn to landscape)")
+        satCutout.setOnClickListener { ctx.startActivity(android.content.Intent(ctx, SafeAreaTestActivity::class.java).putExtra(SafeAreaTestActivity.EXTRA_CUTOUT, true)) }
         fun adChecksLabel() = when (Prefs.getInt(ctx, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)) {
             1 -> "YouTube ad checks: answered empty"
             2 -> "YouTube ad checks: let through"
@@ -184,6 +187,9 @@ class DiagnosticsActivity : Activity() {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(satNoEdge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = Ui.dp(ctx, 8)
+            })
+            addView(satCutout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(ytHiding, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
