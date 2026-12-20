@@ -290,9 +290,10 @@ class MainActivity : Activity() {
             askSave(offer)
         }
 
-        private fun askSave(offer: Downloads.Offer) {
+        private fun askSave(given: Downloads.Offer) {
             val tab = EngineAdapter.activeTab()
             val isPrivate = tab?.shield == true || tab?.stealth == true
+            val offer = if (isPrivate) given.asPrivate() else given
             sheet.show(
                 title = if (offer.image) "Save image?" else "Save file?",
                 body = "${offer.name}\n${Downloads.sizeText(offer.length)} from ${offer.host}" +

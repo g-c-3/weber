@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import org.json.JSONObject
+import java.io.FileNotFoundException
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -33,7 +34,7 @@ object Downloads {
         "image/bmp" to "bmp", "image/svg+xml" to "svg", "image/heic" to "heic", "image/x-icon" to "ico", "image/vnd.microsoft.icon" to "ico",
     )
 
-    class Offer(val url: String, val agent: String?, val suggested: String?, val mime: String?, val length: Long, val cookie: String?, val image: Boolean = false) {
+    class Offer(val url: String, val agent: String?, val suggested: String?, val mime: String?, val length: Long, val cookie: String?, val image: Boolean = false, val priv: Boolean = false) {
         val scheme: String get() = url.substringBefore(':', "").lowercase()
 
         // Host name only, for the card and the trace: a blob address carries its page's host after the colon.
@@ -41,10 +42,13 @@ object Downloads {
         val name: String get() = fileName(this)
 
         // The same offer with the name and type the page told (a blob carries neither through the engine).
-        fun named(newName: String?, newMime: String?): Offer = Offer(url, agent, newName ?: suggested, newMime ?: mime, length, cookie, image)
+        fun named(newName: String?, newMime: String?): Offer = Offer(url, agent, newName ?: suggested, newMime ?: mime, length, cookie, image, priv)
+
+        // The same offer from a Shield or Stealth tab: the save is not written to the download list (DECISIONS.md 324).
+        fun asPrivate(): Offer = Offer(url, agent, suggested, mime, length, cookie, image, true)
     }
 
-    private class Sink(val uri: Uri, val out: OutputStream, val name: String, var bytes: Long = 0L, var next: Int = 0)
+    private class Sink(val uri: Uri, val out: OutputStream, val name: String, var bytes: Long = 0L, var next: Int = 0, var priv: Boolean = false)
 
     private val lock = Any()
     private val main = Handler(Looper.getMainLooper())
@@ -67,7 +71,7 @@ object Downloads {
     }
 
     // The saved files, read from the system each time the Downloads screen opens (DECISIONS.md 323); Ardour keeps no list.
-    enum class State { DONE, RUNNING, WAITING, FAILED }
+    enum class State { DONE, RUNNING, WAITING, FAILED, MOVED }
 
     class Item(
         val system: Boolean,
@@ -81,6 +85,7 @@ object Downloads {
         val mime: String?,
         val url: String?,
         val note: String?,
+        val again: Boolean = false,
     ) {
         val key: String get() = (if (system) "s" else "m") + id
         val extension: String get() = name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..4 } ?: "FILE"
@@ -91,6 +96,7 @@ object Downloads {
     fun list(context: Context): List<Item> {
         val items = ArrayList<Item>()
         var system = 0
+        var sourceFailed = false
         try {
             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.query(DownloadManager.Query())?.use { c ->
@@ -119,6 +125,7 @@ object Downloads {
                 }
             }
         } catch (e: Exception) {
+            sourceFailed = true
             Trace.log("DOWNLOAD", "list system failed ${e.javaClass.simpleName}")
         }
         var own = 0
@@ -138,11 +145,61 @@ object Downloads {
                 }
             }
         } catch (e: Exception) {
+            sourceFailed = true
             Trace.log("DOWNLOAD", "list own failed ${e.javaClass.simpleName}")
         }
-        items.sortByDescending { it.whenMs }
-        Trace.log("DOWNLOAD", "list system=$system own=$own repeated=$repeated")
-        return items
+        // The private list (324): a finished file whose file is gone, or whose record the system dropped, shows as moved.
+        val recs = DownloadLog.all(context)
+        val byKey = recs.associateBy { it.key }
+        val merged = ArrayList<Item>()
+        val live = HashSet<String>()
+        var moved = 0
+        for (item in items) {
+            live.add(item.key)
+            val rec = byKey[item.key]
+            if (item.state == State.DONE) {
+                if (!exists(context, item)) {
+                    merged.add(movedItem(item.key, item.name, if (item.total > 0L) item.total else item.bytes, item.host, item.whenMs, item.mime, rec))
+                    moved++
+                    continue
+                }
+                if (rec != null && (!rec.finished || rec.size != item.bytes)) {
+                    DownloadLog.put(context, DownloadLog.Rec(rec.key, item.name, item.bytes, item.mime ?: rec.mime, rec.url, rec.whenMs, true))
+                }
+            }
+            merged.add(item)
+        }
+        for (rec in recs) {
+            if (rec.finished && rec.key !in live) {
+                merged.add(movedItem(rec.key, rec.name, rec.size, hostOf(rec.url), rec.whenMs, rec.mime, rec))
+                moved++
+            }
+        }
+        val hidden = DownloadLog.hiddenKeys(context)
+        if (hidden.isNotEmpty() && !sourceFailed) DownloadLog.purge(context, merged.mapTo(HashSet()) { it.key })
+        val shown = merged.filter { it.key !in hidden }.sortedByDescending { it.whenMs }
+        Trace.log("DOWNLOAD", "list system=$system own=$own repeated=$repeated moved=$moved hidden=${hidden.size}")
+        return shown
+    }
+
+    private fun hostOf(url: String?): String = try { Uri.parse(url ?: "").host.orEmpty() } catch (e: Exception) { "" }
+
+    private fun movedItem(key: String, name: String, size: Long, host: String, whenMs: Long, mime: String?, rec: DownloadLog.Rec?): Item {
+        val url = rec?.url
+        return Item(key.startsWith("s"), key.substring(1).toLongOrNull() ?: -1L, name, State.MOVED, size, size, host, whenMs, mime, url, "Moved from Downloads",
+            url != null && url.startsWith("https:"))
+    }
+
+    // False only when the system says the file is not there; when it cannot say, the file counts as there.
+    private fun exists(context: Context, item: Item): Boolean {
+        val uri = uriOf(context, item) ?: return true
+        return try {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        } catch (e: FileNotFoundException) {
+            false
+        } catch (e: Exception) {
+            true
+        }
     }
 
     private fun failureText(reason: Int): String = when (reason) {
@@ -200,10 +257,13 @@ object Downloads {
     // Cancels a running download or deletes a finished or failed one, with its file (the system downloader's remove cancels, drops the
     // record and, from memory of its documentation, deletes the file: the first trace line after a delete shows whether it is gone).
     fun remove(context: Context, item: Item): Boolean = try {
+        val moved = item.state == State.MOVED
         val done = if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(item.id) > 0
+        else if (moved) false
         else context.contentResolver.delete(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, item.id), null, null) > 0
-        Trace.log("DOWNLOAD", "removed system=${item.system} done=$done")
-        done
+        Trace.log("DOWNLOAD", "removed system=${item.system} moved=$moved done=$done")
+        if (done || moved) DownloadLog.remove(context, item.key)
+        done || moved
     } catch (e: Exception) {
         Trace.log("DOWNLOAD", "remove failed ${e.javaClass.simpleName}")
         false
@@ -212,12 +272,17 @@ object Downloads {
     // A failed https download again from the start, at the same address: the old record goes first (it could take the new file's name
     // with it), the cookie and user agent are read fresh by the caller (DECISIONS.md 323).
     fun retry(context: Context, item: Item, agent: String?, cookie: String?): Boolean {
-        val offer = Offer(item.url ?: return false, agent, item.name, item.mime, -1L, cookie)
+        // A download the list never recorded came from a Shield or Stealth tab and stays unrecorded.
+        val offer = Offer(item.url ?: return false, agent, item.name, item.mime, -1L, cookie, false, DownloadLog.find(context, item.key) == null)
         if (offer.scheme != "https" || offer.host.isEmpty()) return false
-        if (!remove(context, item)) return false
+        if (!remove(context, item) && item.state != State.MOVED) return false
         Trace.log("DOWNLOAD", "retry cookie=${!cookie.isNullOrBlank()}")
         return start(context, offer)
     }
+
+    fun hide(context: Context, items: List<Item>) = DownloadLog.hide(context, items.map { it.key })
+
+    fun unhide(context: Context, keys: List<String>) = DownloadLog.unhide(context, keys)
 
     fun sizeText(length: Long): String = when {
         length <= 0L -> "size not told"
@@ -281,7 +346,7 @@ object Downloads {
         Trace.log("DOWNLOAD", "probe code=$code type=${type ?: "none"} length=$length")
         // A page or an error body instead of a picture: the engine's own guess stays.
         val t = type?.takeIf { code in 200..299 && it.startsWith("image/") } ?: return o
-        return Offer(o.url, o.agent, imageName(o, disposition, t), t, if (length > 0L) length else o.length, o.cookie, o.image)
+        return Offer(o.url, o.agent, imageName(o, disposition, t), t, if (length > 0L) length else o.length, o.cookie, o.image, o.priv)
     }
 
     // The server's file name when it sent one, else the address's last part (or "image"), with the extension its type gives.
@@ -316,6 +381,7 @@ object Downloads {
         o.cookie?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("Cookie", it) }
         val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
         Trace.log("DOWNLOAD", "enqueued id=$id")
+        if (!o.priv) DownloadLog.put(context, DownloadLog.Rec("s$id", o.name, -1L, o.mime, o.url, System.currentTimeMillis(), false))
         true
     } catch (e: Exception) {
         Trace.log("DOWNLOAD", "enqueue failed ${e.javaClass.simpleName}")
@@ -327,6 +393,7 @@ object Downloads {
     fun startBlob(context: Context, o: Offer): String? = synchronized(lock) {
         closeAndDelete(context)
         val s = open(context, o.name, mimeOf(o)) ?: return@synchronized null
+        s.priv = o.priv
         val t = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         sink = s
         token = t
@@ -388,6 +455,7 @@ object Downloads {
                     main.post { onResult?.invoke("Not saved: Downloads could not be opened") }
                     return@execute
                 }
+                s.priv = o.priv
                 sink = s
                 try {
                     val bytes = if (base64) Base64.decode(payload, Base64.DEFAULT) else Uri.decode(payload).toByteArray()
@@ -436,6 +504,9 @@ object Downloads {
         token = null
         expectHost = null
         Trace.log("DOWNLOAD", "done bytes=${s.bytes}")
+        if (!s.priv) {
+            try { DownloadLog.put(context, DownloadLog.Rec("m" + ContentUris.parseId(s.uri), s.name, s.bytes, null, null, System.currentTimeMillis(), true)) } catch (e: Exception) { Trace.log("DOWNLOAD", "log failed ${e.javaClass.simpleName}") }
+        }
         main.post { onResult?.invoke("Saved ${s.name} to Downloads") }
     }
 

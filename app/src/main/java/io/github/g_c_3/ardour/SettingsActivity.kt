@@ -100,6 +100,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Save files", "When a page offers a file, a card asks first, then the phone's own downloader saves it to the Downloads folder with Ardour's sign-in for that page. A file saved from a Shield or Stealth tab stays in Downloads: Ardour does not delete it. A file the page makes itself is read from the page and saved too.", Prefs.DOWNLOADS, true))
             addView(Ui.divider(this@SettingsActivity))
+            addView(clearDownloadsRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Darker pages", "Darkens pages that have no dark look of their own, whatever Ardour's theme is. Open pages reload when you change it. Some pages may look odd.", Prefs.DARK_PAGES))
             addView(Ui.divider(this@SettingsActivity))
             addView(effectRow("Twilight", "A warm orange tint over pages, easier on the eyes at night. Slide to set how strong it is: 0% is off, 100% is the deepest tint. The screen shows a preview while you slide. A site can have its own value in its site settings.", Prefs.TWILIGHT_PCT))
@@ -327,6 +329,15 @@ class SettingsActivity : Activity() {
     }
 
     // Search engine (DECISIONS.md 241): the default for every search, typed or spoken. The start page picker sets the same value.
+    private fun clearDownloadsRow(): View = Ui.row(this, "Clear download list", "Forgets which files Ardour saved and which rows you hid in Downloads. The files themselves stay.").apply {
+        isClickable = true
+        setOnClickListener {
+            infoSheet.show("Clear the download list?", "Downloads then lists only what the phone's own downloader still holds. The files stay where they are.", "Clear", dangerConfirm = true) {
+                DownloadLog.clearAll(this@SettingsActivity)
+            }
+        }
+    }
+
     private fun searchEngineRow(): View = PickerRow.build(
         this, picker, "Search engine",
         "The engine every search from the address bar and the start page goes to. Suggestions for Google, Brave Search and Ecosia come from DuckDuckGo. The start page's engine button can still switch the engine for the moment.",

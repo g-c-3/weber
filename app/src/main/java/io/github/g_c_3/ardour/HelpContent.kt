@@ -73,6 +73,7 @@ object HelpContent {
                 "Theme follows the phone or stays light or dark. App icon (Dark or Light) asks first, then changes the launcher icon. Android closes Ardour once while it does; your open tabs are saved and come back, with their pages loading again, when you open it from the new icon. Shield tabs are not saved.",
                 "Update Check asks GitHub for a newer release only when you tap it. The download is checked against its published checksum, and Android asks you to confirm the install.",
                 "Default App makes Ardour the browser that opens links from other apps.",
+                "Downloads, in the menu, lists the files you saved. A private list on your phone, kept only for saves from normal tabs, lets it tell when a file has moved and offer the download again; Clear download list in Settings forgets it.",
                 "Diagnostics holds a page load trace and a crash log. They stay on your phone and are written to Downloads only when you tap Save.",
             ),
         ),
