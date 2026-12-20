@@ -1243,17 +1243,14 @@ object EngineAdapter {
         view.setDownloadListener { url, agent, disposition, mime, length ->
             if (!live(view)) return@setDownloadListener
             val address = url ?: return@setDownloadListener
-            val cookie = try {
-                val manager = if (profileName == Profile.DEFAULT_PROFILE_NAME) CookieManager.getInstance() else ProfileStore.getInstance().getProfile(profileName)?.cookieManager
-                manager?.getCookie(address)
-            } catch (e: Exception) {
-                null
-            }
+            val cookie = cookieFor(profileName, address)
             val suggested = try { URLUtil.guessFileName(address, disposition, mime) } catch (e: Exception) { null }
             val offer = Downloads.Offer(address, agent, suggested, mime, length, cookie)
             Trace.log("DOWNLOAD", "offered scheme=${offer.scheme} host=${offer.host} mime=${mime ?: "-"} length=$length cookie=${cookie != null}")
             listener.onDownload(offer)
         }
+        // A long press on a picture offers to save it (DECISIONS.md 321). Not in an app window: it saves nothing (302).
+        if (!app) view.setOnLongClickListener { pictureHold(view, listener, profileName) }
         // Find in page results: active match is 0-based, total is the match count.
         view.setFindListener { active, total, _ -> if (live(view)) listener.onFind(active, total) }
         view.webViewClient = object : WebViewClient() {
@@ -1661,6 +1658,44 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
 
     // A page-made file offered for saving (DECISIONS.md 303): the page bridge's script holds it at the offer and sends it in pieces
     // after Save. They run in the open tab's page; without the bridge script they do nothing and the notice says so.
+    // The cookie this view's own profile holds for one address, or null (DECISIONS.md 302).
+    private fun cookieFor(profileName: String, address: String): String? = try {
+        val manager = if (profileName == Profile.DEFAULT_PROFILE_NAME) CookieManager.getInstance() else ProfileStore.getInstance().getProfile(profileName)?.cookieManager
+        manager?.getCookie(address)
+    } catch (e: Exception) {
+        null
+    }
+
+    // A long press on a picture (DECISIONS.md 321): the hit test gives the picture's address (IMAGE_TYPE); for a picture inside a
+    // link the engine is asked for it (requestFocusNodeHref, answered later on the main thread). True only when the press is on a
+    // picture, so text selection and every other long press keep working.
+    private fun pictureHold(view: WebView, listener: PageListener, profileName: String): Boolean {
+        if (!live(view)) return false
+        val hit = try { view.hitTestResult } catch (e: Exception) { return false }
+        if (hit.type == WebView.HitTestResult.IMAGE_TYPE) return offerPicture(view, listener, profileName, hit.extra)
+        if (hit.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false
+        val reply = Handler(Looper.getMainLooper()) { msg ->
+            // The key names are from a secondary source, so the first build writes which keys came back.
+            Trace.log("PICTURE", "anchor keys=${msg.data.keySet().joinToString(",")} src=${msg.data.getString("src") != null}")
+            offerPicture(view, listener, profileName, msg.data.getString("src"))
+            true
+        }
+        view.requestFocusNodeHref(reply.obtainMessage())
+        return true
+    }
+
+    // Hands a picture's address to the save card as a download offer; the card, the switch and the saving are those of 302 to 304.
+    private fun offerPicture(view: WebView, listener: PageListener, profileName: String, address: String?): Boolean {
+        if (address.isNullOrBlank()) {
+            Trace.log("PICTURE", "no address")
+            return false
+        }
+        val offer = Downloads.Offer(address, view.settings.userAgentString, try { URLUtil.guessFileName(address, null, null) } catch (e: Exception) { null }, null, -1L, cookieFor(profileName, address), true)
+        Trace.log("PICTURE", "offered scheme=${offer.scheme} host=${offer.host}")
+        listener.onDownload(offer)
+        return true
+    }
+
     fun blobHold(url: String) {
         webView?.evaluateJavascript(WebBridge.saveCall("h", "", url), null)
     }

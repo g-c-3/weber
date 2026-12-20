@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 object Downloads {
     private const val MAX_BYTES = 100L * 1024L * 1024L
 
-    class Offer(val url: String, val agent: String?, val suggested: String?, val mime: String?, val length: Long, val cookie: String?) {
+    class Offer(val url: String, val agent: String?, val suggested: String?, val mime: String?, val length: Long, val cookie: String?, val image: Boolean = false) {
         val scheme: String get() = url.substringBefore(':', "").lowercase()
 
         // Host name only, for the card and the trace: a blob address carries its page's host after the colon.
@@ -30,7 +30,7 @@ object Downloads {
         val name: String get() = fileName(this)
 
         // The same offer with the name and type the page told (a blob carries neither through the engine).
-        fun named(newName: String?, newMime: String?): Offer = Offer(url, agent, newName ?: suggested, newMime ?: mime, length, cookie)
+        fun named(newName: String?, newMime: String?): Offer = Offer(url, agent, newName ?: suggested, newMime ?: mime, length, cookie, image)
     }
 
     private class Sink(val uri: Uri, val out: OutputStream, val name: String, var bytes: Long = 0L, var next: Int = 0)

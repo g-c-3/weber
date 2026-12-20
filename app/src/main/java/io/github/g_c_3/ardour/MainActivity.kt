@@ -294,7 +294,7 @@ class MainActivity : Activity() {
             val tab = EngineAdapter.activeTab()
             val isPrivate = tab?.shield == true || tab?.stealth == true
             sheet.show(
-                title = "Save file?",
+                title = if (offer.image) "Save image?" else "Save file?",
                 body = "${offer.name}\n${Downloads.sizeText(offer.length)} from ${offer.host}" +
                     if (isPrivate) "\nA saved file stays in Downloads: Shield and Stealth do not delete it." else "",
                 confirm = "Save",
