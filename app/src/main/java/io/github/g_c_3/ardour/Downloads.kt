@@ -1,8 +1,11 @@
 package io.github.g_c_3.ardour
 
 import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
@@ -61,6 +64,159 @@ object Downloads {
         o.scheme == "data" && o.url.contains(',') -> null
         o.scheme == "http" -> "Not saved: the link is not secure (http)."
         else -> "This kind of file link cannot be saved."
+    }
+
+    // The saved files, read from the system each time the Downloads screen opens (DECISIONS.md 323); Ardour keeps no list.
+    enum class State { DONE, RUNNING, WAITING, FAILED }
+
+    class Item(
+        val system: Boolean,
+        val id: Long,
+        val name: String,
+        val state: State,
+        val bytes: Long,
+        val total: Long,
+        val host: String,
+        val whenMs: Long,
+        val mime: String?,
+        val url: String?,
+        val note: String?,
+    ) {
+        val key: String get() = (if (system) "s" else "m") + id
+        val extension: String get() = name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..4 } ?: "FILE"
+    }
+
+    // Two sources: the system downloader's own records (https saves) and the media store rows Ardour owns (page-made and `data:` files).
+    // A media store row that repeats a system record (same name and size) is left out.
+    fun list(context: Context): List<Item> {
+        val items = ArrayList<Item>()
+        var system = 0
+        try {
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            manager.query(DownloadManager.Query())?.use { c ->
+                while (c.moveToNext()) {
+                    fun text(column: String): String? = c.getColumnIndex(column).takeIf { it >= 0 }?.let { c.getString(it) }
+                    fun number(column: String): Long = c.getColumnIndex(column).takeIf { it >= 0 }?.let { c.getLong(it) } ?: 0L
+                    val status = number(DownloadManager.COLUMN_STATUS).toInt()
+                    val reason = number(DownloadManager.COLUMN_REASON).toInt()
+                    val url = text(DownloadManager.COLUMN_URI)
+                    val state = when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> State.DONE
+                        DownloadManager.STATUS_FAILED -> State.FAILED
+                        DownloadManager.STATUS_PAUSED -> State.WAITING
+                        else -> State.RUNNING
+                    }
+                    val note = when (state) {
+                        State.FAILED -> "Failed: " + failureText(reason)
+                        State.WAITING -> waitingText(reason)
+                        else -> null
+                    }
+                    val host = try { Uri.parse(url ?: "").host.orEmpty() } catch (e: Exception) { "" }
+                    items.add(Item(true, number(DownloadManager.COLUMN_ID), text(DownloadManager.COLUMN_TITLE)?.takeIf { it.isNotBlank() } ?: "download", state,
+                        number(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR), number(DownloadManager.COLUMN_TOTAL_SIZE_BYTES), host,
+                        number(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP), text(DownloadManager.COLUMN_MEDIA_TYPE), url, note))
+                    system++
+                }
+            }
+        } catch (e: Exception) {
+            Trace.log("DOWNLOAD", "list system failed ${e.javaClass.simpleName}")
+        }
+        var own = 0
+        var repeated = 0
+        try {
+            val columns = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE, MediaStore.Downloads.MIME_TYPE, MediaStore.Downloads.DATE_ADDED)
+            context.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, columns, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(1) ?: "download"
+                    val size = c.getLong(2)
+                    if (items.any { it.system && it.state == State.DONE && it.name == name && it.bytes == size }) {
+                        repeated++
+                        continue
+                    }
+                    items.add(Item(false, c.getLong(0), name, State.DONE, size, size, "", c.getLong(4) * 1000L, c.getString(3), null, null))
+                    own++
+                }
+            }
+        } catch (e: Exception) {
+            Trace.log("DOWNLOAD", "list own failed ${e.javaClass.simpleName}")
+        }
+        items.sortByDescending { it.whenMs }
+        Trace.log("DOWNLOAD", "list system=$system own=$own repeated=$repeated")
+        return items
+    }
+
+    private fun failureText(reason: Int): String = when (reason) {
+        DownloadManager.ERROR_INSUFFICIENT_SPACE -> "not enough space"
+        DownloadManager.ERROR_DEVICE_NOT_FOUND -> "no storage found"
+        DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "a file with this name already exists"
+        DownloadManager.ERROR_FILE_ERROR -> "the file could not be written"
+        DownloadManager.ERROR_HTTP_DATA_ERROR -> "the connection broke"
+        DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "too many redirects"
+        DownloadManager.ERROR_CANNOT_RESUME -> "it could not continue"
+        in 100..599 -> "the site answered $reason"
+        else -> "the system gave no reason"
+    }
+
+    private fun waitingText(reason: Int): String = when (reason) {
+        DownloadManager.PAUSED_WAITING_TO_RETRY -> "Waiting to retry"
+        DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "Waiting for the network"
+        DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "Waiting for Wi-Fi"
+        else -> "Paused by the system"
+    }
+
+    private fun uriOf(context: Context, item: Item): Uri? = try {
+        if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).getUriForDownloadedFile(item.id)
+        else ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, item.id)
+    } catch (e: Exception) {
+        null
+    }
+
+    // Opens a finished file in whichever app the system picks; false when there is none or the file is gone.
+    fun open(context: Context, item: Item): Boolean {
+        val uri = uriOf(context, item) ?: return false
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, item.mime?.takeIf { it.isNotBlank() } ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            true
+        } catch (e: Exception) {
+            Trace.log("DOWNLOAD", "open failed ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
+    fun share(context: Context, item: Item): Boolean {
+        val uri = uriOf(context, item) ?: return false
+        return try {
+            val send = Intent(Intent.ACTION_SEND).setType(item.mime?.takeIf { it.isNotBlank() } ?: "*/*").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri("", uri)
+            context.startActivity(Intent.createChooser(send, null))
+            true
+        } catch (e: Exception) {
+            Trace.log("DOWNLOAD", "share failed ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
+    // Cancels a running download or deletes a finished or failed one, with its file (the system downloader's remove cancels, drops the
+    // record and, from memory of its documentation, deletes the file: the first trace line after a delete shows whether it is gone).
+    fun remove(context: Context, item: Item): Boolean = try {
+        val done = if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(item.id) > 0
+        else context.contentResolver.delete(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, item.id), null, null) > 0
+        Trace.log("DOWNLOAD", "removed system=${item.system} done=$done")
+        done
+    } catch (e: Exception) {
+        Trace.log("DOWNLOAD", "remove failed ${e.javaClass.simpleName}")
+        false
+    }
+
+    // A failed https download again from the start, at the same address: the old record goes first (it could take the new file's name
+    // with it), the cookie and user agent are read fresh by the caller (DECISIONS.md 323).
+    fun retry(context: Context, item: Item, agent: String?, cookie: String?): Boolean {
+        val offer = Offer(item.url ?: return false, agent, item.name, item.mime, -1L, cookie)
+        if (offer.scheme != "https" || offer.host.isEmpty()) return false
+        if (!remove(context, item)) return false
+        Trace.log("DOWNLOAD", "retry cookie=${!cookie.isNullOrBlank()}")
+        return start(context, offer)
     }
 
     fun sizeText(length: Long): String = when {

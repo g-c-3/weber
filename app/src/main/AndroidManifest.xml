@@ -52,6 +52,9 @@
         <activity
             android:name=".HelpActivity"
             android:exported="false" />
+        <activity
+            android:name=".DownloadsActivity"
+            android:exported="false" />
         <!-- App windows (DECISIONS.md 297): one page full screen; each address is its own task in Recents. Opened only by this app's shortcuts. -->
         <activity
             android:name=".AppActivity"

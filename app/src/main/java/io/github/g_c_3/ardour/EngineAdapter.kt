@@ -1666,6 +1666,13 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         null
     }
 
+    // For a retry from the Downloads screen (DECISIONS.md 323): the phone's own user agent and the cookie the main profile holds for the address.
+    fun retryAccess(context: Context, address: String): Pair<String?, String?> {
+        val agent = try { WebSettings.getDefaultUserAgent(context) } catch (e: Exception) { null }
+        val cookie = try { CookieManager.getInstance().getCookie(address) } catch (e: Exception) { null }
+        return Pair(agent, cookie)
+    }
+
     // A long press on a picture (DECISIONS.md 321): the hit test gives the picture's address (IMAGE_TYPE); for a picture inside a
     // link the engine is asked for it (requestFocusNodeHref, answered later on the main thread). True only when the press is on a
     // picture, so text selection and every other long press keep working.

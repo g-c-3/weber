@@ -1609,6 +1609,7 @@ class MainActivity : Activity() {
                 MenuItem("Fix page", enabled = hasPage && siteHost() != null && errorView.visibility != View.VISIBLE) { startFix() },
                 MenuItem("Set home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { setHomepageFromPage() },
                 *pinItems(),
+                MenuItem("Downloads") { startActivity(Intent(this, DownloadsActivity::class.java)) },
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
         )
