@@ -1692,7 +1692,10 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         }
         val offer = Downloads.Offer(address, view.settings.userAgentString, try { URLUtil.guessFileName(address, null, null) } catch (e: Exception) { null }, null, -1L, cookieFor(profileName, address), true)
         Trace.log("PICTURE", "offered scheme=${offer.scheme} host=${offer.host}")
-        listener.onDownload(offer)
+        // With Save files on, the server is asked for the picture's type and size first (DECISIONS.md 322), so the card shows a real
+        // name; with it off nothing is asked and the card only says so.
+        if (!Prefs.get(view.context, Prefs.DOWNLOADS, true)) listener.onDownload(offer)
+        else Downloads.probe(offer) { if (live(view)) listener.onDownload(it) }
         return true
     }
 

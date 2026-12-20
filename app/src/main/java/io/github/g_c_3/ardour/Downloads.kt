@@ -11,6 +11,8 @@ import android.provider.MediaStore
 import android.util.Base64
 import org.json.JSONObject
 import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 
@@ -21,6 +23,12 @@ import java.util.concurrent.Executors
 // insert with a pending flag; needs no storage permission, target 29 and newer). Never sent anywhere by Ardour.
 object Downloads {
     private const val MAX_BYTES = 100L * 1024L * 1024L
+
+    // The file extension of each picture type a server names (322); another type keeps the name as it is.
+    private val IMAGE_EXT = mapOf(
+        "image/jpeg" to "jpg", "image/png" to "png", "image/gif" to "gif", "image/webp" to "webp", "image/avif" to "avif",
+        "image/bmp" to "bmp", "image/svg+xml" to "svg", "image/heic" to "heic", "image/x-icon" to "ico", "image/vnd.microsoft.icon" to "ico",
+    )
 
     class Offer(val url: String, val agent: String?, val suggested: String?, val mime: String?, val length: Long, val cookie: String?, val image: Boolean = false) {
         val scheme: String get() = url.substringBefore(':', "").lowercase()
@@ -38,6 +46,7 @@ object Downloads {
     private val lock = Any()
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
+    private val probeIo = Executors.newSingleThreadExecutor()
     private var sink: Sink? = null
     private var token: String? = null
     private var expectHost: String? = null
@@ -58,6 +67,79 @@ object Downloads {
         length <= 0L -> "size not told"
         length < 1024L * 1024L -> "${maxOf(1L, length / 1024L)} KB"
         else -> "%.1f MB".format(length / (1024.0 * 1024.0))
+    }
+
+    // What the server says about an https picture, asked before the card (DECISIONS.md 322): one headers-only request (HEAD; where the
+    // server refuses it, a GET of the first byte) to the offer's own address, with the user agent and the cookie the save would send.
+    // `done` runs on the main thread with the offer improved (name, type, size), or unchanged when nothing was learned.
+    fun probe(o: Offer, done: (Offer) -> Unit) {
+        if (o.scheme != "https" || o.host.isEmpty()) {
+            done(o)
+            return
+        }
+        probeIo.execute {
+            val result = try {
+                ask(o)
+            } catch (e: Exception) {
+                Trace.log("DOWNLOAD", "probe failed ${e.javaClass.simpleName}")
+                o
+            }
+            main.post { done(result) }
+        }
+    }
+
+    // Redirects are followed by hand, to https only (at most four); the cookie goes only to the offer's own host.
+    private fun ask(o: Offer): Offer {
+        var code = -1
+        var type: String? = null
+        var disposition: String? = null
+        var length = -1L
+        for (method in arrayOf("HEAD", "GET")) {
+            var target = URL(o.url)
+            for (hop in 0..4) {
+                val c = target.openConnection() as HttpURLConnection
+                var next: URL? = null
+                try {
+                    c.requestMethod = method
+                    c.connectTimeout = 6000
+                    c.readTimeout = 6000
+                    c.instanceFollowRedirects = false
+                    o.agent?.takeIf { it.isNotBlank() }?.let { c.setRequestProperty("User-Agent", it) }
+                    if (target.host == Uri.parse(o.url).host) o.cookie?.takeIf { it.isNotBlank() }?.let { c.setRequestProperty("Cookie", it) }
+                    if (method == "GET") c.setRequestProperty("Range", "bytes=0-0")
+                    code = c.responseCode
+                    if (code in 301..308 && code != 304 && code != 305 && code != 306) {
+                        next = c.getHeaderField("Location")?.let { URL(target, it) }
+                    } else if (code in 200..299) {
+                        type = c.contentType?.substringBefore(';')?.trim()?.lowercase()
+                        disposition = c.getHeaderField("Content-Disposition")
+                        length = if (code == 206) c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L else c.contentLengthLong
+                    }
+                } finally {
+                    c.disconnect()
+                }
+                if (next != null && next.protocol == "https") target = next else break
+            }
+            if (code in 200..299) break
+        }
+        Trace.log("DOWNLOAD", "probe code=$code type=${type ?: "none"} length=$length")
+        // A page or an error body instead of a picture: the engine's own guess stays.
+        val t = type?.takeIf { code in 200..299 && it.startsWith("image/") } ?: return o
+        return Offer(o.url, o.agent, imageName(o, disposition, t), t, if (length > 0L) length else o.length, o.cookie, o.image)
+    }
+
+    // The server's file name when it sent one, else the address's last part (or "image"), with the extension its type gives.
+    private fun imageName(o: Offer, disposition: String?, type: String): String {
+        val given = disposition?.let { Regex("filename\\*?=(?:UTF-8'')?\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1) }?.let { Uri.decode(it) }
+        val last = try { Uri.parse(o.url).lastPathSegment } catch (e: Exception) { null }
+        var name = (given ?: last)?.takeIf { it.length >= 3 } ?: "image"
+        val ext = IMAGE_EXT[type]
+        if (ext != null) {
+            val own = name.substringAfterLast('.', "").lowercase()
+            val same = own == ext || (ext == "jpg" && own == "jpeg")
+            if (!same) name = "$name.$ext"
+        }
+        return name
     }
 
     private fun fileName(o: Offer): String {
