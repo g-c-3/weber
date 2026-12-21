@@ -46,14 +46,15 @@ object Ui {
     var tone = 0
         private set
 
-    fun applyTheme(context: Context) {
+    // `choice` is an app window's own theme (DECISIONS.md 328); null reads Ardour's setting.
+    fun applyTheme(context: Context, choice: String? = null) {
         tone = when (Prefs.getString(context, Prefs.TONE, Prefs.TONE_PURE)) {
             Prefs.TONE_SOFT -> 1
             Prefs.TONE_MUTED -> 2
             Prefs.TONE_ASH -> 3
             else -> 0
         }
-        dark = when (Prefs.getString(context, Prefs.THEME, Prefs.THEME_SYSTEM)) {
+        dark = when (choice ?: Prefs.getString(context, Prefs.THEME, Prefs.THEME_SYSTEM)) {
             Prefs.THEME_DARK -> true
             Prefs.THEME_LIGHT -> false
             else -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

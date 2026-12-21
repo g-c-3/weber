@@ -49,7 +49,8 @@ class AppActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
-        Ui.applyTheme(this)
+        appId = idOf(intent)
+        Ui.applyTheme(this, WebApps.theme(this, appId))
         setTheme(Ui.windowTheme(this))
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
@@ -60,7 +61,6 @@ class AppActivity : Activity() {
         }
         address = uri.toString()
         label = (intent.getStringExtra(EXTRA_NAME)?.trim()?.takeIf { it.isNotEmpty() } ?: uri.host.orEmpty().removePrefix("www.")).take(40)
-        appId = intent.getStringExtra(EXTRA_ID)?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: Integer.toHexString(address.hashCode())
         // The colour of the last run (DECISIONS.md 300), until this run's page says its own.
         barColor = WebApps.colour(this, appId) ?: Ui.PAPER
         shell = FrameLayout(this).apply { setBackgroundColor(barColor) }
@@ -95,10 +95,14 @@ class AppActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerBack()
     }
 
+    // The app's id from its shortcut, else one made from the address.
+    private fun idOf(from: Intent): String =
+        from.getStringExtra(EXTRA_ID)?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: Integer.toHexString(from.data.toString().hashCode())
+
     // The page view, under the pull layer's hint and bar; `history` is the back list of the view it replaces.
     private fun buildPage(history: Bundle?) {
         val layout = pull ?: return
-        val view = EngineAdapter.createAppView(this, listener, address, ownProfile) { engineLost() }
+        val view = EngineAdapter.createAppView(this, listener, address, ownProfile, WebApps.darker(this, appId)) { engineLost() }
         page = view
         layout.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (history == null || !EngineAdapter.appRestore(view, history)) EngineAdapter.appLoad(view, address)
@@ -108,14 +112,15 @@ class AppActivity : Activity() {
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
         builtTone = Ui.tone
-        builtDarker = Prefs.get(this, Prefs.DARK_PAGES, false)
+        builtDarker = WebApps.darker(this, appId)
     }
 
-    // Theme and Darker pages are Ardour's own settings, changed here, in Settings or in another window (DECISIONS.md 327).
+    // Theme and Darker pages are the app's own once changed in its bar, else Ardour's settings (DECISIONS.md 328). The colours
+    // in `Ui` are shared, so they are read again for this app on every return.
     // A page view is built under its theme, so a change of dark or of Darker pages builds it again with its history.
     private fun restyleIfNeeded() {
-        Ui.applyTheme(this)
-        val darker = Prefs.get(this, Prefs.DARK_PAGES, false)
+        Ui.applyTheme(this, WebApps.theme(this, appId))
+        val darker = WebApps.darker(this, appId)
         val pageStale = Ui.dark != builtDark || darker != builtDarker
         if (!pageStale && Ui.EMBER == builtAccent && Ui.tone == builtTone) return
         rememberLook()
@@ -137,15 +142,19 @@ class AppActivity : Activity() {
     }
 
     private val pullActions = object : AppPullLayout.Actions {
+        override fun themeNow() = WebApps.theme(this@AppActivity, appId)
+
+        override fun darkerNow() = WebApps.darker(this@AppActivity, appId)
+
         override fun theme(key: String) {
             Trace.log("APP", "pull theme=$key")
-            Prefs.setString(this@AppActivity, Prefs.THEME, key)
+            WebApps.setTheme(this@AppActivity, appId, key)
             restyleIfNeeded()
         }
 
         override fun darker(on: Boolean) {
             Trace.log("APP", "pull darker=$on")
-            Prefs.set(this@AppActivity, Prefs.DARK_PAGES, on)
+            WebApps.setDarker(this@AppActivity, appId, on)
             restyleIfNeeded()
         }
 

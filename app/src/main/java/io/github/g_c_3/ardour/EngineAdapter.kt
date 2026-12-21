@@ -1055,10 +1055,11 @@ object EngineAdapter {
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
-    private fun makeView(context: Context, listener: PageListener, stealth: Boolean = false, profile: String? = null, app: Boolean = false): WebView {
+    private fun makeView(context: Context, listener: PageListener, stealth: Boolean = false, profile: String? = null, app: Boolean = false, darker: Boolean? = null): WebView {
         // Darker pages (DECISIONS.md 205): the engine darkens a page only under a dark app theme, which it takes from the context
-        // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is.
-        val dark = Prefs.get(context, Prefs.DARK_PAGES, false)
+        // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is. An app window passes
+        // its own choice (DECISIONS.md 328).
+        val dark = darker ?: Prefs.get(context, Prefs.DARK_PAGES, false)
         val view = SelectionWebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context) { listener.onSearchSelection(it) }
         madeDark[view] = dark
         baseText = baseTextOf(context)
@@ -1507,9 +1508,9 @@ object EngineAdapter {
     // App windows (DECISIONS.md 297). The view is built for an AppActivity: not in the tab list, nothing recorded by the app, in the
     // profile `profile` when given (a separate cookie jar), else in the browser's own. `home` is the app's address; `lost` runs when
     // the renderer ends. The other app calls take the view this returns.
-    fun createAppView(context: Context, listener: PageListener, home: String, profile: String?, lost: () -> Unit): View {
+    fun createAppView(context: Context, listener: PageListener, home: String, profile: String?, darker: Boolean? = null, lost: () -> Unit): View {
         appContext = context.applicationContext
-        val view = makeView(context, listener, false, profile, true)
+        val view = makeView(context, listener, false, profile, true, darker)
         appViews.add(view)
         Uri.parse(home).host?.let { appHomes[view] = SiteRules.key(it) }
         appLost[view] = lost

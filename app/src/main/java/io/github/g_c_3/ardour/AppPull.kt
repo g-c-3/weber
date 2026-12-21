@@ -12,14 +12,16 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-// The pull-down of an app window (DECISIONS.md 327): a small pull at the top of the page shows a hint, a long one a bar
-// with Theme, Darker pages, Reload and Close. Touches are only watched, never taken from the page.
+// The pull-down of an app window (DECISIONS.md 327, 328): a slow, long pull from the top of the page shows a hint, a longer
+// one a bar with this app's Theme and Darker pages, Reload and Close. Touches are only watched, never taken from the page.
 class AppPullLayout(
     context: Context,
     private val canPull: () -> Boolean,
     private val actions: Actions,
 ) : FrameLayout(context) {
     interface Actions {
+        fun themeNow(): String
+        fun darkerNow(): Boolean
         fun theme(key: String)
         fun darker(on: Boolean)
         fun reload()
@@ -27,7 +29,9 @@ class AppPullLayout(
     }
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val trigger = Ui.dp(context, 160).toFloat()
+    // Finger travel: the bar's, at most half the window's height (a phone on its side), and the hint's below it.
+    private val trigger: Float get() = minOf(Ui.dp(context, 300).toFloat(), height * 0.5f)
+    private val hintAt: Float get() = trigger * 0.45f
     private var startX = 0f
     private var startY = 0f
     private var armed = false
@@ -53,9 +57,10 @@ class AppPullLayout(
             MotionEvent.ACTION_POINTER_DOWN -> cancelPull()
             MotionEvent.ACTION_MOVE -> if (armed) {
                 val dy = e.y - startY
-                if (hint == null && abs(e.x - startX) > slop && abs(e.x - startX) > dy) {
+                // A sideways drag, or one that first went up, is a scroll, not a pull.
+                if (hint == null && (dy < -slop || (abs(e.x - startX) > slop && abs(e.x - startX) > dy))) {
                     armed = false
-                } else if (dy > slop * 3) {
+                } else if (dy >= hintAt && e.eventTime - e.downTime >= HOLD_MS) {
                     pull = dy
                     showHint()
                 } else if (hint != null) {
@@ -64,7 +69,7 @@ class AppPullLayout(
                 }
             }
             MotionEvent.ACTION_UP -> {
-                val far = armed && pull >= trigger
+                val far = armed && hint != null && pull >= trigger
                 cancelPull()
                 if (far) openBar()
             }
@@ -97,7 +102,7 @@ class AppPullLayout(
             cornerRadius = Ui.dp(context, 18).toFloat()
             setStroke(Ui.dp(context, if (ready) 2 else 1), if (ready) Ui.EMBER else Ui.accentA(0x80))
         }
-        val p = (pull / trigger).coerceIn(0f, 1f)
+        val p = ((pull - hintAt) / (trigger - hintAt)).coerceIn(0f, 1f)
         chip.alpha = 0.35f + 0.65f * p
         chip.translationY = Ui.dp(context, 4) + Ui.dp(context, 14) * p
     }
@@ -137,6 +142,12 @@ class AppPullLayout(
         isClickable = true
         elevation = Ui.dp(context, 8).toFloat()
         setPadding(Ui.dp(context, 14), Ui.dp(context, 14), Ui.dp(context, 14), Ui.dp(context, 14))
+        addView(TextView(context).apply {
+            text = "For this app only"
+            textSize = 12f
+            setTextColor(Ui.MUTED)
+            setPadding(Ui.dp(context, 4), 0, 0, Ui.dp(context, 10))
+        })
         addView(themeRow())
         addView(darkerRow())
         addView(buttonRow())
@@ -144,7 +155,7 @@ class AppPullLayout(
 
     private fun themeRow(): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        val now = Prefs.getString(context, Prefs.THEME, Prefs.THEME_SYSTEM)
+        val now = actions.themeNow()
         val choices = listOf(Prefs.THEME_SYSTEM to "System", Prefs.THEME_LIGHT to "Light", Prefs.THEME_DARK to "Dark")
         choices.forEachIndexed { i, (key, name) ->
             val button = TextView(context).apply {
@@ -170,7 +181,7 @@ class AppPullLayout(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(Ui.dp(context, 4), Ui.dp(context, 14), Ui.dp(context, 4), Ui.dp(context, 14))
-        val switch = ToggleSwitch(context, Prefs.get(context, Prefs.DARK_PAGES, false))
+        val switch = ToggleSwitch(context, actions.darkerNow())
         val label = TextView(context).apply {
             text = "Darker pages"
             textSize = 15f
@@ -198,5 +209,10 @@ class AppPullLayout(
         val close = Ui.secondaryButton(context, "Close").apply { setOnClickListener { actions.close() } }
         addView(reload, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(close, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 8) })
+    }
+
+    private companion object {
+        // A quick flick is a scroll: the pull counts only after the finger has been down this long.
+        const val HOLD_MS = 250L
     }
 }

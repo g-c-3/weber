@@ -65,7 +65,7 @@ object HelpContent {
                 "Share, Find in page, Reader mode for a clean reading view, and Print or save as PDF work on the open page.",
                 "Desktop site asks sites for their desktop version. Clear site data removes the cookies and saved data of the open site after you confirm.",
                 "Pull a page down from its top to reload it (Settings > Pull to refresh).",
-                "In a page opened as an app, pull down from its top: a short pull shows a hint, a long one opens a bar with Theme, Darker pages, Reload and Close. Theme and Darker pages change the whole of Ardour.",
+                "In a page opened as an app, pull down slowly and far from its top: first a hint shows, then letting go further down opens a bar with Theme, Darker pages, Reload and Close. Theme and Darker pages chosen there belong to that app only.",
             ),
         ),
         HelpSection(

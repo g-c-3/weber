@@ -32,6 +32,21 @@ object WebApps {
         store(context).edit().putString(id, "${part[0]}|${part[1]}|${part[2]}|$colour").apply()
     }
 
+    // An app's own Theme and Darker pages (DECISIONS.md 328), kept apart from the records; none until changed in its bar.
+    private fun looks(context: Context) = context.applicationContext.getSharedPreferences("webapps_look", Context.MODE_PRIVATE)
+
+    fun theme(context: Context, id: String): String =
+        looks(context).getString("$id.theme", null) ?: Prefs.getString(context, Prefs.THEME, Prefs.THEME_SYSTEM)
+
+    fun setTheme(context: Context, id: String, key: String) = looks(context).edit().putString("$id.theme", key).apply()
+
+    fun darker(context: Context, id: String): Boolean {
+        val own = looks(context)
+        return if (own.contains("$id.darker")) own.getBoolean("$id.darker", false) else Prefs.get(context, Prefs.DARK_PAGES, false)
+    }
+
+    fun setDarker(context: Context, id: String, on: Boolean) = looks(context).edit().putBoolean("$id.darker", on).apply()
+
     private fun iconFile(context: Context, id: String) = File(File(context.filesDir, "apps"), "$id.png")
 
     // Only an icon of 96 px or more is kept, at most 192 px wide: a small one would look blurred on the launch screen.
@@ -80,6 +95,7 @@ object WebApps {
             if (now - (part[2].toLongOrNull() ?: 0L) < GRACE_MS) continue
             if (part[0] == "1" && !EngineAdapter.deleteAppProfile(AppActivity.PROFILE_PREFIX + id)) continue
             prefs.edit().remove(id).apply()
+            looks(context).edit().remove("$id.theme").remove("$id.darker").apply()
             iconFile(context, id).delete()
             forgotten++
         }
