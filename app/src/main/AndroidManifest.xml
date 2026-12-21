@@ -14,6 +14,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Saving a file goes on while the app is in the background, with a notification (DECISIONS.md 332). The notification permission
+         (Android 13 and newer) is asked once, at the first save; without it downloads still run, only the notification is not shown. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <queries>
         <intent>
@@ -55,6 +60,10 @@
         <activity
             android:name=".DownloadsActivity"
             android:exported="false" />
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- App windows (DECISIONS.md 297): one page full screen; each address is its own task in Recents. Opened only by this app's shortcuts. -->
         <activity
             android:name=".AppActivity"

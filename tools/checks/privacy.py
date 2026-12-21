@@ -11,6 +11,8 @@ ALLOWED_PERMISSIONS = {
     # site permissions, each asked at first use and gated by the site's choice (DECISIONS.md 189)
     "android.permission.CAMERA", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.MODIFY_AUDIO_SETTINGS",
+    # saving a file goes on in the background with a notification (DECISIONS.md 332)
+    "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.POST_NOTIFICATIONS",
 }
 ALLOWED_HOSTS = {
     "api.github.com", "github.com", "play.google.com", "market.android.com", "schemas.android.com", "www.w3.org",
@@ -42,8 +44,8 @@ def run():
                     out.append(Finding("error", NAME, f"{rel(p)}:{n}", why))
             if re.search(r"HttpURLConnection|OkHttp|URL\(\s*\"|openConnection|java\.net\.Socket|DownloadManager", line):
                 # The updater is sideload only; search suggestions (DECISIONS.md 119, 125) and the Sharper Pin icon (268) are approved
-                # for both flavors. Downloads.kt hands a file the owner agreed to save to the system downloader (302).
-                if "sideload" not in p.parts and p.name not in ("Suggestions.kt", "IconFetch.kt", "Downloads.kt"):
+                # for both flavors. Downloads.kt hands a file the owner agreed to save to the system downloader (302); Transfers.kt is Ardour's own downloader for the same files (332).
+                if "sideload" not in p.parts and p.name not in ("Suggestions.kt", "IconFetch.kt", "Downloads.kt", "Transfers.kt"):
                     out.append(Finding("error", NAME, f"{rel(p)}:{n}", "network code outside the sideload source set: a new app connection needs approval"))
     # every literal host in code and manifests
     hosts = {}

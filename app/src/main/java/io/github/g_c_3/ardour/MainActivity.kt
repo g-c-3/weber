@@ -300,6 +300,7 @@ class MainActivity : Activity() {
                     if (isPrivate) "\nA saved file stays in Downloads: Shield and Stealth do not delete it." else "",
                 confirm = "Save",
                 onConfirm = {
+                    askNotifications()
                     val started = when (offer.scheme) {
                         "blob" -> Downloads.startBlob(this@MainActivity, offer)?.let { EngineAdapter.blobSend(it, offer.url); true } ?: false
                         "data" -> Downloads.saveData(this@MainActivity, offer)
@@ -308,6 +309,16 @@ class MainActivity : Activity() {
                     showNotice(if (started) "Saving ${offer.name}" else "Could not start the download")
                 },
             )
+        }
+
+        // Android 13 and newer: the notification of a running download needs this permission, asked once at the first save. A no
+        // changes nothing but the notification.
+        private fun askNotifications() {
+            if (Build.VERSION.SDK_INT < 33) return
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+            if (Prefs.get(this@MainActivity, Prefs.ASKED_NOTIFY, false)) return
+            Prefs.set(this@MainActivity, Prefs.ASKED_NOTIFY, true)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9101)
         }
 
         override fun onCommitVisible() {

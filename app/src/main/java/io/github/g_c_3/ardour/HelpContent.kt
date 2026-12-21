@@ -75,6 +75,7 @@ object HelpContent {
                 "Update Check asks GitHub for a newer release only when you tap it. The download is checked against its published checksum, and Android asks you to confirm the install.",
                 "Default App makes Ardour the browser that opens links from other apps.",
                 "Downloads, in the menu, lists the files you saved. A private list on your phone, kept only for saves from normal tabs, lets it tell when a file has moved and offer the download again; Clear download list in Settings forgets it.",
+                "A running download shows a pause button in Downloads and in its notification; the play button carries on from where it stopped. A file whose server cannot carry on cannot be paused. Downloads from Shield and Stealth tabs can be paused too, but are lost if Ardour is closed and show no name in notifications.",
                 "Diagnostics holds a page load trace and a crash log. They stay on your phone and are written to Downloads only when you tap Save.",
             ),
         ),

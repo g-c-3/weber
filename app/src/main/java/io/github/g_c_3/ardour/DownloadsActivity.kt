@@ -205,7 +205,7 @@ class DownloadsActivity : Activity() {
     }
 
     private fun swipeHide(item: Downloads.Item) {
-        if (item.state == Downloads.State.RUNNING || item.state == Downloads.State.WAITING) {
+        if (item.live) {
             shown = null
             refresh()
             return
@@ -250,7 +250,7 @@ class DownloadsActivity : Activity() {
     }
 
     private fun hideSelected() {
-        val items = current.filter { it.key in selected && it.state != Downloads.State.RUNNING && it.state != Downloads.State.WAITING }
+        val items = current.filter { it.key in selected && !it.live }
         selecting = false
         selected.clear()
         if (items.isEmpty()) {
@@ -317,7 +317,7 @@ class DownloadsActivity : Activity() {
                     maxLines = 2
                     setPadding(0, Ui.dp(ctx, 2), 0, 0)
                 })
-                if (item.state == Downloads.State.RUNNING && item.total > 0L) {
+                if ((item.state == Downloads.State.RUNNING || item.state == Downloads.State.PAUSED) && item.total > 0L) {
                     addView(Bar(ctx, item.bytes.toFloat() / item.total.toFloat()), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 3)).apply {
                         topMargin = Ui.dp(ctx, 6)
                     })
@@ -337,8 +337,16 @@ class DownloadsActivity : Activity() {
                     addView(icon(Glyph.TRASH, "Delete ${item.name}") { askRemove(item) })
                 }
                 Downloads.State.FAILED -> {
-                    if (item.system && item.url != null) addView(icon(Glyph.RETRY, "Try ${item.name} again") { retry(item) })
+                    if ((item.system || item.transfer) && item.url != null) addView(icon(Glyph.RETRY, "Try ${item.name} again") { retry(item) })
                     addView(icon(Glyph.TRASH, "Remove ${item.name}") { askRemove(item) })
+                }
+                Downloads.State.PAUSED -> {
+                    addView(icon(Glyph.PLAY, "Resume ${item.name}") { resume(item) })
+                    addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
+                }
+                Downloads.State.RUNNING -> {
+                    if (item.transfer && item.canPause) addView(icon(Glyph.PAUSE, "Pause ${item.name}") { pause(item) })
+                    addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
                 }
                 else -> addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
             }
@@ -359,9 +367,13 @@ class DownloadsActivity : Activity() {
         ).joinToString(" · ")
         Downloads.State.RUNNING -> when {
             item.bytes <= 0L -> "Starting"
-            item.total > 0L -> "Downloading · ${Downloads.sizeText(item.bytes)} of ${Downloads.sizeText(item.total)}"
-            else -> "Downloading · ${Downloads.sizeText(item.bytes)}"
+            item.total > 0L -> "Downloading · ${Downloads.sizeText(item.bytes)} of ${Downloads.sizeText(item.total)}" + if (item.transfer && !item.canPause) " · cannot be paused" else ""
+            else -> "Downloading · ${Downloads.sizeText(item.bytes)}" + if (item.transfer) " · cannot be paused" else ""
         }
+        Downloads.State.PAUSED -> listOfNotNull(
+            if (item.total > 0L) "Paused · ${Downloads.sizeText(item.bytes)} of ${Downloads.sizeText(item.total)}" else "Paused · ${Downloads.sizeText(item.bytes)}",
+            item.note,
+        ).joinToString(" · ")
         Downloads.State.MOVED -> listOf("Moved from Downloads", item.host.ifEmpty { "made by the page" }, ago(item.whenMs)).joinToString(" · ")
         else -> item.note ?: ""
     }
@@ -387,7 +399,7 @@ class DownloadsActivity : Activity() {
     }
 
     private fun askRemove(item: Downloads.Item) {
-        val running = item.state == Downloads.State.RUNNING || item.state == Downloads.State.WAITING
+        val running = item.live
         val failed = item.state == Downloads.State.FAILED || item.state == Downloads.State.MOVED
         sheet.show(
             title = if (running) "Cancel download?" else if (failed) "Remove from the list?" else "Delete file?",
@@ -406,6 +418,20 @@ class DownloadsActivity : Activity() {
         }
     }
 
+    private fun pause(item: Downloads.Item) {
+        Downloads.pause(this, item)
+        shown = null
+        handler.postDelayed({ refresh() }, 400L)
+    }
+
+    // A transfer read back after Ardour was closed has no cookie: the one the main profile holds now is given.
+    private fun resume(item: Downloads.Item) {
+        val access = EngineAdapter.retryAccess(this, item.url ?: "")
+        if (!Downloads.resume(this, item, access.first, access.second)) sheet.showInfo("Not resumed", "${item.name} could not be carried on.")
+        shown = null
+        refresh()
+    }
+
     private fun retry(item: Downloads.Item) {
         val access = EngineAdapter.retryAccess(this, item.url ?: "")
         if (!Downloads.retry(this, item, access.first, access.second)) sheet.showInfo("Not started", "${item.name} could not be started again.")
@@ -421,7 +447,7 @@ class DownloadsActivity : Activity() {
 private val DELETE_RED = 0xFFE5484D.toInt()
 private val HIDE_BLUE = 0xFF00A3FF.toInt()
 
-private enum class Glyph { SHARE, TRASH, CLOSE, RETRY, DOWNLOAD, HIDE, SELECT_ALL }
+private enum class Glyph { SHARE, TRASH, CLOSE, RETRY, DOWNLOAD, HIDE, SELECT_ALL, PAUSE, PLAY }
 
 // A small drawn icon button: 40 dp tap target, a 20 dp glyph in the muted ink (retry and download again in the accent).
 private class GlyphButton(context: Context, private val glyph: Glyph) : View(context) {
@@ -436,7 +462,7 @@ private class GlyphButton(context: Context, private val glyph: Glyph) : View(con
 
     override fun onDraw(canvas: Canvas) {
         val size = Ui.dp(context, 20f)
-        paint.color = if (glyph == Glyph.RETRY || glyph == Glyph.DOWNLOAD) Ui.EMBER else Ui.MUTED
+        paint.color = if (glyph == Glyph.RETRY || glyph == Glyph.DOWNLOAD || glyph == Glyph.PLAY) Ui.EMBER else Ui.MUTED
         drawGlyph(canvas, glyph, (width - size) / 2f, (height - size) / 2f, size, Ui.dp(context, 1.8f), paint, path, box)
     }
 }
@@ -509,6 +535,15 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
             canvas.drawLine(x(0.2f), y(0.88f), x(0.8f), y(0.12f), paint)
             paint.style = Paint.Style.FILL
             canvas.drawCircle(x(0.5f), y(0.5f), size * 0.1f, paint)
+        }
+        Glyph.PAUSE -> {
+            canvas.drawLine(x(0.34f), y(0.2f), x(0.34f), y(0.8f), paint)
+            canvas.drawLine(x(0.66f), y(0.2f), x(0.66f), y(0.8f), paint)
+        }
+        Glyph.PLAY -> {
+            path.reset()
+            path.moveTo(x(0.3f), y(0.16f)); path.lineTo(x(0.82f), y(0.5f)); path.lineTo(x(0.3f), y(0.84f)); path.close()
+            canvas.drawPath(path, paint)
         }
         Glyph.SELECT_ALL -> {
             box.set(x(0.1f), y(0.1f), x(0.9f), y(0.9f))

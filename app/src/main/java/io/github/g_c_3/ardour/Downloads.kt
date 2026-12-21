@@ -71,7 +71,7 @@ object Downloads {
     }
 
     // The saved files, read from the system each time the Downloads screen opens (DECISIONS.md 323); Ardour keeps no list.
-    enum class State { DONE, RUNNING, WAITING, FAILED, MOVED }
+    enum class State { DONE, RUNNING, WAITING, PAUSED, FAILED, MOVED }
 
     class Item(
         val system: Boolean,
@@ -86,8 +86,15 @@ object Downloads {
         val url: String?,
         val note: String?,
         val again: Boolean = false,
+        // A transfer of Ardour's own downloader (332): its key starts with "t"; `canPause` says the server can carry on a stopped file.
+        val transfer: Boolean = false,
+        val canPause: Boolean = false,
+        val priv: Boolean = false,
     ) {
-        val key: String get() = (if (system) "s" else "m") + id
+        val key: String get() = (if (transfer) "t" else if (system) "s" else "m") + id
+
+        // Not finished: running, waiting for the system or paused.
+        val live: Boolean get() = state == State.RUNNING || state == State.WAITING || state == State.PAUSED
         val extension: String get() = name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..4 } ?: "FILE"
     }
 
@@ -148,6 +155,21 @@ object Downloads {
             sourceFailed = true
             Trace.log("DOWNLOAD", "list own failed ${e.javaClass.simpleName}")
         }
+        // Transfers of Ardour's own downloader (332): running, paused or failed; a finished one is a media store row above.
+        var transfers = 0
+        try {
+            for (t in Transfers.snapshot(context)) {
+                val state = when (t.phase) {
+                    Transfers.Phase.RUNNING -> State.RUNNING
+                    Transfers.Phase.PAUSED -> State.PAUSED
+                    Transfers.Phase.FAILED -> State.FAILED
+                }
+                items.add(Item(false, t.id, t.name, state, t.bytes, t.total, t.host, t.startedMs, t.mime, t.url, t.note, false, true, t.canPause, t.priv))
+                transfers++
+            }
+        } catch (e: Exception) {
+            Trace.log("DOWNLOAD", "list transfers failed ${e.javaClass.simpleName}")
+        }
         // The private list (324): a finished file whose file is gone, or whose record the system dropped, shows as moved.
         val recs = DownloadLog.all(context)
         val byKey = recs.associateBy { it.key }
@@ -178,7 +200,7 @@ object Downloads {
         val hidden = DownloadLog.hiddenKeys(context)
         if (hidden.isNotEmpty() && !sourceFailed) DownloadLog.purge(context, merged.mapTo(HashSet()) { it.key })
         val shown = merged.filter { it.key !in hidden }.sortedByDescending { it.whenMs }
-        Trace.log("DOWNLOAD", "list system=$system own=$own repeated=$repeated moved=$moved hidden=${hidden.size}")
+        Trace.log("DOWNLOAD", "list system=$system own=$own transfers=$transfers repeated=$repeated moved=$moved hidden=${hidden.size}")
         return shown
     }
 
@@ -257,6 +279,11 @@ object Downloads {
     // Cancels a running download or deletes a finished or failed one, with its file (the system downloader's remove cancels, drops the
     // record and, from memory of its documentation, deletes the file: the first trace line after a delete shows whether it is gone).
     fun remove(context: Context, item: Item): Boolean = try {
+        if (item.transfer) {
+            val gone = Transfers.cancel(context, item.id)
+            DownloadLog.remove(context, item.key)
+            return gone
+        }
         val moved = item.state == State.MOVED
         val done = if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(item.id) > 0
         else if (moved) false
@@ -273,12 +300,17 @@ object Downloads {
     // with it), the cookie and user agent are read fresh by the caller (DECISIONS.md 323).
     fun retry(context: Context, item: Item, agent: String?, cookie: String?): Boolean {
         // A download the list never recorded came from a Shield or Stealth tab and stays unrecorded.
-        val offer = Offer(item.url ?: return false, agent, item.name, item.mime, -1L, cookie, false, DownloadLog.find(context, item.key) == null)
+        val offer = Offer(item.url ?: return false, agent, item.name, item.mime, -1L, cookie, false, if (item.transfer) item.priv else DownloadLog.find(context, item.key) == null)
         if (offer.scheme != "https" || offer.host.isEmpty()) return false
         if (!remove(context, item) && item.state != State.MOVED) return false
         Trace.log("DOWNLOAD", "retry cookie=${!cookie.isNullOrBlank()}")
         return start(context, offer)
     }
+
+    // Pause and resume a transfer of Ardour's own downloader (332).
+    fun pause(context: Context, item: Item) = Transfers.pause(context, item.id)
+
+    fun resume(context: Context, item: Item, agent: String?, cookie: String?): Boolean = Transfers.resume(context, item.id, agent, cookie)
 
     fun hide(context: Context, items: List<Item>) = DownloadLog.hide(context, items.map { it.key })
 
@@ -370,8 +402,16 @@ object Downloads {
 
     private fun mimeOf(o: Offer): String = o.mime?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
 
-    // Hands an https file to the system downloader; its own notification shows progress and the end. True when it accepted the request.
+    // An https file goes to Ardour's own downloader (332), which can pause; if that cannot take it, to the system's downloader.
     fun start(context: Context, o: Offer): Boolean = try {
+        Transfers.start(context, o) || startSystem(context, o)
+    } catch (e: Exception) {
+        Trace.log("DOWNLOAD", "transfer start failed ${e.javaClass.simpleName}")
+        startSystem(context, o)
+    }
+
+    // Hands an https file to the system downloader; its own notification shows progress and the end. True when it accepted the request.
+    private fun startSystem(context: Context, o: Offer): Boolean = try {
         val request = DownloadManager.Request(Uri.parse(o.url))
             .setTitle(o.name)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)

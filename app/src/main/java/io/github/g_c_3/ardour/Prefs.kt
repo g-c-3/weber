@@ -52,6 +52,7 @@ object Prefs {
     const val STEALTH_OFF = "off"
     const val STEALTH_NEW = "newtab"
     const val STEALTH_ENFORCED = "enforced"
+    const val ASKED_NOTIFY = "asked_notify" // the notification permission was asked once at a first save (DECISIONS.md 332)
     const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val DOWNLOADS = "downloads" // a page's file offer is saved after a tap on Save; on by default (DECISIONS.md 302)
     const val ICON_DARK = "icon_dark"
