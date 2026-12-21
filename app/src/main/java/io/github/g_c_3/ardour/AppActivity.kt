@@ -122,10 +122,12 @@ class AppActivity : Activity() {
         Ui.applyTheme(this, WebApps.theme(this, appId))
         val darker = WebApps.darker(this, appId)
         val pageStale = Ui.dark != builtDark || darker != builtDarker
-        if (!pageStale && Ui.EMBER == builtAccent && Ui.tone == builtTone) return
+        val coloursStale = Ui.dark != builtDark || Ui.EMBER != builtAccent || Ui.tone != builtTone
+        if (!pageStale && !coloursStale) return
         rememberLook()
         setTheme(Ui.windowTheme(this))
-        pull?.dismiss()
+        // An open bar stays open (DECISIONS.md 330).
+        if (coloursStale) pull?.refresh()
         barColor = WebApps.colour(this, appId) ?: Ui.PAPER
         Ui.styleWindow(window)
         applyBarColor(barColor)

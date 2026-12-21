@@ -36,7 +36,7 @@ class AppPullLayout(
     private var armed = false
     private var pull = 0f
     private var hint: TextView? = null
-    private var bar: View? = null
+    private var bar: FrameLayout? = null
 
     val barOpen: Boolean get() = bar != null
 
@@ -121,13 +121,24 @@ class AppPullLayout(
             isClickable = true
             setOnClickListener { dismiss() }
         }
-        val margin = Ui.dp(context, 12)
-        val width = minOf(resources.displayMetrics.widthPixels - 2 * margin, Ui.dp(context, 420))
-        shade.addView(card(), LayoutParams(width, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = margin })
+        addCard(shade)
         addView(shade, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         shade.alpha = 0f
         shade.animate().alpha(1f).setDuration(260).start()
         bar = shade
+    }
+
+    private fun addCard(shade: FrameLayout) {
+        val margin = Ui.dp(context, 12)
+        val width = minOf(resources.displayMetrics.widthPixels - 2 * margin, Ui.dp(context, 420))
+        shade.addView(card(), LayoutParams(width, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = margin })
+    }
+
+    // Draws an open bar again: its chosen theme and its colours are read when it is built.
+    fun refresh() {
+        val shade = bar ?: return
+        shade.removeAllViews()
+        addCard(shade)
     }
 
     fun dismiss() {
@@ -166,8 +177,8 @@ class AppPullLayout(
                 Ui.springPress(this)
                 setOnClickListener {
                     if (key != now) {
-                        dismiss()
                         actions.theme(key)
+                        refresh()
                     }
                 }
             }
@@ -181,11 +192,7 @@ class AppPullLayout(
         gravity = Gravity.CENTER_VERTICAL
         setPadding(Ui.dp(context, 4), Ui.dp(context, 14), 0, 0)
         addView(darkerSwitch(), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        val reload = smallButton("Reload") {
-            dismiss()
-            actions.reload()
-        }
-        addView(reload)
+        addView(smallButton("Reload") { actions.reload() })
         addView(smallButton("Close") { dismiss() }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(context, 8) })
     }
 
@@ -205,7 +212,6 @@ class AppPullLayout(
         isFocusable = true
         setOnClickListener {
             switch.on = !switch.on
-            dismiss()
             actions.darker(switch.on)
         }
     }
