@@ -37,6 +37,13 @@ class AppActivity : Activity() {
     private var barColor = 0
     private var label = ""
     private var appId = ""
+    private var address = ""
+    private var ownProfile: String? = null
+    private var builtDark = false
+    private var builtAccent = 0
+    private var builtTone = 0
+    private var builtDarker = false
+    private var pull: AppPullLayout? = null
     private var splash: FrameLayout? = null
     private var splashText: TextView? = null
 
@@ -51,7 +58,7 @@ class AppActivity : Activity() {
             finish()
             return
         }
-        val address = uri.toString()
+        address = uri.toString()
         label = (intent.getStringExtra(EXTRA_NAME)?.trim()?.takeIf { it.isNotEmpty() } ?: uri.host.orEmpty().removePrefix("www.")).take(40)
         appId = intent.getStringExtra(EXTRA_ID)?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: Integer.toHexString(address.hashCode())
         // The colour of the last run (DECISIONS.md 300), until this run's page says its own.
@@ -67,25 +74,86 @@ class AppActivity : Activity() {
             }
             insets
         }
+        rememberLook()
         val gate = EngineAdapter.launchGateMessage(this)
         if (gate != null) {
             showMessage(gate, null)
         } else {
             val own = intent.getBooleanExtra(EXTRA_OWN, false)
-            val profile = if (own) PROFILE_PREFIX + appId else null
+            ownProfile = if (own) PROFILE_PREFIX + appId else null
             Trace.log("APP", "open host=${uri.host} own=$own")
-            val view = EngineAdapter.createAppView(this, listener, address, profile) { engineLost() }
-            page = view
-            shell.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            if (savedInstanceState == null) {
-                EngineAdapter.appLoad(view, address)
-                showSplash()
-            }
+            val layout = AppPullLayout(this, { page?.canScrollVertically(-1) == false }, pullActions)
+            pull = layout
+            shell.addView(layout, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // Always loaded, a restored activity included: its new view is empty.
+            buildPage(null)
+            showSplash()
         }
         setContentView(shell)
         Ui.styleWindow(window)
         applyBarColor(barColor)
         if (Build.VERSION.SDK_INT >= 33) registerBack()
+    }
+
+    // The page view, under the pull layer's hint and bar; `history` is the back list of the view it replaces.
+    private fun buildPage(history: Bundle?) {
+        val layout = pull ?: return
+        val view = EngineAdapter.createAppView(this, listener, address, ownProfile) { engineLost() }
+        page = view
+        layout.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (history == null || !EngineAdapter.appRestore(view, history)) EngineAdapter.appLoad(view, address)
+    }
+
+    private fun rememberLook() {
+        builtDark = Ui.dark
+        builtAccent = Ui.EMBER
+        builtTone = Ui.tone
+        builtDarker = Prefs.get(this, Prefs.DARK_PAGES, false)
+    }
+
+    // Theme and Darker pages are Ardour's own settings, changed here, in Settings or in another window (DECISIONS.md 327).
+    // A page view is built under its theme, so a change of dark or of Darker pages builds it again with its history.
+    private fun restyleIfNeeded() {
+        Ui.applyTheme(this)
+        val darker = Prefs.get(this, Prefs.DARK_PAGES, false)
+        val pageStale = Ui.dark != builtDark || darker != builtDarker
+        if (!pageStale && Ui.EMBER == builtAccent && Ui.tone == builtTone) return
+        rememberLook()
+        setTheme(Ui.windowTheme(this))
+        pull?.dismiss()
+        barColor = WebApps.colour(this, appId) ?: Ui.PAPER
+        Ui.styleWindow(window)
+        applyBarColor(barColor)
+        val old = page ?: return
+        if (!pageStale) return
+        Trace.log("APP", "rebuild dark=${Ui.dark} darker=$darker")
+        hideFullscreen()
+        clearMessage()
+        val history = EngineAdapter.appSave(old)
+        EngineAdapter.appDestroy(old)
+        page = null
+        coloured = false
+        buildPage(history)
+    }
+
+    private val pullActions = object : AppPullLayout.Actions {
+        override fun theme(key: String) {
+            Trace.log("APP", "pull theme=$key")
+            Prefs.setString(this@AppActivity, Prefs.THEME, key)
+            restyleIfNeeded()
+        }
+
+        override fun darker(on: Boolean) {
+            Trace.log("APP", "pull darker=$on")
+            Prefs.set(this@AppActivity, Prefs.DARK_PAGES, on)
+            restyleIfNeeded()
+        }
+
+        override fun reload() {
+            page?.let { EngineAdapter.appReload(it) }
+        }
+
+        override fun close() = finish()
     }
 
     private val listener = object : PageListener {
@@ -142,6 +210,7 @@ class AppActivity : Activity() {
         }
 
         override fun onFullscreenShow(view: View) {
+            pull?.dismiss()
             fullscreen = view
             view.setBackgroundColor(Color.BLACK)
             shell.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -198,6 +267,7 @@ class AppActivity : Activity() {
     // The renderer ended: the page is gone; a tap builds the window again.
     private fun engineLost() {
         page = null
+        pull = null
         shell.removeAllViews()
         showMessage("This page stopped working.\n\nTap here to open it again.") { recreate() }
     }
@@ -263,6 +333,10 @@ class AppActivity : Activity() {
             hideFullscreen()
             return
         }
+        if (pull?.barOpen == true) {
+            pull?.dismiss()
+            return
+        }
         val view = page
         if (view != null && EngineAdapter.appBack(view)) return
         finish()
@@ -295,6 +369,7 @@ class AppActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        restyleIfNeeded()
         page?.let { EngineAdapter.appResume(it) }
     }
 

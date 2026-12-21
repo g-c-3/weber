@@ -1521,6 +1521,12 @@ object EngineAdapter {
         (view as? WebView)?.let { startLoad(it, address) }
     }
 
+    // The back list of an app view about to be built again (DECISIONS.md 327).
+    fun appSave(view: View): Bundle = Bundle().also { (view as? WebView)?.saveState(it) }
+
+    // Puts that list into a view that has loaded nothing yet; false when the engine could not, so the caller loads the address.
+    fun appRestore(view: View, state: Bundle): Boolean = (view as? WebView)?.restoreState(state) != null
+
     // DECISIONS.md 312: the built-in test page of Diagnostics, from text, no request.
     fun appLoadHtml(view: View, html: String) {
         (view as? WebView)?.loadDataWithBaseURL(SafeAreaTest.BASE, html, "text/html", "UTF-8", null)

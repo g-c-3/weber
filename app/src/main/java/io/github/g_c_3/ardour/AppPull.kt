@@ -1,0 +1,202 @@
+package io.github.g_c_3.ardour
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.abs
+
+// The pull-down of an app window (DECISIONS.md 327): a small pull at the top of the page shows a hint, a long one a bar
+// with Theme, Darker pages, Reload and Close. Touches are only watched, never taken from the page.
+class AppPullLayout(
+    context: Context,
+    private val canPull: () -> Boolean,
+    private val actions: Actions,
+) : FrameLayout(context) {
+    interface Actions {
+        fun theme(key: String)
+        fun darker(on: Boolean)
+        fun reload()
+        fun close()
+    }
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val trigger = Ui.dp(context, 160).toFloat()
+    private var startX = 0f
+    private var startY = 0f
+    private var armed = false
+    private var pull = 0f
+    private var hint: TextView? = null
+    private var bar: View? = null
+
+    val barOpen: Boolean get() = bar != null
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (bar == null) watch(e)
+        return super.dispatchTouchEvent(e)
+    }
+
+    private fun watch(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startX = e.x
+                startY = e.y
+                pull = 0f
+                armed = canPull()
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> cancelPull()
+            MotionEvent.ACTION_MOVE -> if (armed) {
+                val dy = e.y - startY
+                if (hint == null && abs(e.x - startX) > slop && abs(e.x - startX) > dy) {
+                    armed = false
+                } else if (dy > slop * 3) {
+                    pull = dy
+                    showHint()
+                } else if (hint != null) {
+                    pull = 0f
+                    hideHint()
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                val far = armed && pull >= trigger
+                cancelPull()
+                if (far) openBar()
+            }
+            MotionEvent.ACTION_CANCEL -> cancelPull()
+        }
+    }
+
+    private fun cancelPull() {
+        armed = false
+        pull = 0f
+        hideHint()
+    }
+
+    private fun showHint() {
+        val chip = hint ?: TextView(context).apply {
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Ui.INK)
+            gravity = Gravity.CENTER
+            setPadding(Ui.dp(context, 16), Ui.dp(context, 8), Ui.dp(context, 16), Ui.dp(context, 8))
+            elevation = Ui.dp(context, 4).toFloat()
+        }.also {
+            hint = it
+            addView(it, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        }
+        val ready = pull >= trigger
+        chip.text = if (ready) "Release for options" else "Pull more"
+        chip.background = GradientDrawable().apply {
+            setColor(Ui.CARD)
+            cornerRadius = Ui.dp(context, 18).toFloat()
+            setStroke(Ui.dp(context, if (ready) 2 else 1), if (ready) Ui.EMBER else Ui.accentA(0x80))
+        }
+        val p = (pull / trigger).coerceIn(0f, 1f)
+        chip.alpha = 0.35f + 0.65f * p
+        chip.translationY = Ui.dp(context, 4) + Ui.dp(context, 14) * p
+    }
+
+    private fun hideHint() {
+        val chip = hint ?: return
+        hint = null
+        chip.animate().alpha(0f).setDuration(220).withEndAction { removeView(chip) }.start()
+    }
+
+    // The bar over a light shade; a tap on the shade closes it.
+    fun openBar() {
+        if (bar != null) return
+        Trace.log("APP", "pull bar open")
+        val shade = FrameLayout(context).apply {
+            setBackgroundColor(0x40000000)
+            isClickable = true
+            setOnClickListener { dismiss() }
+        }
+        val margin = Ui.dp(context, 12)
+        val width = minOf(resources.displayMetrics.widthPixels - 2 * margin, Ui.dp(context, 420))
+        shade.addView(card(), LayoutParams(width, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = margin })
+        addView(shade, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        shade.alpha = 0f
+        shade.animate().alpha(1f).setDuration(260).start()
+        bar = shade
+    }
+
+    fun dismiss() {
+        val shade = bar ?: return
+        bar = null
+        shade.setOnClickListener(null)
+        shade.animate().alpha(0f).setDuration(200).withEndAction { removeView(shade) }.start()
+    }
+
+    private fun card(): View = Ui.card(context).apply {
+        isClickable = true
+        elevation = Ui.dp(context, 8).toFloat()
+        setPadding(Ui.dp(context, 14), Ui.dp(context, 14), Ui.dp(context, 14), Ui.dp(context, 14))
+        addView(themeRow())
+        addView(darkerRow())
+        addView(buttonRow())
+    }
+
+    private fun themeRow(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        val now = Prefs.getString(context, Prefs.THEME, Prefs.THEME_SYSTEM)
+        val choices = listOf(Prefs.THEME_SYSTEM to "System", Prefs.THEME_LIGHT to "Light", Prefs.THEME_DARK to "Dark")
+        choices.forEachIndexed { i, (key, name) ->
+            val button = TextView(context).apply {
+                text = name
+                textSize = 14f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 10))
+                Ui.choiceLook(context, this, key == now)
+                Ui.springPress(this)
+                setOnClickListener {
+                    if (key != now) {
+                        dismiss()
+                        actions.theme(key)
+                    }
+                }
+            }
+            addView(button, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = Ui.dp(context, 8) })
+        }
+    }
+
+    private fun darkerRow(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(Ui.dp(context, 4), Ui.dp(context, 14), Ui.dp(context, 4), Ui.dp(context, 14))
+        val switch = ToggleSwitch(context, Prefs.get(context, Prefs.DARK_PAGES, false))
+        val label = TextView(context).apply {
+            text = "Darker pages"
+            textSize = 15f
+            setTextColor(Ui.INK)
+        }
+        addView(label, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(switch, LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 22)))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener {
+            switch.on = !switch.on
+            dismiss()
+            actions.darker(switch.on)
+        }
+    }
+
+    private fun buttonRow(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        val reload = Ui.secondaryButton(context, "Reload").apply {
+            setOnClickListener {
+                dismiss()
+                actions.reload()
+            }
+        }
+        val close = Ui.secondaryButton(context, "Close").apply { setOnClickListener { actions.close() } }
+        addView(reload, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(close, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 8) })
+    }
+}
