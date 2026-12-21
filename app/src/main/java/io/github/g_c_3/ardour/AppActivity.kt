@@ -161,8 +161,6 @@ class AppActivity : Activity() {
         override fun reload() {
             page?.let { EngineAdapter.appReload(it) }
         }
-
-        override fun close() = finish()
     }
 
     private val listener = object : PageListener {

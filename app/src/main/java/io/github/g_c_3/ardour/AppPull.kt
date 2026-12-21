@@ -25,7 +25,6 @@ class AppPullLayout(
         fun theme(key: String)
         fun darker(on: Boolean)
         fun reload()
-        fun close()
     }
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -150,7 +149,6 @@ class AppPullLayout(
         })
         addView(themeRow())
         addView(darkerRow())
-        addView(buttonRow())
     }
 
     private fun themeRow(): View = LinearLayout(context).apply {
@@ -177,18 +175,32 @@ class AppPullLayout(
         }
     }
 
+    // One line: the Darker pages switch, then Reload and Close. Close shuts the bar, not the app (DECISIONS.md 329).
     private fun darkerRow(): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(Ui.dp(context, 4), Ui.dp(context, 14), Ui.dp(context, 4), Ui.dp(context, 14))
+        setPadding(Ui.dp(context, 4), Ui.dp(context, 14), 0, 0)
+        addView(darkerSwitch(), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val reload = smallButton("Reload") {
+            dismiss()
+            actions.reload()
+        }
+        addView(reload)
+        addView(smallButton("Close") { dismiss() }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(context, 8) })
+    }
+
+    private fun darkerSwitch(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
         val switch = ToggleSwitch(context, actions.darkerNow())
         val label = TextView(context).apply {
             text = "Darker pages"
             textSize = 15f
+            maxLines = 1
             setTextColor(Ui.INK)
         }
-        addView(label, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(switch, LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 22)))
+        addView(label)
+        addView(switch, LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 22)).apply { marginStart = Ui.dp(context, 10) })
         isClickable = true
         isFocusable = true
         setOnClickListener {
@@ -198,17 +210,10 @@ class AppPullLayout(
         }
     }
 
-    private fun buttonRow(): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        val reload = Ui.secondaryButton(context, "Reload").apply {
-            setOnClickListener {
-                dismiss()
-                actions.reload()
-            }
-        }
-        val close = Ui.secondaryButton(context, "Close").apply { setOnClickListener { actions.close() } }
-        addView(reload, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(close, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 8) })
+    private fun smallButton(name: String, tap: () -> Unit): TextView = Ui.secondaryButton(context, name).apply {
+        textSize = 14f
+        setPadding(Ui.dp(context, 14), Ui.dp(context, 9), Ui.dp(context, 14), Ui.dp(context, 9))
+        setOnClickListener { tap() }
     }
 
     private companion object {
