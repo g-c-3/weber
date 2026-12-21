@@ -45,7 +45,8 @@ class DownloadsActivity : Activity() {
     private var selecting = false
     private var lastHidden: List<String> = emptyList()
     private val hideUndo = Runnable { undoPill.visibility = View.GONE }
-    private var shown = ""
+    // What is drawn now; null forces a redraw (an empty list has an empty signature, so "" could not mean "unknown").
+    private var shown: String? = null
     private val tick = Runnable { refresh() }
 
     @Suppress("DEPRECATION")
@@ -99,7 +100,7 @@ class DownloadsActivity : Activity() {
                 handler.removeCallbacks(hideUndo)
                 visibility = View.GONE
                 Downloads.unhide(this@DownloadsActivity, lastHidden)
-                shown = ""
+                shown = null
                 refresh()
             }
         }
@@ -116,7 +117,7 @@ class DownloadsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        shown = ""
+        shown = null
         refresh()
     }
 
@@ -196,7 +197,7 @@ class DownloadsActivity : Activity() {
     private fun swipeDelete(item: Downloads.Item) {
         if (item.state == Downloads.State.MOVED || item.state == Downloads.State.FAILED) {
             Downloads.remove(this, item)
-            shown = ""
+            shown = null
             refresh()
         } else {
             askRemove(item)
@@ -205,7 +206,7 @@ class DownloadsActivity : Activity() {
 
     private fun swipeHide(item: Downloads.Item) {
         if (item.state == Downloads.State.RUNNING || item.state == Downloads.State.WAITING) {
-            shown = ""
+            shown = null
             refresh()
             return
         }
@@ -218,33 +219,33 @@ class DownloadsActivity : Activity() {
         undoPill.visibility = View.VISIBLE
         handler.removeCallbacks(hideUndo)
         handler.postDelayed(hideUndo, 5000L)
-        shown = ""
+        shown = null
         refresh()
     }
 
     private fun startSelecting(item: Downloads.Item) {
         selecting = true
         selected.add(item.key)
-        shown = ""
+        shown = null
         refresh()
     }
 
     private fun toggle(item: Downloads.Item) {
         if (!selected.add(item.key)) selected.remove(item.key)
-        shown = ""
+        shown = null
         refresh()
     }
 
     private fun exitSelection() {
         selecting = false
         selected.clear()
-        shown = ""
+        shown = null
         refresh()
     }
 
     private fun selectAll() {
         selected.addAll(current.map { it.key })
-        shown = ""
+        shown = null
         refresh()
     }
 
@@ -253,7 +254,7 @@ class DownloadsActivity : Activity() {
         selecting = false
         selected.clear()
         if (items.isEmpty()) {
-            shown = ""
+            shown = null
             refresh()
         } else {
             hideNow(items)
@@ -268,14 +269,14 @@ class DownloadsActivity : Activity() {
             body = "Saved files are deleted from Downloads and running downloads are cancelled. Entries already moved or failed are only removed.",
             confirm = "Delete",
             dangerConfirm = true,
-            onDismiss = { shown = ""; refresh() },
+            onDismiss = { shown = null; refresh() },
         ) {
             var failedCount = 0
             for (item in items) if (!Downloads.remove(this, item)) failedCount++
             selecting = false
             selected.clear()
             if (failedCount > 0) sheet.showInfo("Not all removed", "$failedCount could not be removed by the system.")
-            shown = ""
+            shown = null
             refresh()
         }
     }
@@ -390,7 +391,7 @@ class DownloadsActivity : Activity() {
         val failed = item.state == Downloads.State.FAILED || item.state == Downloads.State.MOVED
         sheet.show(
             title = if (running) "Cancel download?" else if (failed) "Remove from the list?" else "Delete file?",
-            onDismiss = { shown = ""; refresh() },
+            onDismiss = { shown = null; refresh() },
             body = when {
                 running -> "${item.name} stops, and what was saved of it is removed."
                 failed -> "${item.name} is removed from the list."
@@ -415,6 +416,10 @@ class DownloadsActivity : Activity() {
         val FAILED_COLOR = 0xFFE5736D.toInt()
     }
 }
+
+// The swipe colours: delete red, hide neon blue (the owner's choice, session 97).
+private val DELETE_RED = 0xFFE5484D.toInt()
+private val HIDE_BLUE = 0xFF00A3FF.toInt()
 
 private enum class Glyph { SHARE, TRASH, CLOSE, RETRY, DOWNLOAD, HIDE, SELECT_ALL }
 
@@ -592,14 +597,14 @@ private class SwipeRow(
             val size = Ui.dp(context, 22f)
             paint.style = Paint.Style.FILL
             if (dx > 0f) {
-                paint.color = 0xFFE5484D.toInt()
+                paint.color = DELETE_RED
                 canvas.drawRect(0f, 0f, dx, height.toFloat(), paint)
                 paint.color = 0xFFFFFFFF.toInt()
                 drawGlyph(canvas, Glyph.TRASH, Ui.dp(context, 16f), (height - size) / 2f, size, Ui.dp(context, 1.8f), paint, path, box)
             } else {
-                paint.color = Ui.EMBER
+                paint.color = HIDE_BLUE
                 canvas.drawRect(width + dx, 0f, width.toFloat(), height.toFloat(), paint)
-                paint.color = Ui.ON_ACCENT
+                paint.color = 0xFFFFFFFF.toInt()
                 drawGlyph(canvas, Glyph.HIDE, width - Ui.dp(context, 16f) - size, (height - size) / 2f, size, Ui.dp(context, 1.8f), paint, path, box)
             }
         }
