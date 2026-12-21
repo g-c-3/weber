@@ -161,24 +161,30 @@ class AppActivity : Activity() {
         }
 
         override fun reload() {
-            page?.let { EngineAdapter.appReload(it) }
+            val view = page ?: return
+            pull?.reloadStart()
+            EngineAdapter.appReload(view)
         }
     }
 
     private val listener = object : PageListener {
         override fun onError(url: String?, kind: PageError) {
             endSplash()
+            pull?.reloadEnd()
             showMessage("This page could not be opened.\n\nCheck the connection, then tap here to try again.") { page?.let { EngineAdapter.appReload(it) } }
         }
 
         override fun onPage(url: String?, canGoBack: Boolean, canGoForward: Boolean) {}
 
-        override fun onProgress(percent: Int) {}
+        override fun onProgress(percent: Int) {
+            pull?.reloadProgress(percent)
+        }
 
         override fun onLoading(loading: Boolean) {
             if (loading) {
                 clearMessage()
             } else {
+                pull?.reloadEnd()
                 endSplash()
                 readColour()
                 // A page that sets its colour after it loaded (a single-page site) is read again once.

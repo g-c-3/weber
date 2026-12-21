@@ -40,6 +40,59 @@ class AppPullLayout(
 
     val barOpen: Boolean get() = bar != null
 
+    // Reload shows it ran (DECISIONS.md 331): the button reads "Reloading…" and a thin line runs along the top of the page, for
+    // at least half a second and until the page has loaded (or 20 s at most).
+    private var reloading = false
+    private var reloadStarted = 0L
+    private var reloadToken = 0
+    private var reloadButton: TextView? = null
+    private val line = View(context).apply {
+        visibility = View.GONE
+        pivotX = 0f
+    }
+
+    init {
+        addView(line, LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(context, 3), Gravity.TOP))
+    }
+
+    fun reloadStart() {
+        reloading = true
+        reloadStarted = System.currentTimeMillis()
+        val token = ++reloadToken
+        line.animate().cancel()
+        line.setBackgroundColor(Ui.EMBER)
+        line.alpha = 1f
+        line.scaleX = 0.08f
+        line.visibility = View.VISIBLE
+        paintReload()
+        postDelayed({ if (token == reloadToken) reloadEnd(true) }, 20000)
+    }
+
+    fun reloadProgress(percent: Int) {
+        if (reloading) line.animate().scaleX(percent.coerceIn(8, 100) / 100f).setDuration(200).start()
+    }
+
+    fun reloadEnd(now: Boolean = false) {
+        if (!reloading) return
+        val token = reloadToken
+        val wait = if (now) 0L else (600L - (System.currentTimeMillis() - reloadStarted)).coerceAtLeast(0L)
+        postDelayed({
+            if (token != reloadToken || !reloading) return@postDelayed
+            reloading = false
+            paintReload()
+            line.animate().scaleX(1f).setDuration(150).withEndAction {
+                line.animate().alpha(0f).setDuration(250).withEndAction { line.visibility = View.GONE }.start()
+            }.start()
+        }, wait)
+    }
+
+    private fun paintReload() {
+        reloadButton?.apply {
+            text = if (reloading) "Reloading…" else "Reload"
+            setTextColor(if (reloading) Ui.EMBER else Ui.INK)
+        }
+    }
+
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         if (bar == null) watch(e)
         return super.dispatchTouchEvent(e)
@@ -192,7 +245,13 @@ class AppPullLayout(
         gravity = Gravity.CENTER_VERTICAL
         setPadding(Ui.dp(context, 4), Ui.dp(context, 14), 0, 0)
         addView(darkerSwitch(), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(smallButton("Reload") { actions.reload() })
+        val reload = smallButton("Reload") {
+            if (!reloading) actions.reload()
+        }
+        reload.minWidth = Ui.dp(context, 92)
+        reloadButton = reload
+        paintReload()
+        addView(reload)
         addView(smallButton("Close") { dismiss() }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(context, 8) })
     }
 
