@@ -234,6 +234,9 @@ object Listen {
         if (phase != Phase.IDLE && owner !== who) suspend(false)
     }
 
+    // True while `who` is the tab being read aloud (or paused in the middle of it).
+    fun ownedBy(who: Any): Boolean = phase != Phase.IDLE && owner === who
+
     fun tabClosed(who: Any) {
         if (phase != Phase.IDLE && owner === who) stop()
     }

@@ -379,6 +379,7 @@ private class TabChip(context: Context) : View(context) {
     private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
     private val shieldPath = Path()
+    private val moonCut = Path()
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         textSize = Ui.dp(context, 12).toFloat()
@@ -393,7 +394,7 @@ private class TabChip(context: Context) : View(context) {
         item = tab
         open = isOpen
         translationZ = if (isOpen) Ui.dp(context, 1).toFloat() else 0f
-        contentDescription = (if (isOpen) "Open tab: " else "Tab: ") + tab.title + if (tab.shield) ", Shield" else ""
+        contentDescription = (if (isOpen) "Open tab: " else "Tab: ") + tab.title + (if (tab.shield) ", Shield" else "") + if (tab.asleep) ", asleep" else ""
         invalidate()
     }
 
@@ -429,7 +430,7 @@ private class TabChip(context: Context) : View(context) {
         line.color = if (open) Ui.EMBER else Ui.LINE
         canvas.drawPath(shape, line)
         // The title is centred; one too long for the tab starts at the left and ends in dots.
-        val shieldW = if (tab.shield) d * 14 else 0f
+        val shieldW = if (tab.shield) d * 14 else if (tab.asleep) d * 13 else 0f
         val room = width - d * 34 - shieldW
         text.textSize = Ui.dp(context, 12) * (height / Ui.dp(context, 32).toFloat()).coerceIn(0.85f, 1.4f)
         text.color = if (open) Ui.INK else Ui.MUTED
@@ -438,6 +439,9 @@ private class TabChip(context: Context) : View(context) {
         var x = if (whole <= room) (width - shieldW - text.measureText(label)) / 2f else d * 17
         if (tab.shield) {
             drawShieldGlyph(canvas, shieldPath, glyph, x + d * 4, height / 2f, d * 4.5f, Ui.EMBER, null)
+            x += shieldW
+        } else if (tab.asleep) {
+            drawMoonGlyph(canvas, shieldPath, moonCut, glyph, x + d * 4, height / 2f, d * 4.2f, Ui.MUTED)
             x += shieldW
         }
         val base = height / 2f - (text.ascent() + text.descent()) / 2f

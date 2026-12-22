@@ -24,6 +24,11 @@ object Prefs {
     const val RESTORE_ALWAYS = "always"
     const val RESTORE_ASK = "ask"
     const val RESTORE_NEVER = "never"
+    const val TAB_SLEEP = "tab_sleep" // SLEEP_AUTO (default), SLEEP_OFF, SLEEP_30M or SLEEP_KEEP3 (DECISIONS.md 333)
+    const val SLEEP_AUTO = "auto"
+    const val SLEEP_OFF = "off"
+    const val SLEEP_30M = "30m"
+    const val SLEEP_KEEP3 = "keep3"
     const val CLOSE_OLD = "close_old_tabs" // days a restored tab may sit unused before it is closed; "0" never, the default (DECISIONS.md 254)
     const val EXIT_OFF = "off"
     const val EXIT_CACHE = "cache"

@@ -1176,6 +1176,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        sleepSweep(false)
         if (leftTheScreen) {
             leftTheScreen = false
             EngineAdapter.resumeProbe()
@@ -1310,7 +1311,11 @@ class MainActivity : Activity() {
     // earlier screen loads its last address now.
     private fun activate(index: Int) {
         EngineAdapter.exitFullscreen()
-        val wakeUrl = if (EngineAdapter.sleeping(index)) EngineAdapter.tabs[index].url else null
+        // A tab asleep with a saved back list gets it back with its view (and the engine loads the page); one without is loaded
+        // by its address (DECISIONS.md 333).
+        val asleep = EngineAdapter.sleeping(index)
+        val restored = asleep && EngineAdapter.hasSavedState(index)
+        val wakeUrl = if (asleep && !restored) EngineAdapter.tabs[index].url else null
         pageView?.let { pageArea.removeView(it) }
         val view = EngineAdapter.select(index, this)
         pageArea.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -1319,11 +1324,38 @@ class MainActivity : Activity() {
         syncListenDock()
         showTabState()
         refreshShield()
-        if (wakeUrl != null) {
-            EngineAdapter.load(wakeUrl)
-            if (hasPage) beginNavigation(wakeUrl)
+        val again = wakeUrl ?: EngineAdapter.takeRestoreFailure()
+        if (again != null) {
+            EngineAdapter.load(again)
+            if (hasPage) beginNavigation(again)
+        } else if (restored) {
+            val woken = EngineAdapter.activeTab()
+            pageArea.postDelayed({
+                val url = woken?.url
+                if (url != null && EngineAdapter.activeTab() === woken && EngineAdapter.blankAfterWake()) {
+                    Trace.log("SLEEP", "wake kick")
+                    EngineAdapter.load(url)
+                    if (hasPage) beginNavigation(url)
+                }
+            }, 2500L)
         }
         refreshTabCount()
+        sleepSweep(false)
+    }
+
+    // Tab sleep (DECISIONS.md 333): puts the tabs the choice in Settings names to sleep, and shows it.
+    private fun sleepSweep(background: Boolean) {
+        if (!::tabStrip.isInitialized) return
+        if (EngineAdapter.sleepTabs(this, background) == 0) return
+        refreshTabCount()
+        if (::tabSwitcher.isInitialized) tabSwitcher.update(tabItems(), EngineAdapter.activeIndex())
+    }
+
+    // 40 and above: Android has put the app on its list of background apps (BACKGROUND). Since Android 14 only this level and
+    // "UI hidden" (every time the app is left) still arrive, so only this one is used.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= 40) sleepSweep(true)
     }
 
     private fun tabItems(): List<TabSwitcher.Item> {
@@ -1342,6 +1374,7 @@ class MainActivity : Activity() {
                 tab.shield,
                 if (!tab.shield || pictureForShield) tab.preview else null,
                 tab.id,
+                i != active && EngineAdapter.sleeping(i),
             )
         }
     }

@@ -45,6 +45,7 @@ class TabSwitcher(
         val shield: Boolean,
         val preview: Bitmap?,
         val key: Int = 0,
+        val asleep: Boolean = false,
     )
 
     var showing = false
@@ -388,6 +389,18 @@ class TabSwitcher(
 }
 
 // The shield of the Shield button (DECISIONS.md 129) as one drawing for the tab list: body in `body`, keyhole in `hole`.
+// A small crescent moon for a sleeping tab (DECISIONS.md 333); `cut` is a second path the caller keeps for it.
+fun drawMoonGlyph(canvas: Canvas, path: Path, cut: Path, paint: Paint, cx: Float, cy: Float, r: Float, color: Int) {
+    path.reset()
+    path.addCircle(cx, cy, r, Path.Direction.CW)
+    cut.reset()
+    cut.addCircle(cx + r * 0.55f, cy - r * 0.35f, r * 0.85f, Path.Direction.CW)
+    path.op(cut, Path.Op.DIFFERENCE)
+    paint.style = Paint.Style.FILL
+    paint.color = color
+    canvas.drawPath(path, paint)
+}
+
 fun drawShieldGlyph(canvas: Canvas, path: Path, paint: Paint, cx: Float, cy: Float, r: Float, body: Int, hole: Int?) {
     path.reset()
     path.moveTo(cx, cy - r * 1.08f)
@@ -581,6 +594,7 @@ private class TabCard(
     private val dstRect = RectF()
     private val pill = RectF()
     private val shieldPath = Path()
+    private val moonCut = Path()
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
@@ -589,7 +603,7 @@ private class TabCard(
 
     init {
         isClickable = true
-        contentDescription = (if (active) "Open tab: " else "Tab: ") + item.title + if (item.shield) ", Shield" else ""
+        contentDescription = (if (active) "Open tab: " else "Tab: ") + item.title + (if (item.shield) ", Shield" else "") + if (item.asleep) ", asleep" else ""
         setOnClickListener { onOpen() }
         Ui.springPress(this)
     }
@@ -629,7 +643,12 @@ private class TabCard(
         if (!Ui.dark) {
             canvas.drawRect(pill, veil)
         }
+        if (item.asleep) {
+            fill.color = Ui.cardAlpha(0x99)
+            canvas.drawRect(pill, fill)
+        }
         canvas.restore()
+        if (item.asleep) drawMoonGlyph(canvas, shieldPath, moonCut, fill, pill.centerX(), pill.centerY(), d(7), Ui.MUTED)
         val left = pill.right + d(12)
         val room = (box.right - pad - (if (item.shield) d(30) else 0f) - left).coerceAtLeast(1f)
         titlePaint.color = Ui.INK
@@ -681,6 +700,11 @@ private class TabCard(
         }
         if (!Ui.dark) {
             canvas.drawRect(box.left, box.top, box.right, pictureBottom, veil)
+        }
+        if (item.asleep) {
+            fill.color = Ui.cardAlpha(0x99)
+            canvas.drawRect(box.left, box.top, box.right, pictureBottom, fill)
+            drawMoonGlyph(canvas, shieldPath, moonCut, fill, box.left + d(22), box.top + d(24), d(9), Ui.MUTED)
         }
         fill.clearShadowLayer()
         fill.color = Ui.CARD

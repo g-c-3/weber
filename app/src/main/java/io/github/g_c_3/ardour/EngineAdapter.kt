@@ -109,6 +109,9 @@ class Tab {
 
     // The history of a view ended for a rebuild (Darker pages, DECISIONS.md 205); the next view of the tab restores it.
     var savedState: Bundle? = null
+
+    // The engine could not put the saved history back in a new view: the tab loads its address instead (DECISIONS.md 333).
+    var restoreFailed = false
     var url: String? = null
     var title: String? = null
 
@@ -975,7 +978,8 @@ object EngineAdapter {
         val tab = tabList[index.coerceIn(0, tabList.lastIndex)]
         val view = tab.engineView ?: makeView(context, pageListener!!, tab.stealth).also { made ->
             tab.engineView = made
-            tab.savedState?.let { made.restoreState(it) }
+            tab.savedState?.let { if (made.restoreState(it) == null) tab.restoreFailed = true }
+            Trace.log("SLEEP", "wake restored=${tab.savedState != null && !tab.restoreFailed}")
             tab.savedState = null
         }
         WebBridge.stopSpeakingExcept(view)
@@ -1035,6 +1039,42 @@ object EngineAdapter {
     }
 
     // True when the tab was opened before, but its page view ended with an earlier screen: it must load its address again.
+    // Tab sleep (DECISIONS.md 333): puts the tabs the plan names to sleep; returns how many.
+    fun sleepTabs(context: Context, background: Boolean): Int {
+        val plan = TabSleep.plan(context, tabList, activeTab, background, System.currentTimeMillis()) {
+            Listen.ownedBy(it) || (it.engineView?.progress ?: 100) < 100
+        }
+        for (tab in plan) sleepTab(tab)
+        return plan.size
+    }
+
+    // The view ends and its back list is kept in the tab; a new view is built when the tab is selected and restores it. A page
+    // that has no history yet is woken by its address.
+    private fun sleepTab(tab: Tab) {
+        val view = tab.engineView ?: return
+        val state = Bundle()
+        val list = view.saveState(state)
+        tab.savedState = if (list != null && list.size > 0) state else null
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
+        tab.engineView = null
+        if (webView === view) webView = null
+        Trace.log("SLEEP", "tab asleep history=${list?.size ?: 0}")
+    }
+
+    fun hasSavedState(index: Int): Boolean = tabList.getOrNull(index)?.savedState != null
+
+    // The address to load when the engine could not restore the history of the tab just woken (once).
+    fun takeRestoreFailure(): String? {
+        val tab = activeTab ?: return null
+        if (!tab.restoreFailed) return null
+        tab.restoreFailed = false
+        return tab.url
+    }
+
+    // A woken tab whose view shows no address after a while: the restore did not load it.
+    fun blankAfterWake(): Boolean = webView?.let { it.url == null } == true
+
     fun sleeping(index: Int): Boolean = tabList.getOrNull(index)?.let { it.engineView == null && !it.blank && it.url != null } == true
 
     // The app theme changed under the open page views: they read it again, so pages that follow the colour scheme can

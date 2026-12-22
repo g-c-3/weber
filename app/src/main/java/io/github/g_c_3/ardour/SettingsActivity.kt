@@ -124,6 +124,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(closeOldRow())
             addView(Ui.divider(this@SettingsActivity))
+            addView(tabSleepRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(exitDeleteRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
@@ -420,6 +422,22 @@ class SettingsActivity : Activity() {
         Prefs.setString(this, Prefs.RESTORE_TABS, it)
         if (it == Prefs.RESTORE_NEVER) TabStore.clearSession(this)
     }
+
+    // Sleep unused tabs (DECISIONS.md 333): a tab asleep has no page view, which frees memory; it loads again when opened.
+    private fun tabSleepRow(): View = PickerRow.build(
+        this, picker, "Sleep unused tabs",
+        "Frees memory by ending the page of tabs you are not using. A sleeping tab stays in the list, dimmed with a moon, and its page loads again when you open it: text you typed and a video's position can be lost, you stay signed in. The open tab, a tab still loading, a tab being read aloud, and Shield Mode and Stealth tabs never sleep. Auto keeps a few tabs awake, as many as your phone's memory suits, and puts the rest to sleep, also when Android moves Ardour to its background apps, and after three hours unused. Off never puts a tab to sleep.",
+        "Tabs put to sleep to save memory.",
+        listOf(
+            PickOption(Prefs.SLEEP_AUTO, "Auto", "A few tabs stay awake, as many as the phone's memory suits."),
+            PickOption(Prefs.SLEEP_OFF, "Off", "No tab is put to sleep."),
+            PickOption(Prefs.SLEEP_30M, "After 30 minutes", "A tab unused for half an hour sleeps."),
+            PickOption(Prefs.SLEEP_KEEP3, "Keep 3 awake", "Only the 3 newest tabs stay awake."),
+        ),
+        Prefs.getString(this, Prefs.TAB_SLEEP, Prefs.SLEEP_AUTO),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("Auto", "Off", "After 30 minutes", "Keep 3 awake")),
+    ) { Prefs.setString(this, Prefs.TAB_SLEEP, it) }
 
     // Close old tabs (DECISIONS.md 254): a tab not opened for the chosen time is closed when the tabs come back at a start.
     private fun closeOldRow(): View = PickerRow.build(
