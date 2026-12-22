@@ -278,12 +278,14 @@ object Downloads {
 
     // Cancels a running download or deletes a finished or failed one, with its file (the system downloader's remove cancels, drops the
     // record and, from memory of its documentation, deletes the file: the first trace line after a delete shows whether it is gone).
-    fun remove(context: Context, item: Item): Boolean = try {
-        if (item.transfer) {
-            val gone = Transfers.cancel(context, item.id)
-            DownloadLog.remove(context, item.key)
-            return gone
-        }
+    fun remove(context: Context, item: Item): Boolean {
+        if (!item.transfer) return removeFile(context, item)
+        val gone = Transfers.cancel(context, item.id)
+        DownloadLog.remove(context, item.key)
+        return gone
+    }
+
+    private fun removeFile(context: Context, item: Item): Boolean = try {
         val moved = item.state == State.MOVED
         val done = if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(item.id) > 0
         else if (moved) false
