@@ -257,19 +257,27 @@ class MainActivity : Activity() {
         override fun onTabLimit() = showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
 
         // Search from the text selection menu (DECISIONS.md 228): a new tab, a Shield tab when this one is, searching the text.
-        override fun onSearchSelection(text: String) {
+        override fun onSearchSelection(text: String, where: SelectionAction) {
             val query = text.trim().replace(Regex("\\s+"), " ").take(300)
-            if (query.isEmpty()) return
+            if (query.isEmpty()) {
+                showNotice("Couldn't read the highlighted text")
+                return
+            }
             if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
                 showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
                 return
             }
-            openNewTabBare(EngineAdapter.activeTab()?.shield == true)
+            val from = EngineAdapter.activeTab()
+            // Plain Search keeps the kind of tab: what was highlighted in a Stealth tab never goes to the normal profile.
+            val stealth = where == SelectionAction.STEALTH || (where == SelectionAction.SEARCH && from?.stealth == true)
+            openNewTabBare(where == SelectionAction.SHIELD || (where == SelectionAction.SEARCH && from?.shield == true), stealth)
             val target = UrlInput.searchUrl(query)
             EngineAdapter.load(target)
             leaveAddress()
             beginNavigation(target)
         }
+
+        override fun onReadSelection(text: String) = readSelection(text)
 
         override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, EngineAdapter.activeStealth(), done)
 
@@ -1451,7 +1459,7 @@ class MainActivity : Activity() {
         if (openNewTabBare(shield) && !shield) loadHomepage()
     }
 
-    private fun openNewTabBare(shield: Boolean): Boolean {
+    private fun openNewTabBare(shield: Boolean, stealth: Boolean = false): Boolean {
         if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
             tabSwitcher.limitNote()
             return false
@@ -1459,7 +1467,11 @@ class MainActivity : Activity() {
         saveTabState()
         tabSwitcher.hide()
         val index = EngineAdapter.newTab()
-        if (shield) EngineAdapter.startShield(EngineAdapter.tabs[index])
+        if (stealth) {
+            EngineAdapter.startStealth(EngineAdapter.tabs[index])
+        } else if (shield) {
+            EngineAdapter.startShield(EngineAdapter.tabs[index])
+        }
         activate(index)
         return true
     }
@@ -1868,6 +1880,18 @@ class MainActivity : Activity() {
                 showNotice("Nothing to listen to on this page")
             }
         }
+    }
+
+    // "Read aloud" over highlighted text: the same reader and bar as for a whole page.
+    private fun readSelection(text: String) {
+        val tab = EngineAdapter.activeTab() ?: return
+        if (text.isBlank()) {
+            showNotice("Couldn't read the highlighted text")
+            return
+        }
+        if (Listen.phase != Listen.Phase.IDLE) Listen.stop()
+        showListenBar()
+        beginListen(Article("", "", "", "", listOf(ReaderBlock('p', text.trim().take(5000), ""))), tab)
     }
 
     private fun beginListen(article: Article, tab: Any) {

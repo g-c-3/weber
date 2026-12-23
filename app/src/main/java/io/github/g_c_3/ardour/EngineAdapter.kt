@@ -2,6 +2,10 @@ package io.github.g_c_3.ardour
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.graphics.Rect
+import android.view.MenuInflater
+import android.view.ViewConfiguration
 import android.print.PrintDocumentAdapter
 import android.view.ActionMode
 import android.view.Menu
@@ -76,8 +80,12 @@ interface PageListener {
     // A tap asked for a new window while the tab limit is reached.
     fun onTabLimit() {}
 
-    // "Search" in the text selection menu (DECISIONS.md 228): the selected text, to be searched in a new tab.
-    fun onSearchSelection(text: String) {}
+    // "Search" in the text selection menu (DECISIONS.md 228): the selected text, to be searched in a new tab; `where` says in
+    // which kind of tab. The text is empty when it could not be read.
+    fun onSearchSelection(text: String, where: SelectionAction) {}
+
+    // "Read aloud" in the text selection menu.
+    fun onReadSelection(text: String) {}
 
     // The page's player goes full screen and back (DECISIONS.md 271).
     fun onFullscreenShow(view: View) {}
@@ -1123,7 +1131,7 @@ object EngineAdapter {
         // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is. An app window passes
         // its own choice (DECISIONS.md 328).
         val dark = darker ?: Prefs.get(context, Prefs.DARK_PAGES, false)
-        val view = SelectionWebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context) { listener.onSearchSelection(it) }
+        val view = SelectionWebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context, app, listener)
         madeDark[view] = dark
         baseText = baseTextOf(context)
         if (textScale.toInt() == 100 || textScale.toInt() == baseText) textScale = baseText.toFloat()
@@ -2187,6 +2195,13 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     // Shield Mode is per tab (DECISIONS.md 134, 163). One record (host, cookie names at the first visit) serves every Shield
     // tab; each Shield tab lists the hosts it opened. Turning a tab's shield on starts the record when it is the first.
     // Returns true when the tab's view was ended for a Stealth session and must be built again with `select` (DECISIONS.md 208).
+    // A new, still empty tab that is Stealth whatever the setting says: the person asked for it (DECISIONS.md 208).
+    fun startStealth(tab: Tab) {
+        tab.shield = true
+        tab.stealth = true
+        Trace.log("ACTION", "stealth on")
+    }
+
     fun startShield(tab: Tab): Boolean {
         tab.shield = true
         val mode = stealthMode()
@@ -2797,33 +2812,118 @@ o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type
     }
 }
 
-// The engine's view with one more entry, "Search", at the end of its text selection menu, after Read aloud (DECISIONS.md 228). The
-// engine builds that menu; its callback is wrapped so the entry is added after the engine has filled the menu, each time it is
-// filled again. A tap reads the selected text from the page once and hands it on; nothing is stored or sent.
-private class SelectionWebView(context: Context, private val onSearch: (String) -> Unit) : WebView(context) {
+// The engine's view with Ardour's own menu over highlighted page text (DECISIONS.md 228). The engine still builds its menu and
+// keeps the highlight; its callback is wrapped, Android's toolbar is kept out of sight and `SelectionBar` is drawn instead. In a
+// text box and in app windows Android's menu stays. Highlighted text is read from the page once per tap; nothing is stored.
+private class SelectionWebView(context: Context, private val appWindow: Boolean, private val listener: PageListener) : WebView(context) {
+    // The menu over the current highlight, when it is Ardour's own.
+    private var bar: SelectionBar? = null
+
     // The engine ended full screen and paused the video as the app left the screen (traces of 3.2.1 to 3.2.4, DECISIONS.md 271).
     // While a video is full screen the page keeps counting as visible (DECISIONS.md 271).
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(if (EngineAdapter.holdVisible && visibility != View.VISIBLE) View.VISIBLE else visibility)
     }
 
-    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
-        super.startActionMode(callback?.let { SearchEntry(it) }, type)
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) bar?.hide()
+    }
+
+    override fun onDetachedFromWindow() {
+        bar?.hide()
+        super.onDetachedFromWindow()
+    }
+
+    // The floating menu over highlighted text is Ardour's own (`SelectionBar`). Android's stays in text boxes (it has Cut and
+    // Paste) and in app windows.
+    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? {
+        if (callback == null || appWindow) return super.startActionMode(callback, type)
+        val entry = SearchEntry(callback, type == ActionMode.TYPE_FLOATING)
+        val mode = super.startActionMode(entry, type) ?: return null
+        return if (entry.own) HeldMode(mode, entry) else mode
+    }
 
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =
-        super.startActionMode(callback?.let { SearchEntry(it) })
+        if (callback == null || appWindow) super.startActionMode(callback) else super.startActionMode(SearchEntry(callback, false))
 
-    private inner class SearchEntry(private val wrapped: ActionMode.Callback) : ActionMode.Callback2() {
+    // The engine hides the menu while the page scrolls or a handle is dragged through the mode it was given: this passes every
+    // call on to the real one and does the same to Ardour's menu.
+    private inner class HeldMode(private val real: ActionMode, private val entry: SearchEntry) : ActionMode() {
+        private val again = Runnable {
+            entry.held = false
+            entry.present(real)
+        }
+
+        override fun hide(duration: Long) {
+            val wait = if (duration == ActionMode.DEFAULT_HIDE_DURATION.toLong()) ViewConfiguration.getDefaultActionModeHideDuration() else duration
+            removeCallbacks(again)
+            if (wait <= 0L) {
+                again.run()
+            } else {
+                entry.held = true
+                bar?.hide()
+                postDelayed(again, minOf(wait, 3000L))
+            }
+            real.hide(duration)
+        }
+
+        override fun finish() {
+            removeCallbacks(again)
+            real.finish()
+        }
+
+        override fun invalidate() = real.invalidate()
+        override fun invalidateContentRect() = real.invalidateContentRect()
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) = real.onWindowFocusChanged(hasWindowFocus)
+        override fun getType(): Int = real.type
+        override fun setType(type: Int) {
+            real.type = type
+        }
+        override fun setTitle(title: CharSequence?) {
+            real.title = title
+        }
+        override fun setTitle(resId: Int) = real.setTitle(resId)
+        override fun setSubtitle(subtitle: CharSequence?) {
+            real.subtitle = subtitle
+        }
+        override fun setSubtitle(resId: Int) = real.setSubtitle(resId)
+        override fun setCustomView(view: View?) {
+            real.customView = view
+        }
+        override fun getMenu(): Menu = real.menu
+        override fun getTitle(): CharSequence? = real.title
+        override fun getSubtitle(): CharSequence? = real.subtitle
+        override fun getCustomView(): View? = real.customView
+        override fun getMenuInflater(): MenuInflater = real.menuInflater
+    }
+
+    private inner class SearchEntry(private val wrapped: ActionMode.Callback, private val floating: Boolean) : ActionMode.Callback2() {
+        var own = false
+        var held = false
+        private var finished = false
+        private val rect = Rect()
+
+        private fun named(menu: Menu, id: Int): MenuItem? {
+            val name = context.getString(id)
+            return (0 until menu.size()).map { menu.getItem(it) }.firstOrNull { it.title?.toString().equals(name, ignoreCase = true) }
+        }
+
         // True when the entry was added now, so the toolbar knows the menu changed.
         private fun addEntry(menu: Menu): Boolean {
-            if (menu.findItem(SEARCH_ID) != null) return false
+            if (own || menu.findItem(SEARCH_ID) != null) return false
             menu.add(Menu.NONE, SEARCH_ID, Menu.CATEGORY_SECONDARY + 1000, "Search")
             return true
         }
 
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             val ok = wrapped.onCreateActionMode(mode, menu)
-            if (ok) addEntry(menu)
+            if (ok) {
+                own = floating && named(menu, android.R.string.copy) != null &&
+                    named(menu, android.R.string.cut) == null && named(menu, android.R.string.paste) == null
+                Trace.log("ENGINE", "selection menu own=$own items=${menu.size()}")
+                addEntry(menu)
+            }
             return ok
         }
 
@@ -2834,25 +2934,72 @@ private class SelectionWebView(context: Context, private val onSearch: (String) 
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
             if (item.itemId != SEARCH_ID) return wrapped.onActionItemClicked(mode, item)
-            // Read first, close the menu after: ending the selection menu clears the selection the script reads.
-            evaluateJavascript(SELECTED_TEXT_JS) { raw ->
-                val text = raw?.let { runCatching { org.json.JSONArray("[$it]").getString(0) }.getOrNull() }.orEmpty()
-                Trace.log("ENGINE", "selection search chars=${text.length}")
-                mode.finish()
-                if (raw != "null" && text.isNotBlank()) onSearch(text)
-            }
+            read(mode) { listener.onSearchSelection(it, SelectionAction.SEARCH) }
             return true
         }
 
-        override fun onDestroyActionMode(mode: ActionMode) = wrapped.onDestroyActionMode(mode)
+        override fun onDestroyActionMode(mode: ActionMode) {
+            finished = true
+            bar?.hide()
+            bar = null
+            wrapped.onDestroyActionMode(mode)
+        }
 
-        override fun onGetContentRect(mode: ActionMode, view: View, outRect: android.graphics.Rect) {
+        // For Ardour's own menu the system is told the highlight is far off the screen, so it hides its toolbar.
+        override fun onGetContentRect(mode: ActionMode, view: View, outRect: Rect) {
             if (wrapped is ActionMode.Callback2) wrapped.onGetContentRect(mode, view, outRect) else super.onGetContentRect(mode, view, outRect)
+            if (!own) return
+            rect.set(outRect)
+            outRect.set(OFF, OFF, OFF + 1, OFF + 1)
+            post { present(mode) }
+        }
+
+        fun present(mode: ActionMode) {
+            if (!own || held || finished) return
+            val menu = bar ?: SelectionBar(this@SelectionWebView) { act(mode, it) }.also { bar = it }
+            if (!menu.show(rect)) {
+                // The system's menu takes over.
+                own = false
+                bar = null
+                mode.invalidate()
+                mode.invalidateContentRect()
+            }
+        }
+
+        private fun act(mode: ActionMode, action: SelectionAction) {
+            when (action) {
+                // The engine's own Copy, so the clipboard gets exactly what it would have got.
+                SelectionAction.COPY -> named(mode.menu, android.R.string.copy)?.let { wrapped.onActionItemClicked(mode, it) }
+                SelectionAction.SHARE -> read(mode) { share(it) }
+                SelectionAction.READ -> read(mode) { listener.onReadSelection(it) }
+                else -> read(mode) { listener.onSearchSelection(it, action) }
+            }
+        }
+
+        // Read first, close the menu after: ending the selection menu clears the selection the script reads.
+        private fun read(mode: ActionMode, then: (String) -> Unit) {
+            evaluateJavascript(SELECTED_TEXT_JS) { raw ->
+                val text = raw?.let { runCatching { org.json.JSONArray("[$it]").getString(0) }.getOrNull() }.orEmpty()
+                Trace.log("ENGINE", "selection read chars=${text.length}")
+                mode.finish()
+                then(if (raw == "null") "" else text)
+            }
+        }
+
+        private fun share(text: String) {
+            if (text.isBlank()) return
+            try {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                context.startActivity(Intent.createChooser(send, null))
+            } catch (e: Exception) {
+                Trace.log("ENGINE", "selection share failed ${e.javaClass.simpleName}")
+            }
         }
     }
 
     private companion object {
         const val SEARCH_ID = 0x41524453 // not one of the engine's own item ids
+        const val OFF = -20000
         const val SELECTED_TEXT_JS = "(function(){var a=document.activeElement;if(a&&typeof a.selectionStart==='number'&&a.selectionEnd>a.selectionStart&&a.type!=='password'){return a.value.substring(a.selectionStart,a.selectionEnd);}var s=window.getSelection();return s?s.toString():'';})()"
     }
 }
