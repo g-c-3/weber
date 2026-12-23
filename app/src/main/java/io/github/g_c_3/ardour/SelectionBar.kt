@@ -18,10 +18,10 @@ import android.widget.PopupWindow
 import android.widget.TextView
 
 // What a selection menu entry asks for. SEARCH stays in the kind of tab the text was highlighted in.
-enum class SelectionAction { SEARCH, COPY, SHARE, READ, SHIELD, STEALTH }
+enum class SelectionAction { SEARCH, COPY, SHARE, ALL, READ, SHIELD, STEALTH }
 
 // Ardour's own menu over highlighted page text (DECISIONS.md 228): one row (Search, Copy, Share, three dots), the dots opening
-// Read aloud, Search in Shield Mode and Search in Stealth Mode. It never takes the focus, so the highlight stays.
+// Select all, Read aloud, Search in Shield Mode and Search in Stealth Mode. It never takes the focus, so the highlight stays.
 class SelectionBar(private val anchor: View, private val onAction: (SelectionAction) -> Unit) {
     private val context: Context = anchor.context
     private val card = LinearLayout(context)
@@ -98,6 +98,10 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
     private fun more() {
         card.removeAllViews()
         card.orientation = LinearLayout.VERTICAL
+        card.addView(wide(entry(null, "Select all", Ui.INK) {
+            onAction(SelectionAction.ALL)
+            swap(::row)
+        }))
         card.addView(wide(entry(null, "Read aloud", Ui.INK) { onAction(SelectionAction.READ) }))
         card.addView(wide(entry(null, "Search in Shield Mode", Ui.INK) { onAction(SelectionAction.SHIELD) }))
         card.addView(wide(entry(null, "Search in Stealth Mode", Ui.INK) { onAction(SelectionAction.STEALTH) }))

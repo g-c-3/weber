@@ -2841,7 +2841,7 @@ private class SelectionWebView(context: Context, private val appWindow: Boolean,
         if (callback == null || appWindow) return super.startActionMode(callback, type)
         val entry = SearchEntry(callback, type == ActionMode.TYPE_FLOATING)
         val mode = super.startActionMode(entry, type) ?: return null
-        return if (entry.own) HeldMode(mode, entry) else mode
+        return if (type == ActionMode.TYPE_FLOATING) HeldMode(mode, entry) else mode
     }
 
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =
@@ -2909,6 +2909,18 @@ private class SelectionWebView(context: Context, private val appWindow: Boolean,
             return (0 until menu.size()).map { menu.getItem(it) }.firstOrNull { it.title?.toString().equals(name, ignoreCase = true) }
         }
 
+        // Whose menu it is, from what the engine has put in it. The engine may fill it only when it is prepared, not when it is
+        // created, so this is asked both times. An empty menu says nothing yet.
+        private fun decide(menu: Menu) {
+            if (!floating || menu.size() == 0) return
+            val copy = named(menu, android.R.string.copy) != null
+            val textBox = named(menu, android.R.string.cut) != null || named(menu, android.R.string.paste) != null
+            val mine = copy && !textBox
+            if (mine != own) Trace.log("ENGINE", "selection menu own=$mine items=${menu.size()} copy=$copy textbox=$textBox")
+            own = mine
+            if (!own) bar?.hide()
+        }
+
         // True when the entry was added now, so the toolbar knows the menu changed.
         private fun addEntry(menu: Menu): Boolean {
             if (own || menu.findItem(SEARCH_ID) != null) return false
@@ -2919,9 +2931,8 @@ private class SelectionWebView(context: Context, private val appWindow: Boolean,
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             val ok = wrapped.onCreateActionMode(mode, menu)
             if (ok) {
-                own = floating && named(menu, android.R.string.copy) != null &&
-                    named(menu, android.R.string.cut) == null && named(menu, android.R.string.paste) == null
-                Trace.log("ENGINE", "selection menu own=$own items=${menu.size()}")
+                Trace.log("ENGINE", "selection menu created items=${menu.size()}")
+                decide(menu)
                 addEntry(menu)
             }
             return ok
@@ -2929,6 +2940,7 @@ private class SelectionWebView(context: Context, private val appWindow: Boolean,
 
         override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
             val changed = wrapped.onPrepareActionMode(mode, menu)
+            decide(menu)
             return addEntry(menu) || changed
         }
 
@@ -2970,6 +2982,8 @@ private class SelectionWebView(context: Context, private val appWindow: Boolean,
             when (action) {
                 // The engine's own Copy, so the clipboard gets exactly what it would have got.
                 SelectionAction.COPY -> named(mode.menu, android.R.string.copy)?.let { wrapped.onActionItemClicked(mode, it) }
+                // The engine's own again: it widens the highlight and fills the menu anew.
+                SelectionAction.ALL -> named(mode.menu, android.R.string.selectAll)?.let { wrapped.onActionItemClicked(mode, it) }
                 SelectionAction.SHARE -> read(mode) { share(it) }
                 SelectionAction.READ -> read(mode) { listener.onReadSelection(it) }
                 else -> read(mode) { listener.onSearchSelection(it, action) }
