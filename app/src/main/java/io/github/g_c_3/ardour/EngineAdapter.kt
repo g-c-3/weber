@@ -67,6 +67,9 @@ interface PageListener {
     // A page opened a window after a tap: the new tab is already in the list, at `index`, and is to be shown (DECISIONS.md 161).
     fun onTabOpened(index: Int) {}
 
+    // A tab a page opened turned out to be only a download: it is to be closed and the page that opened it shown again.
+    fun onDownloadTabSpent(tab: Tab, opener: Tab) {}
+
     // A page closed a window it had opened (window.close).
     fun onTabCloseRequest(index: Int) {}
 
@@ -137,6 +140,9 @@ class Tab {
 
     // A Stealth tab: its pages live in the separate Stealth profile (DECISIONS.md 208). Implies shield.
     var stealth = false
+
+    // The tab whose page opened this one (DECISIONS.md 161).
+    var openedFrom: Tab? = null
     val hosts = LinkedHashSet<String>()
 }
 
@@ -1030,6 +1036,23 @@ object EngineAdapter {
 
     private fun tabOf(view: WebView): Tab? = tabList.firstOrNull { it.engineView === view }
 
+    // A page-opened tab whose only load became a download has nothing to show (DECISIONS.md 161, 302): it is closed once the
+    // callback has returned. One that has shown a page stays, and so does a page-made file's (its view still holds the data).
+    private fun closeSpentTab(view: WebView, scheme: String, listener: PageListener) {
+        val tab = tabOf(view) ?: return
+        val opener = tab.openedFrom ?: return
+        val shown = view.copyBackForwardList().currentItem?.url
+        val spent = (scheme == "https" || scheme == "http") && (shown == null || shown == "about:blank")
+        Trace.log("DOWNLOAD", "page-opened tab history=${view.copyBackForwardList().size} close=$spent")
+        if (!spent) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (tab !in tabList || opener !in tabList) return@post
+            // What a Shield tab noted for the download's site is cleaned with the opener's.
+            opener.hosts.addAll(tab.hosts)
+            listener.onDownloadTabSpent(tab, opener)
+        }
+    }
+
     // Keeps the tab's address and title as the page reports them, for the tab list and for a rebuilt screen.
     private fun record(view: WebView) {
         val tab = tabOf(view) ?: return
@@ -1197,6 +1220,7 @@ object EngineAdapter {
                 }
                 val tab = Tab()
                 tab.blank = false
+                tab.openedFrom = tabOf(view)
                 // A window a Shield tab opens is a Shield tab too (DECISIONS.md 163).
                 tab.shield = activeTab?.shield == true
                 tab.stealth = activeTab?.stealth == true
@@ -1290,6 +1314,7 @@ object EngineAdapter {
             val offer = Downloads.Offer(address, agent, suggested, FileNames.typeFor(suggested, mime), length, cookie)
             Trace.log("DOWNLOAD", "offered scheme=${offer.scheme} host=${offer.host} mime=${mime ?: "-"} length=$length cookie=${cookie != null} disposition=${FileNames.shape(disposition)}")
             listener.onDownload(offer)
+            closeSpentTab(view, offer.scheme, listener)
         }
         // A long press on a picture offers to save it (DECISIONS.md 321). Not in an app window: it saves nothing (302).
         if (!app) view.setOnLongClickListener { pictureHold(view, listener, profileName) }

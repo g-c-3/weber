@@ -237,6 +237,15 @@ class MainActivity : Activity() {
 
         override fun onTabCloseRequest(index: Int) = closeTabAt(index)
 
+        // No Shield question: the tab showed nothing, and the save card stays over the page that asked for the file.
+        override fun onDownloadTabSpent(tab: Tab, opener: Tab) {
+            if (EngineAdapter.activeTab() === tab) {
+                saveTabState()
+                activate(EngineAdapter.tabs.indexOf(opener))
+            }
+            removeTab(tab)
+        }
+
         override fun onFullscreenShow(view: View) {
             if (::video.isInitialized) video.show(view)
         }
