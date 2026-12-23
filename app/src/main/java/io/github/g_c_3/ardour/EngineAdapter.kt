@@ -2834,9 +2834,11 @@ private class SelectionWebView(context: Context, private val onSearch: (String) 
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
             if (item.itemId != SEARCH_ID) return wrapped.onActionItemClicked(mode, item)
-            mode.finish()
+            // Read first, close the menu after: ending the selection menu clears the selection the script reads.
             evaluateJavascript(SELECTED_TEXT_JS) { raw ->
                 val text = raw?.let { runCatching { org.json.JSONArray("[$it]").getString(0) }.getOrNull() }.orEmpty()
+                Trace.log("ENGINE", "selection search chars=${text.length}")
+                mode.finish()
                 if (raw != "null" && text.isNotBlank()) onSearch(text)
             }
             return true
