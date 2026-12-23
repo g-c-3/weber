@@ -74,7 +74,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
             when {
                 old == null -> appear(fresh)
                 fresh.listing && !old.listing -> grow(fresh, 0f, 1f, 300L, null)
-                old.listing && !fresh.listing -> fadeIn(fresh, 160L)
+                old.listing && !fresh.listing -> fadeIn(fresh, 110L)
             }
             if (old != null) {
                 // The new window has drawn before the old one under it goes; a moved highlight leaves no copy behind.
@@ -138,7 +138,16 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         rowWidth = pane.card.measuredWidth
         rowHeight = pane.card.measuredHeight
         pane.place = Rect(x, y, x + width, y + height)
+        fix(pane, width, height)
         return pane
+    }
+
+    // The window gets exactly the measured size. Left to itself it gives the divider line, and so the list, all the width there
+    // is: empty space beside the entries, and a fold back to a place the row is not.
+    private fun fix(pane: Pane, width: Int, height: Int) {
+        pane.card.layoutParams = pane.card.layoutParams.apply { this.width = pane.card.measuredWidth }
+        pane.popup.width = width
+        pane.popup.height = height
     }
 
     // The back arrow sits where the row was: at the top of a list that opens downward, at the bottom of one that opens upward.
@@ -162,6 +171,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         val edge = Ui.dp(context, 8)
         pane.rowX = (rowRight - rowWidth - edge) - (x + edge)
         pane.rowY = (rowTop + edge) - (y + edge)
+        fix(pane, width, height)
         return pane
     }
 
@@ -246,14 +256,21 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
 
     private fun row(card: LinearLayout) {
         card.orientation = LinearLayout.HORIZONTAL
+        val end = Ui.dp(context, 6)
+        card.setPadding(end, 0, end, 0)
         card.addView(entry(null, "Copy", Ui.INK) { onAction(SelectionAction.COPY) })
         card.addView(entry(Icon.SEARCH, "Search", Ui.EMBER) { onAction(SelectionAction.SEARCH) })
         card.addView(entry(null, "Share", Ui.INK) { onAction(SelectionAction.SHARE) })
-        card.addView(entry(Icon.DOTS, null, Ui.INK) { open() }.apply { contentDescription = "More" })
+        card.addView(entry(Icon.DOTS, null, Ui.INK) { open() }.apply {
+            contentDescription = "More"
+            minimumWidth = 0
+            setPadding(Ui.dp(context, 10), 0, Ui.dp(context, 14), 0)
+        })
     }
 
     private fun more(card: LinearLayout, down: Boolean) {
         card.orientation = LinearLayout.VERTICAL
+        card.setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 4))
         val arrow = wide(entry(Icon.BACK, null, Ui.INK) { back() }.apply { contentDescription = "Back" })
         val line = View(context).apply { setBackgroundColor(Ui.LINE) }
         val thin = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 1))
@@ -290,6 +307,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
     }
 
     private fun wide(view: View) = view.apply {
+        setPadding(Ui.dp(context, 20), 0, Ui.dp(context, 24), 0)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
@@ -306,7 +324,8 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         setOnClickListener { tap() }
         if (icon != null) {
             val size = Ui.dp(context, 20)
-            addView(Sign(context, icon, color), LinearLayout.LayoutParams(size, size))
+            // The dots are a thin column: a square box would leave a hole on both sides of them.
+            addView(Sign(context, icon, color), LinearLayout.LayoutParams(if (icon == Icon.DOTS) Ui.dp(context, 6) else size, size))
         }
         if (label != null) {
             addView(TextView(context).apply {
@@ -330,7 +349,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         }
 
         override fun onDraw(canvas: Canvas) {
-            val s = width.toFloat()
+            val s = height.toFloat()
             when (icon) {
                 Icon.SEARCH -> {
                     paint.style = Paint.Style.STROKE
@@ -339,7 +358,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
                 }
                 Icon.DOTS -> {
                     paint.style = Paint.Style.FILL
-                    for (y in floatArrayOf(0.2f, 0.5f, 0.8f)) canvas.drawCircle(s * 0.5f, s * y, s * 0.09f, paint)
+                    for (y in floatArrayOf(0.2f, 0.5f, 0.8f)) canvas.drawCircle(width * 0.5f, s * y, s * 0.09f, paint)
                 }
                 Icon.BACK -> {
                     paint.style = Paint.Style.STROKE
