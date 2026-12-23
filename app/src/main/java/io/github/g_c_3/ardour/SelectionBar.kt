@@ -1,5 +1,7 @@
 package io.github.g_c_3.ardour
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
@@ -15,7 +17,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
@@ -26,43 +28,162 @@ enum class SelectionAction { SEARCH, COPY, SHARE, ALL, READ, SHIELD, STEALTH }
 
 // Ardour's own menu over highlighted page text (DECISIONS.md 228): one row (Copy, Search, Share, three dots), the dots opening
 // Select all, Read aloud, Search in Shield Mode and Search in Stealth Mode. It never takes the focus, so the highlight stays.
+// The row and the list each have a window of their own: a shown window that is moved or resized is slid by the system, and a
+// new one laid exactly over the old changes without a jerk or a blink.
 class SelectionBar(private val anchor: View, private val onAction: (SelectionAction) -> Unit) {
     private val context: Context = anchor.context
-    private val card = LinearLayout(context)
-    private val frame = FrameLayout(context)
-    private val popup = PopupWindow(frame, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false)
     private val area = Rect()
-    private var shownAt = Rect()
 
-    // Whether the list is open, and where the row was that it came from.
+    private class Pane(val card: LinearLayout, val frame: FrameLayout, val popup: PopupWindow, val listing: Boolean) {
+        var place = Rect()
+
+        // How far the list has grown from the row's size (0) to its own (1).
+        var grown = 1f
+    }
+
+    private var pane: Pane? = null
+    private val shown = ArrayList<Pane>()
+    private var running: ValueAnimator? = null
+
+    // Where the row is: the list grows out of it and shrinks back into it.
     private var listing = false
     private var below = false
+    private var downward = false
     private var rowRight = 0
     private var rowTop = 0
     private var rowBottom = 0
+    private var rowWidth = 0
+    private var rowHeight = 0
 
-    // The growing of the list: from the row's size (0) to its own (1).
-    private var grown = 1f
-    private var growFromWidth = 0
-    private var growFromHeight = 0
-    private var running: ValueAnimator? = null
+    // `rect` is the highlighted text, in the page view's own coordinates. False when the menu cannot be shown.
+    fun show(rect: Rect): Boolean {
+        area.set(rect)
+        if (anchor.windowToken == null || !anchor.isShown) return true
+        return try {
+            val old = pane
+            val at = IntArray(2)
+            anchor.getLocationInWindow(at)
+            val fresh = if (listing) listPane(at) else rowPane(at)
+            if (old != null && old.listing == fresh.listing && old.place == fresh.place) return true
+            fresh.popup.showAtLocation(anchor, Gravity.NO_GRAVITY, fresh.place.left, fresh.place.top)
+            shown.add(fresh)
+            pane = fresh
+            when {
+                old == null -> appear(fresh)
+                fresh.listing && !old.listing -> grow(fresh, 0f, 1f, 300L, null)
+                old.listing && !fresh.listing -> fadeIn(fresh, 160L)
+            }
+            if (old != null) {
+                // The new window has drawn before the old one under it goes; a moved highlight leaves no copy behind.
+                if (old.listing != fresh.listing) anchor.postDelayed({ drop(old) }, 64L) else drop(old)
+            }
+            true
+        } catch (e: Exception) {
+            Trace.log("ENGINE", "selection menu not shown ${e.javaClass.simpleName}")
+            false
+        }
+    }
 
-    init {
+    // Fades out; the next `show` starts from the row again.
+    fun hide() {
+        stop()
+        listing = false
+        pane = null
+        for (old in shown.toList()) {
+            old.card.animate().alpha(0f).setDuration(90L).start()
+            anchor.postDelayed({ drop(old) }, 100L)
+        }
+    }
+
+    // Gone at once, for a page view that is leaving its window.
+    fun close() {
+        stop()
+        listing = false
+        pane = null
+        for (old in shown.toList()) drop(old)
+    }
+
+    private fun drop(old: Pane) {
+        shown.remove(old)
+        try {
+            if (old.popup.isShowing) old.popup.dismiss()
+        } catch (e: Exception) {
+            Trace.log("ENGINE", "selection menu not closed ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun stop() {
+        running?.removeAllListeners()
+        running?.cancel()
+        running = null
+    }
+
+    private fun rowPane(at: IntArray): Pane {
+        val pane = blank(false)
+        row(pane.card)
+        pane.frame.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val width = pane.frame.measuredWidth
+        val height = pane.frame.measuredHeight
+        val x = (at[0] + area.centerX() - width / 2).coerceIn(0, maxOf(0, anchor.rootView.width - width))
+        // Above the highlight; below its handles when there is no room above.
+        below = at[1] + area.top - height < at[1]
+        val y = (if (below) at[1] + area.bottom + Ui.dp(context, 28) else at[1] + area.top - height)
+            .coerceIn(at[1], maxOf(at[1], at[1] + anchor.height - height))
+        rowRight = x + width
+        rowTop = y
+        rowBottom = y + height
+        rowWidth = pane.card.measuredWidth
+        rowHeight = pane.card.measuredHeight
+        pane.place = Rect(x, y, x + width, y + height)
+        return pane
+    }
+
+    // The back arrow sits where the row was: at the top of a list that opens downward, at the bottom of one that opens upward.
+    private fun listPane(at: IntArray): Pane {
+        var down = below
+        var pane = blank(true)
+        more(pane.card, down)
+        pane.frame.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        if (!down && rowBottom - pane.frame.measuredHeight < at[1]) {
+            down = true
+            pane = blank(true)
+            more(pane.card, down)
+            pane.frame.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        }
+        downward = down
+        val width = pane.frame.measuredWidth
+        val height = pane.frame.measuredHeight
+        val x = (rowRight - width).coerceIn(0, maxOf(0, anchor.rootView.width - width))
+        val y = (if (down) rowTop else rowBottom - height).coerceIn(at[1], maxOf(at[1], at[1] + anchor.height - height))
+        pane.place = Rect(x, y, x + width, y + height)
+        return pane
+    }
+
+    private fun blank(list: Boolean): Pane {
+        val card = LinearLayout(context)
+        val frame = FrameLayout(context)
+        val popup = PopupWindow(frame, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false)
+        val pane = Pane(card, frame, popup, list)
+        val radius = Ui.dp(context, 24).toFloat()
         card.background = GradientDrawable().apply {
             setColor(Ui.CARD)
-            cornerRadius = Ui.dp(context, 24).toFloat()
+            cornerRadius = radius
             setStroke(Ui.dp(context, 1), Ui.LINE)
         }
         card.elevation = Ui.dp(context, 6).toFloat()
         card.clipToOutline = true
         card.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                val fromWidth = minOf(growFromWidth, view.width)
-                val fromHeight = minOf(growFromHeight, view.height)
-                val width = if (grown >= 1f) view.width else fromWidth + ((view.width - fromWidth) * grown).toInt()
-                val height = if (grown >= 1f) view.height else fromHeight + ((view.height - fromHeight) * grown).toInt()
-                val top = if (below) 0 else view.height - height
-                outline.setRoundRect(view.width - width, top, view.width, top + height, Ui.dp(context, 24).toFloat())
+                var width = view.width
+                var height = view.height
+                if (pane.grown < 1f) {
+                    val fromWidth = minOf(rowWidth, width)
+                    val fromHeight = minOf(rowHeight, height)
+                    width = fromWidth + ((width - fromWidth) * pane.grown).toInt()
+                    height = fromHeight + ((height - fromHeight) * pane.grown).toInt()
+                }
+                val top = if (downward) 0 else view.height - height
+                outline.setRoundRect(view.width - width, top, view.width, top + height, radius)
             }
         }
         val edge = Ui.dp(context, 8)
@@ -72,123 +193,94 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         popup.setBackgroundDrawable(ColorDrawable(0))
         popup.inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
         popup.animationStyle = 0
-        row()
+        return pane
     }
 
-    // `rect` is the highlighted text, in the page view's own coordinates. False when the menu cannot be shown.
-    fun show(rect: Rect): Boolean {
-        area.set(rect)
-        if (anchor.windowToken == null || !anchor.isShown) return true
-        return try {
-            frame.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            val width = frame.measuredWidth
-            val height = frame.measuredHeight
-            val at = IntArray(2)
-            anchor.getLocationInWindow(at)
-            val right = maxOf(0, anchor.rootView.width - width)
-            val floor = maxOf(at[1], at[1] + anchor.height - height)
-            val x: Int
-            val y: Int
-            if (listing) {
-                // The list grows out of the row it replaces: same right edge, same edge on the highlight's side.
-                x = (rowRight - width).coerceIn(0, right)
-                y = (if (below) rowTop else rowBottom - height).coerceIn(at[1], floor)
-            } else {
-                x = (at[0] + area.centerX() - width / 2).coerceIn(0, right)
-                // Above the highlight; below its handles when there is no room above.
-                below = at[1] + area.top - height < at[1]
-                y = (if (below) at[1] + area.bottom + Ui.dp(context, 28) else at[1] + area.top - height).coerceIn(at[1], floor)
-                rowRight = x + width
-                rowTop = y
-                rowBottom = y + height
-            }
-            val place = Rect(x, y, x + width, y + height)
-            if (popup.isShowing) {
-                if (place == shownAt) return true
-                // A window that moves or resizes while shown is slid there by the system, which looks like a jerk.
-                popup.dismiss()
-            }
-            popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
-            shownAt = place
-            appear()
-            true
-        } catch (e: Exception) {
-            Trace.log("ENGINE", "selection menu not shown ${e.javaClass.simpleName}")
-            false
+    // The first showing: the row fades in and settles to its size.
+    private fun appear(pane: Pane) {
+        pane.card.alpha = 0f
+        pane.card.scaleX = 0.92f
+        pane.card.scaleY = 0.92f
+        pane.card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).setInterpolator(ease()).start()
+    }
+
+    private fun fadeIn(pane: Pane, time: Long) {
+        for (i in 0 until pane.card.childCount) {
+            val child = pane.card.getChildAt(i)
+            child.alpha = 0f
+            child.animate().alpha(1f).setDuration(time).start()
         }
     }
 
-    // Out of sight until the next `show`, which starts from the row again.
-    fun hide() {
-        dismiss()
-        if (listing) row()
-    }
-
-    private fun dismiss() {
-        try {
-            if (popup.isShowing) popup.dismiss()
-        } catch (e: Exception) {
-            Trace.log("ENGINE", "selection menu not closed ${e.javaClass.simpleName}")
+    // The list unrolls from the row, or rolls back into it, its entries fading with it.
+    private fun grow(pane: Pane, from: Float, to: Float, time: Long, after: (() -> Unit)?) {
+        stop()
+        fun step(value: Float) {
+            pane.grown = value
+            pane.card.invalidateOutline()
+            val alpha = ((value - 0.15f) / 0.7f).coerceIn(0f, 1f)
+            for (i in 0 until pane.card.childCount) pane.card.getChildAt(i).alpha = alpha
         }
-    }
-
-    // The list unrolls from the size of the row; the row itself only fades in.
-    private fun appear() {
-        running?.cancel()
-        if (listing && growFromHeight > 0) {
-            card.alpha = 1f
-            grown = 0f
-            running = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 220L
-                interpolator = DecelerateInterpolator(1.6f)
-                addUpdateListener {
-                    grown = it.animatedValue as Float
-                    card.invalidateOutline()
-                }
-                start()
+        step(from)
+        running = ValueAnimator.ofFloat(from, to).apply {
+            duration = time
+            interpolator = ease()
+            addUpdateListener { step(it.animatedValue as Float) }
+            if (after != null) {
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) = after()
+                })
             }
-        } else {
-            grown = 1f
-            card.invalidateOutline()
-            card.alpha = 0f
-            card.animate().alpha(1f).setDuration(120L).start()
+            start()
         }
     }
 
-    private fun row() {
-        listing = false
-        growFromWidth = 0
-        growFromHeight = 0
-        card.removeAllViews()
+    // Fast to leave, long to settle.
+    private fun ease() = PathInterpolator(0.2f, 0f, 0f, 1f)
+
+    private fun row(card: LinearLayout) {
         card.orientation = LinearLayout.HORIZONTAL
         card.addView(entry(null, "Copy", Ui.INK) { onAction(SelectionAction.COPY) })
         card.addView(entry(Icon.SEARCH, "Search", Ui.EMBER) { onAction(SelectionAction.SEARCH) })
         card.addView(entry(null, "Share", Ui.INK) { onAction(SelectionAction.SHARE) })
-        card.addView(entry(Icon.DOTS, null, Ui.INK) { swap(::more) }.apply { contentDescription = "More" })
+        card.addView(entry(Icon.DOTS, null, Ui.INK) { open() }.apply { contentDescription = "More" })
     }
 
-    private fun more() {
-        listing = true
-        growFromWidth = card.width
-        growFromHeight = card.height
-        card.removeAllViews()
+    private fun more(card: LinearLayout, down: Boolean) {
         card.orientation = LinearLayout.VERTICAL
+        val arrow = wide(entry(Icon.BACK, null, Ui.INK) { back() }.apply { contentDescription = "Back" })
+        val line = View(context).apply { setBackgroundColor(Ui.LINE) }
+        val thin = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 1))
+        if (down) {
+            card.addView(arrow)
+            card.addView(line, thin)
+        }
         card.addView(wide(entry(null, "Select all", Ui.INK) {
             onAction(SelectionAction.ALL)
-            swap(::row)
+            back()
         }))
         card.addView(wide(entry(null, "Read aloud", Ui.INK) { onAction(SelectionAction.READ) }))
         card.addView(wide(entry(null, "Search in Shield Mode", Ui.INK) { onAction(SelectionAction.SHIELD) }))
         card.addView(wide(entry(null, "Search in Stealth Mode", Ui.INK) { onAction(SelectionAction.STEALTH) }))
-        card.addView(View(context).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 1)))
-        card.addView(wide(entry(Icon.BACK, null, Ui.INK) { swap(::row) }.apply { contentDescription = "Back" }))
+        if (!down) {
+            card.addView(line, thin)
+            card.addView(arrow)
+        }
     }
 
-    // Closed before its contents change, so the old window never shows the new list cut off.
-    private fun swap(page: () -> Unit) {
-        dismiss()
-        page()
+    private fun open() {
+        if (running?.isRunning == true) return
+        listing = true
         show(Rect(area))
+    }
+
+    private fun back() {
+        val list = pane ?: return
+        if (!list.listing || running?.isRunning == true) return
+        grow(list, 1f, 0f, 220L) {
+            listing = false
+            show(Rect(area))
+        }
     }
 
     private fun wide(view: View) = view.apply {

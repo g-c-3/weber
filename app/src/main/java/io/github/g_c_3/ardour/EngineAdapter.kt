@@ -2831,7 +2831,7 @@ private class SelectionWebView(context: Context, private val appWindow: Boolean,
     }
 
     override fun onDetachedFromWindow() {
-        bar?.hide()
+        bar?.close()
         super.onDetachedFromWindow()
     }
 
