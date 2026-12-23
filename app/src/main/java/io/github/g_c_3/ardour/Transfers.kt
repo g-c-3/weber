@@ -135,6 +135,7 @@ object Transfers {
         t.phase = Phase.RUNNING
         t.note = null
         DownloadService.ensure(app)
+        DownloadService.showPaused(app)
         pool.execute {
             try {
                 transfer(app, t)
@@ -318,6 +319,7 @@ object Transfers {
         t.phase = Phase.PAUSED
         Trace.log("DOWNLOAD", "transfer paused bytes=${t.bytes} total=${t.total}")
         persist(app)
+        DownloadService.showPaused(app)
     }
 
     private fun complete(app: Context, t: T, uri: Uri) {
@@ -355,6 +357,7 @@ object Transfers {
         synchronized(this) { all.remove(t.id) }
         DownloadLog.remove(app, "t${t.id}")
         persist(app)
+        DownloadService.showPaused(app)
         Trace.log("DOWNLOAD", "transfer cancelled")
     }
 

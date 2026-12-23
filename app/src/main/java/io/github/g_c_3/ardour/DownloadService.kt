@@ -15,7 +15,8 @@ import android.os.Looper
 
 // Keeps a download going while the app is in the background (DECISIONS.md 332): a foreground service of the data sync kind with an
 // ongoing notification that shows the progress and a Pause button. It does no downloading itself (`Transfers` does) and stops when
-// none is running. A private transfer shows no name and nothing on the lock screen.
+// none is running; a paused download then keeps an ordinary notification with a Resume button. A private transfer shows no name
+// and nothing on the lock screen.
 class DownloadService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -33,6 +34,7 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_PAUSE) Transfers.pauseAll(this)
+        if (intent?.action == ACTION_RESUME) resumeAll()
         channels(this)
         try {
             startForeground(ID, build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -44,6 +46,16 @@ class DownloadService : Service() {
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_NOT_STICKY
+    }
+
+    // Resume on the paused notification. A private transfer holds its own cookie and never takes the main profile's.
+    private fun resumeAll() {
+        for (t in Transfers.snapshot(this).filter { it.phase == Transfers.Phase.PAUSED }) {
+            val access = EngineAdapter.retryAccess(this, t.url)
+            Transfers.resume(this, t.id, access.first, if (t.priv) null else access.second)
+        }
+        // Nothing left to carry on (a private transfer goes with the app's process): the old note goes too.
+        showPaused(this)
     }
 
     // Android 15 stops this kind of service after six hours in a day: the transfers that can carry on are paused, so the owner
@@ -99,7 +111,41 @@ class DownloadService : Service() {
         private const val CHANNEL = "downloads"
         private const val CHANNEL_DONE = "downloads_done"
         private const val ID = 4201
+        private const val ID_PAUSED = 4202
         private const val ACTION_PAUSE = "io.github.g_c_3.ardour.PAUSE_DOWNLOADS"
+        private const val ACTION_RESUME = "io.github.g_c_3.ardour.RESUME_DOWNLOADS"
+
+        // Posts, updates or removes the notification of the paused transfers; called whenever one pauses, carries on or goes.
+        fun showPaused(context: Context) {
+            try {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                val held = Transfers.snapshot(context).filter { it.phase == Transfers.Phase.PAUSED }
+                if (held.isEmpty()) {
+                    manager.cancel(ID_PAUSED)
+                    return
+                }
+                channels(context)
+                val anyPrivate = held.any { it.priv }
+                val title = if (held.size > 1) "${held.size} downloads" else if (anyPrivate) "Private download" else held[0].name
+                val total = held.sumOf { it.total }
+                val percent = if (total > 0L) (held.sumOf { it.bytes } * 100L / total).toInt().coerceIn(0, 100) else 0
+                val openApp = PendingIntent.getActivity(context, 3, Intent(context, DownloadsActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val resume = PendingIntent.getService(context, 4, Intent(context, DownloadService::class.java).setAction(ACTION_RESUME), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val note = Notification.Builder(context, CHANNEL)
+                    .setSmallIcon(android.R.drawable.ic_media_pause)
+                    .setContentTitle(title)
+                    .setContentText("Paused · $percent%")
+                    .setProgress(100, percent, false)
+                    .setOnlyAlertOnce(true)
+                    .setContentIntent(openApp)
+                    .setVisibility(if (anyPrivate) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PRIVATE)
+                    .addAction(Notification.Action.Builder(Icon.createWithResource(context, android.R.drawable.ic_media_play), "Resume", resume).build())
+                    .build()
+                manager.notify(ID_PAUSED, note)
+            } catch (e: Exception) {
+                Trace.log("DOWNLOAD", "paused note failed ${e.javaClass.simpleName}")
+            }
+        }
 
         // Called when a transfer starts or resumes, from the screen the owner tapped on.
         fun ensure(context: Context) {
