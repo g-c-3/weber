@@ -362,9 +362,9 @@ class DownloadsActivity : Activity() {
     private fun meta(item: Downloads.Item): String = when (item.state) {
         Downloads.State.DONE -> listOf(
             Downloads.sizeText(if (item.total > 0L) item.total else item.bytes),
-            item.host.ifEmpty { "made by the page" },
+            item.host.ifEmpty { null },
             ago(item.whenMs),
-        ).joinToString(" · ")
+        ).filterNotNull().joinToString(" · ")
         Downloads.State.RUNNING -> when {
             item.bytes <= 0L -> "Starting"
             item.total > 0L -> "Downloading · ${Downloads.sizeText(item.bytes)} of ${Downloads.sizeText(item.total)}" + if (item.transfer && !item.canPause) " · cannot be paused" else ""
@@ -374,7 +374,7 @@ class DownloadsActivity : Activity() {
             if (item.total > 0L) "Paused · ${Downloads.sizeText(item.bytes)} of ${Downloads.sizeText(item.total)}" else "Paused · ${Downloads.sizeText(item.bytes)}",
             item.note,
         ).joinToString(" · ")
-        Downloads.State.MOVED -> listOf("Moved from Downloads", item.host.ifEmpty { "made by the page" }, ago(item.whenMs)).joinToString(" · ")
+        Downloads.State.MOVED -> listOfNotNull("Moved from Downloads", item.host.ifEmpty { null }, ago(item.whenMs)).joinToString(" · ")
         else -> item.note ?: ""
     }
 

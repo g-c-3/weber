@@ -93,6 +93,8 @@ object Downloads {
     ) {
         val key: String get() = (if (transfer) "t" else if (system) "s" else "m") + id
 
+        fun from(source: String) = Item(system, id, name, state, bytes, total, source, whenMs, mime, url, note, again, transfer, canPause, priv)
+
         // Not finished: running, waiting for the system or paused.
         val live: Boolean get() = state == State.RUNNING || state == State.WAITING || state == State.PAUSED
         val extension: String get() = name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..4 } ?: "FILE"
@@ -176,9 +178,11 @@ object Downloads {
         val merged = ArrayList<Item>()
         val live = HashSet<String>()
         var moved = 0
-        for (item in items) {
-            live.add(item.key)
-            val rec = byKey[item.key]
+        for (found in items) {
+            live.add(found.key)
+            val rec = byKey[found.key]
+            // The system's own file list holds no address: where a finished file came from is in the private list.
+            val item = if (rec != null && found.host.isEmpty()) found.from(sourceOf(rec.url)) else found
             if (item.state == State.DONE) {
                 if (!exists(context, item)) {
                     merged.add(movedItem(item.key, item.name, if (item.total > 0L) item.total else item.bytes, item.host, item.whenMs, item.mime, rec))
@@ -193,7 +197,7 @@ object Downloads {
         }
         for (rec in recs) {
             if (rec.finished && rec.key !in live) {
-                merged.add(movedItem(rec.key, rec.name, rec.size, hostOf(rec.url), rec.whenMs, rec.mime, rec))
+                merged.add(movedItem(rec.key, rec.name, rec.size, sourceOf(rec.url), rec.whenMs, rec.mime, rec))
                 moved++
             }
         }
@@ -204,7 +208,8 @@ object Downloads {
         return shown
     }
 
-    private fun hostOf(url: String?): String = try { Uri.parse(url ?: "").host.orEmpty() } catch (e: Exception) { "" }
+    // A recorded save without an address was made by the page itself (304). A file with no record says nothing about its origin.
+    private fun sourceOf(url: String?): String = if (url == null) "made by the page" else try { Uri.parse(url).host.orEmpty() } catch (e: Exception) { "" }
 
     private fun movedItem(key: String, name: String, size: Long, host: String, whenMs: Long, mime: String?, rec: DownloadLog.Rec?): Item {
         val url = rec?.url
