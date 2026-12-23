@@ -208,7 +208,7 @@ object Transfers {
                     t.bytes = 0L
                     continue
                 }
-                Trace.log("DOWNLOAD", "transfer answer code=$code start=$start total=${t.total} pause=${t.canPause}")
+                Trace.log("DOWNLOAD", "transfer answer code=$code start=$start total=${t.total} pause=${t.canPause} disposition=${FileNames.shape(c.getHeaderField("Content-Disposition"))}")
                 copy(app, t, c, uri, start)
                 return
             } catch (e: IOException) {

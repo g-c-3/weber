@@ -399,7 +399,8 @@ object Downloads {
 
     private fun fileName(o: Offer): String {
         val clean = (o.suggested ?: "").substringAfterLast('/').substringAfterLast('\\').replace(Regex("[\\u0000-\\u001f<>:\"|?*]"), "_").trim().trimStart('.')
-        return clean.ifEmpty { "download" }.take(120)
+        val ext = clean.substringAfterLast('.', "").let { if (it.isEmpty() || it.length > 8) "" else ".$it" }
+        return if (clean.length <= 120) clean.ifEmpty { "download" } else clean.take(120 - ext.length) + ext
     }
 
     private fun mimeOf(o: Offer): String = o.mime?.takeIf { it.isNotBlank() } ?: "application/octet-stream"

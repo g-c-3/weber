@@ -1285,9 +1285,10 @@ object EngineAdapter {
             if (!live(view)) return@setDownloadListener
             val address = url ?: return@setDownloadListener
             val cookie = cookieFor(profileName, address)
-            val suggested = try { URLUtil.guessFileName(address, disposition, mime) } catch (e: Exception) { null }
-            val offer = Downloads.Offer(address, agent, suggested, mime, length, cookie)
-            Trace.log("DOWNLOAD", "offered scheme=${offer.scheme} host=${offer.host} mime=${mime ?: "-"} length=$length cookie=${cookie != null}")
+            val guess = try { URLUtil.guessFileName(address, disposition, mime) } catch (e: Exception) { null }
+            val suggested = FileNames.fromHeader(disposition)?.let { FileNames.withExtension(it, guess) } ?: guess
+            val offer = Downloads.Offer(address, agent, suggested, FileNames.typeFor(suggested, mime), length, cookie)
+            Trace.log("DOWNLOAD", "offered scheme=${offer.scheme} host=${offer.host} mime=${mime ?: "-"} length=$length cookie=${cookie != null} disposition=${FileNames.shape(disposition)}")
             listener.onDownload(offer)
         }
         // A long press on a picture offers to save it (DECISIONS.md 321). Not in an app window: it saves nothing (302).
