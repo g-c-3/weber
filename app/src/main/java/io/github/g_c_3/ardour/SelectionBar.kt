@@ -39,6 +39,10 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
 
         // How far the list has grown from the row's size (0) to its own (1).
         var grown = 1f
+
+        // Where the row lies inside this card: the list grows from exactly there and shrinks back to it.
+        var rowX = 0
+        var rowY = 0
     }
 
     private var pane: Pane? = null
@@ -48,7 +52,6 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
     // Where the row is: the list grows out of it and shrinks back into it.
     private var listing = false
     private var below = false
-    private var downward = false
     private var rowRight = 0
     private var rowTop = 0
     private var rowBottom = 0
@@ -150,12 +153,15 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
             more(pane.card, down)
             pane.frame.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         }
-        downward = down
         val width = pane.frame.measuredWidth
         val height = pane.frame.measuredHeight
         val x = (rowRight - width).coerceIn(0, maxOf(0, anchor.rootView.width - width))
         val y = (if (down) rowTop else rowBottom - height).coerceIn(at[1], maxOf(at[1], at[1] + anchor.height - height))
         pane.place = Rect(x, y, x + width, y + height)
+        // Near a screen edge the list cannot share the row's right edge, so the row's place is worked out, not assumed.
+        val edge = Ui.dp(context, 8)
+        pane.rowX = (rowRight - rowWidth - edge) - (x + edge)
+        pane.rowY = (rowTop + edge) - (y + edge)
         return pane
     }
 
@@ -174,16 +180,16 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         card.clipToOutline = true
         card.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                var width = view.width
-                var height = view.height
-                if (pane.grown < 1f) {
-                    val fromWidth = minOf(rowWidth, width)
-                    val fromHeight = minOf(rowHeight, height)
-                    width = fromWidth + ((width - fromWidth) * pane.grown).toInt()
-                    height = fromHeight + ((height - fromHeight) * pane.grown).toInt()
+                if (pane.grown >= 1f) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
+                    return
                 }
-                val top = if (downward) 0 else view.height - height
-                outline.setRoundRect(view.width - width, top, view.width, top + height, radius)
+                val width = minOf(rowWidth, view.width)
+                val height = minOf(rowHeight, view.height)
+                val x = pane.rowX.coerceIn(0, view.width - width)
+                val y = pane.rowY.coerceIn(0, view.height - height)
+                fun between(from: Int, to: Int) = from + ((to - from) * pane.grown).toInt()
+                outline.setRoundRect(between(x, 0), between(y, 0), between(x + width, view.width), between(y + height, view.height), radius)
             }
         }
         val edge = Ui.dp(context, 8)
@@ -224,7 +230,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         step(from)
         running = ValueAnimator.ofFloat(from, to).apply {
             duration = time
-            interpolator = ease()
+            interpolator = if (to > from) ease() else PathInterpolator(0.4f, 0f, 0.2f, 1f)
             addUpdateListener { step(it.animatedValue as Float) }
             if (after != null) {
                 addListener(object : AnimatorListenerAdapter() {
@@ -277,7 +283,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
     private fun back() {
         val list = pane ?: return
         if (!list.listing || running?.isRunning == true) return
-        grow(list, 1f, 0f, 220L) {
+        grow(list, 1f, 0f, 200L) {
             listing = false
             show(Rect(area))
         }
