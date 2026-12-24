@@ -24,8 +24,8 @@ object HomeShortcut {
     const val MIN_ICON = 96
 
     // A logo's longest side against the launcher's visible window (DECISIONS.md 337; measured on a home screen: an icon the
-    // owner judged right had 0.53, the pinned ones judged zoomed 0.66 to 0.96).
-    private const val ART = 0.6f
+    // owner judged right had 0.53, the pinned ones judged zoomed 0.66 to 0.96; 0.6 was then judged a little small).
+    private const val ART = 0.68f
 
     fun supported(context: Context): Boolean = try {
         context.getSystemService(ShortcutManager::class.java)?.isRequestPinShortcutSupported == true
@@ -63,6 +63,7 @@ object HomeShortcut {
         if (favicon != null && favicon.width >= MIN_ICON && favicon.height >= MIN_ICON) {
             Icon.createWithAdaptiveBitmap(tile(favicon))
         } else {
+            Trace.log("ICON", "no icon of $MIN_ICON px, Ardour's own used")
             val dark = Prefs.get(context, Prefs.ICON_APPLIED, true)
             Icon.createWithResource(context, if (dark) R.mipmap.ic_launcher else R.mipmap.ic_launcher_light)
         }

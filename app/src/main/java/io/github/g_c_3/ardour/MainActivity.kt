@@ -1503,7 +1503,7 @@ class MainActivity : Activity() {
             title = "Add to home screen",
             body = "A shortcut opens the page in Ardour. An app opens it full screen, with no address bar or tabs, in a window of its own.",
             confirm = "App",
-            choices = listOf(Choice("Keep separate from browser", "Its own cookies, not shared with the browser. Your sign-in is copied once; you may need to sign in again.", false)),
+            choices = listOf(Choice("Keep separate from browser", "Its own cookies, not shared with the browser. Your sign-in is copied once; you may need to sign in again.", true)),
             cancelLabel = "Shortcut",
             onCancelTap = { pinPage(PIN_SHORTCUT, sheet.fieldText) },
             field = title.take(40),
@@ -1525,6 +1525,7 @@ class MainActivity : Activity() {
         val small = EngineAdapter.pageIcon()
         val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
         // Choosing App looks for the large icon whatever the Settings switch says (DECISIONS.md 298).
+        Trace.log("ICON", "pin kind=$kind page icon=${small?.width ?: 0}px enough=$enough")
         if (enough || !(Prefs.get(this, Prefs.PIN_SHARP, false) || kind != PIN_SHORTCUT) || !url.startsWith("https://")) {
             pinNow(url, title, small, kind)
             return
@@ -1537,6 +1538,7 @@ class MainActivity : Activity() {
         val finish = { picture: Bitmap? ->
             if (pinWaiting && mine == pinToken) {
                 pinWaiting = false
+                Trace.log("ICON", "pin larger icon=${picture?.width ?: 0}px")
                 pinNow(url, title, picture ?: small, kind)
             }
         }

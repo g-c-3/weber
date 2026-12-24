@@ -102,7 +102,7 @@ class AppActivity : Activity() {
     // The page view, under the pull layer's hint and bar; `history` is the back list of the view it replaces.
     private fun buildPage(history: Bundle?) {
         val layout = pull ?: return
-        val view = EngineAdapter.createAppView(this, listener, address, ownProfile, WebApps.darker(this, appId)) { engineLost() }
+        val view = EngineAdapter.createAppView(this, listener, address, ownProfile, WebApps.darker(this, appId), WebApps.desktop(this, appId)) { engineLost() }
         page = view
         layout.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (history == null || !EngineAdapter.appRestore(view, history)) EngineAdapter.appLoad(view, address)
@@ -157,6 +157,16 @@ class AppActivity : Activity() {
             Trace.log("APP", "pull darker=$on")
             WebApps.setDarker(this@AppActivity, appId, on)
             restyleIfNeeded()
+        }
+
+        override fun desktopNow() = WebApps.desktop(this@AppActivity, appId)
+
+        override fun desktop(on: Boolean) {
+            val view = page ?: return
+            Trace.log("APP", "pull desktop=$on")
+            WebApps.setDesktop(this@AppActivity, appId, on)
+            pull?.reloadStart()
+            EngineAdapter.appSetDesktop(view, on)
         }
 
         override fun reload() {

@@ -45,6 +45,10 @@ object WebApps {
 
     fun setDarker(context: Context, id: String, on: Boolean) = looks(context).edit().putBoolean("$id.darker", on).apply()
 
+    fun desktop(context: Context, id: String): Boolean = looks(context).getBoolean("$id.desktop", false)
+
+    fun setDesktop(context: Context, id: String, on: Boolean) = looks(context).edit().putBoolean("$id.desktop", on).apply()
+
     // Whether the app's controls were shown and closed once (DECISIONS.md 336).
     fun introduced(context: Context, id: String): Boolean = looks(context).getBoolean("$id.intro", false)
 
@@ -98,7 +102,7 @@ object WebApps {
             if (now - (part[2].toLongOrNull() ?: 0L) < GRACE_MS) continue
             if (part[0] == "1" && !EngineAdapter.deleteAppProfile(AppActivity.PROFILE_PREFIX + id)) continue
             prefs.edit().remove(id).apply()
-            looks(context).edit().remove("$id.theme").remove("$id.darker").remove("$id.intro").apply()
+            looks(context).edit().remove("$id.theme").remove("$id.darker").remove("$id.intro").remove("$id.desktop").apply()
             iconFile(context, id).delete()
             forgotten++
         }

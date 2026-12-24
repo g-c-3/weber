@@ -190,7 +190,12 @@ object EngineAdapter {
     private var httpErrorsLogged = 0
     private var resourcesLogged = 0
     private var userNavAt = 0L
-    private var desktopViewportScript: ScriptHandler? = null
+    // One per page view: a single shared handle removed the script from one tab when another was set (NOTES 114).
+    private val desktopScripts = java.util.WeakHashMap<WebView, ScriptHandler>()
+    // An app window's own Desktop switch (DECISIONS.md 338); other views follow `desktopSite`.
+    private val appDesktop = java.util.WeakHashMap<WebView, Boolean>()
+
+    private fun desktopFor(view: WebView): Boolean = appDesktop[view] ?: desktopSite
 
     // The element hiding script of each live view (DECISIONS.md 199), kept so it can be replaced when a site choice changes.
     private val hidingScripts = java.util.WeakHashMap<WebView, List<ScriptHandler>>()
@@ -1172,7 +1177,7 @@ object EngineAdapter {
         applyDesktop(view)
         // The fit scale follows the view's width (first layout, rotation); it applies to the next page loaded.
         view.addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (desktopSite && right - left != oldRight - oldLeft && v is WebView) v.setInitialScale(desktopFitPercent(v))
+            if (v is WebView && desktopFor(v) && right - left != oldRight - oldLeft) v.setInitialScale(desktopFitPercent(v))
         }
         view.setBackgroundColor(Ui.PAPER)
         view.webChromeClient = object : WebChromeClient() {
@@ -1582,10 +1587,12 @@ object EngineAdapter {
     // App windows (DECISIONS.md 297). The view is built for an AppActivity: not in the tab list, nothing recorded by the app, in the
     // profile `profile` when given (a separate cookie jar), else in the browser's own. `home` is the app's address; `lost` runs when
     // the renderer ends. The other app calls take the view this returns.
-    fun createAppView(context: Context, listener: PageListener, home: String, profile: String?, darker: Boolean? = null, lost: () -> Unit): View {
+    fun createAppView(context: Context, listener: PageListener, home: String, profile: String?, darker: Boolean? = null, desktop: Boolean = false, lost: () -> Unit): View {
         appContext = context.applicationContext
         val view = makeView(context, listener, false, profile, true, darker)
         appViews.add(view)
+        appDesktop[view] = desktop
+        applyDesktop(view)
         Uri.parse(home).host?.let { appHomes[view] = SiteRules.key(it) }
         appLost[view] = lost
         Trace.log("APP", "view built profile=${profile ?: "browser"}")
@@ -1593,7 +1600,22 @@ object EngineAdapter {
     }
 
     fun appLoad(view: View, address: String) {
-        (view as? WebView)?.let { startLoad(it, address) }
+        (view as? WebView)?.let { startLoad(it, if (desktopFor(it)) desktopAddress(address) else address) }
+    }
+
+    // The app window's Desktop switch (DECISIONS.md 338): the open page is loaded again for the other kind of device, the same
+    // way as the browser's switch.
+    fun appSetDesktop(view: View, on: Boolean) {
+        val v = view as? WebView ?: return
+        appDesktop[v] = on
+        v.stopLoading()
+        applyDesktop(v)
+        val address = v.url?.let { fetchAgain(it, if (on) desktopAddress(it) else it) }
+        v.setInitialScale(if (on) desktopFitPercent(v) else 0)
+        v.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        bypassCache = true
+        Trace.log("APP", "desktop=$on load")
+        if (address != null) startLoad(v, address) else v.reload()
     }
 
     // The back list of an app view about to be built again (DECISIONS.md 327).
@@ -1634,6 +1656,8 @@ object EngineAdapter {
         appViews.remove(v)
         appHomes.remove(v)
         appLost.remove(v)
+        appDesktop.remove(v)
+        desktopScripts.remove(v)
         (v.parent as? ViewGroup)?.removeView(v)
         v.destroy()
     }
@@ -1921,24 +1945,24 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         applyPrivacySignal(view)
         applyBridge(view)
         val base = defaultAgent?.let { if (reduce) reducedAgent(it) else it }
+        val desktop = desktopFor(view)
         view.settings.apply {
-            userAgentString = if (desktopSite && base != null) desktopAgent(base) else base
+            userAgentString = if (desktop && base != null) desktopAgent(base) else base
         }
-        desktopViewportScript?.remove()
-        desktopViewportScript = null
-        if (desktopSite && !Prefs.get(view.context, Prefs.DIAG_NO_DESKTOP_SCRIPT) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        desktopScripts.remove(view)?.remove()
+        if (desktop && !Prefs.get(view.context, Prefs.DIAG_NO_DESKTOP_SCRIPT) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try {
-                desktopViewportScript = WebViewCompat.addDocumentStartJavaScript(view, DESKTOP_VIEWPORT_JS, setOf("*"))
+                desktopScripts[view] = WebViewCompat.addDocumentStartJavaScript(view, DESKTOP_VIEWPORT_JS, setOf("*"))
             } catch (_: IllegalArgumentException) {
                 // The origin rule was refused; pages keep their own viewport.
                 Trace.log("ENGINE", "desktop viewport script refused")
             }
         }
-        Trace.log("ENGINE", "applied desktop=$desktopSite script=${desktopViewportScript != null} agent=${view.settings.userAgentString}")
+        Trace.log("ENGINE", "applied desktop=$desktop script=${desktopScripts[view] != null} agent=${view.settings.userAgentString}")
         val original = defaultMetadata ?: return
         try {
             val shown = if (reduce) reducedMetadata(original) else original
-            WebSettingsCompat.setUserAgentMetadata(view.settings, if (desktopSite) desktopMetadata(shown) else shown)
+            WebSettingsCompat.setUserAgentMetadata(view.settings, if (desktop) desktopMetadata(shown) else shown)
         } catch (e: Exception) {
             // Hints stay as they were; the user-agent string still changed.
             Trace.log("ENGINE", "client hints not changed: ${e.javaClass.simpleName}")

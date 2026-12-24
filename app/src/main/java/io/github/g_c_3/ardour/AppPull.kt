@@ -24,6 +24,8 @@ class AppPullLayout(
         fun darkerNow(): Boolean
         fun theme(key: String)
         fun darker(on: Boolean)
+        fun desktopNow(): Boolean
+        fun desktop(on: Boolean)
         fun reload()
         fun introClosed()
     }
@@ -47,12 +49,12 @@ class AppPullLayout(
     // The bar shown unasked on an app's first opening also says how to find it again (DECISIONS.md 336).
     private var intro = false
 
-    // Reload shows it ran (DECISIONS.md 331): the button reads "Reloading…" and a thin line runs along the top of the page, for
+    // Reload shows it ran (DECISIONS.md 331): the button's arrow turns and a thin line runs along the top of the page, for
     // at least half a second and until the page has loaded (or 20 s at most).
     private var reloading = false
     private var reloadStarted = 0L
     private var reloadToken = 0
-    private var reloadButton: TextView? = null
+    private var reloadButton: PullButton? = null
     private val line = View(context).apply {
         visibility = View.GONE
         pivotX = 0f
@@ -94,10 +96,7 @@ class AppPullLayout(
     }
 
     private fun paintReload() {
-        reloadButton?.apply {
-            text = if (reloading) "Reloading…" else "Reload"
-            setTextColor(if (reloading) Ui.EMBER else Ui.INK)
-        }
+        reloadButton?.spinning = reloading
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
@@ -225,7 +224,7 @@ class AppPullLayout(
             setPadding(Ui.dp(context, 4), 0, 0, Ui.dp(context, 10))
         })
         addView(themeRow())
-        addView(darkerRow())
+        addView(switchRow())
     }
 
     private fun addIntro(card: LinearLayout) {
@@ -268,46 +267,41 @@ class AppPullLayout(
         }
     }
 
-    // One line: the Darker pages switch, then Reload and Close. Close shuts the bar, not the app (DECISIONS.md 329).
-    private fun darkerRow(): View = LinearLayout(context).apply {
+    // One line: the Darker pages and Desktop switches, then Reload and Close as symbols (DECISIONS.md 338). Close shuts the bar,
+    // not the app (329).
+    private fun switchRow(): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(Ui.dp(context, 4), Ui.dp(context, 14), 0, 0)
-        addView(darkerSwitch(), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        val reload = smallButton("Reload") {
-            if (!reloading) actions.reload()
-        }
-        reload.minWidth = Ui.dp(context, 92)
+        setPadding(0, Ui.dp(context, 14), 0, 0)
+        addView(namedSwitch("Darker pages", actions.darkerNow()) { actions.darker(it) }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(namedSwitch("Desktop", actions.desktopNow()) { actions.desktop(it) }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val reload = PullButton(context, PullButton.Mark.RELOAD) { if (!reloading) actions.reload() }
         reloadButton = reload
         paintReload()
-        addView(reload)
-        addView(smallButton("Close") { dismiss() }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(context, 8) })
+        val side = Ui.dp(context, 44)
+        addView(reload, LinearLayout.LayoutParams(side, side))
+        addView(PullButton(context, PullButton.Mark.CLOSE) { dismiss() }, LinearLayout.LayoutParams(side, side).apply { marginStart = Ui.dp(context, 8) })
     }
 
-    private fun darkerSwitch(): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        val switch = ToggleSwitch(context, actions.darkerNow())
-        val label = TextView(context).apply {
-            text = "Darker pages"
-            textSize = 15f
+    // The name over its switch; a tap on either turns it.
+    private fun namedSwitch(name: String, on: Boolean, turned: (Boolean) -> Unit): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        val switch = ToggleSwitch(context, on)
+        addView(TextView(context).apply {
+            text = name
+            textSize = 13f
             maxLines = 1
             setTextColor(Ui.INK)
-        }
-        addView(label)
-        addView(switch, LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 22)).apply { marginStart = Ui.dp(context, 10) })
+        })
+        addView(switch, LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 22)).apply { topMargin = Ui.dp(context, 6) })
+        contentDescription = name
         isClickable = true
         isFocusable = true
         setOnClickListener {
             switch.on = !switch.on
-            actions.darker(switch.on)
+            turned(switch.on)
         }
-    }
-
-    private fun smallButton(name: String, tap: () -> Unit): TextView = Ui.secondaryButton(context, name).apply {
-        textSize = 14f
-        setPadding(Ui.dp(context, 14), Ui.dp(context, 9), Ui.dp(context, 14), Ui.dp(context, 9))
-        setOnClickListener { tap() }
     }
 
     private companion object {
