@@ -2173,7 +2173,10 @@ class MainActivity : Activity() {
         val at = IntArray(2)
         pageArea.getLocationInWindow(at)
         val content = findViewById<ViewGroup>(android.R.id.content)
-        content.addView(ShredView(this, at[1]) { content.removeView(it) }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Both places in the window: the content area starts below the status bar strip (DECISIONS.md 314, 336).
+        val origin = IntArray(2)
+        content.getLocationInWindow(origin)
+        content.addView(ShredView(this, at[1] - origin[1]) { content.removeView(it) }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     // Long press on the shield (DECISIONS.md 151): cleans the open page's site at once, Shield Mode on or off, with no

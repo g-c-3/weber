@@ -25,6 +25,7 @@ class AppPullLayout(
         fun theme(key: String)
         fun darker(on: Boolean)
         fun reload()
+        fun introClosed()
     }
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -39,6 +40,12 @@ class AppPullLayout(
     private var bar: FrameLayout? = null
 
     val barOpen: Boolean get() = bar != null
+
+    // How much the shade over the page darkens it now, 0 to 1: the bar colour is read through it.
+    val dim: Float get() = (bar?.alpha ?: 0f) * SHADE / 255f
+
+    // The bar shown unasked on an app's first opening also says how to find it again (DECISIONS.md 336).
+    private var intro = false
 
     // Reload shows it ran (DECISIONS.md 331): the button reads "Reloading…" and a thin line runs along the top of the page, for
     // at least half a second and until the page has loaded (or 20 s at most).
@@ -166,11 +173,12 @@ class AppPullLayout(
     }
 
     // The bar over a light shade; a tap on the shade closes it.
-    fun openBar() {
+    fun openBar(first: Boolean = false) {
         if (bar != null) return
-        Trace.log("APP", "pull bar open")
+        intro = first
+        Trace.log("APP", "pull bar open first=$first")
         val shade = FrameLayout(context).apply {
-            setBackgroundColor(0x40000000)
+            setBackgroundColor(SHADE shl 24)
             isClickable = true
             setOnClickListener { dismiss() }
         }
@@ -197,6 +205,10 @@ class AppPullLayout(
     fun dismiss() {
         val shade = bar ?: return
         bar = null
+        if (intro) {
+            intro = false
+            actions.introClosed()
+        }
         shade.setOnClickListener(null)
         shade.animate().alpha(0f).setDuration(200).withEndAction { removeView(shade) }.start()
     }
@@ -205,6 +217,7 @@ class AppPullLayout(
         isClickable = true
         elevation = Ui.dp(context, 8).toFloat()
         setPadding(Ui.dp(context, 14), Ui.dp(context, 14), Ui.dp(context, 14), Ui.dp(context, 14))
+        if (intro) addIntro(this)
         addView(TextView(context).apply {
             text = "For this app only"
             textSize = 12f
@@ -213,6 +226,22 @@ class AppPullLayout(
         })
         addView(themeRow())
         addView(darkerRow())
+    }
+
+    private fun addIntro(card: LinearLayout) {
+        card.addView(TextView(context).apply {
+            text = "Your app controls"
+            textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Ui.INK)
+            setPadding(Ui.dp(context, 4), 0, Ui.dp(context, 4), Ui.dp(context, 4))
+        })
+        card.addView(TextView(context).apply {
+            text = "They stay out of sight. To bring them back, start at the top of the page, pull down slowly about a third of the screen, then let go."
+            textSize = 13f
+            setTextColor(Ui.INK)
+            setPadding(Ui.dp(context, 4), 0, Ui.dp(context, 4), Ui.dp(context, 12))
+        })
     }
 
     private fun themeRow(): View = LinearLayout(context).apply {
@@ -284,5 +313,6 @@ class AppPullLayout(
     private companion object {
         // A quick flick is a scroll: the pull counts only after the finger has been down this long.
         const val HOLD_MS = 250L
+        const val SHADE = 0x40
     }
 }

@@ -139,7 +139,6 @@ class AppActivity : Activity() {
         val history = EngineAdapter.appSave(old)
         EngineAdapter.appDestroy(old)
         page = null
-        coloured = false
         buildPage(history)
     }
 
@@ -165,6 +164,20 @@ class AppActivity : Activity() {
             pull?.reloadStart()
             EngineAdapter.appReload(view)
         }
+
+        override fun introClosed() {
+            WebApps.setIntroduced(this@AppActivity, appId)
+            // The page is bare again once the shade has faded: its top is read for the bars.
+            handler.postDelayed({ readColour() }, 300)
+        }
+    }
+
+    // On an app's first opening the controls show once by themselves (DECISIONS.md 336).
+    private fun introduce() {
+        if (WebApps.introduced(this, appId)) return
+        handler.postDelayed({
+            if (message == null && fullscreen == null && !WebApps.introduced(this, appId)) pull?.openBar(true)
+        }, 700)
     }
 
     private val listener = object : PageListener {
@@ -187,6 +200,7 @@ class AppActivity : Activity() {
                 pull?.reloadEnd()
                 endSplash()
                 readColour()
+                introduce()
                 // A page that sets its colour after it loaded (a single-page site) is read again once.
                 handler.postDelayed({ readColour() }, 1200)
             }
@@ -199,6 +213,7 @@ class AppActivity : Activity() {
         override fun onCommitVisible() {
             endSplash()
             readColour()
+            introduce()
         }
 
         override fun onChooseFile(picker: Intent, done: (Int, Intent?) -> Unit): Boolean {
@@ -306,25 +321,35 @@ class AppActivity : Activity() {
         message = null
     }
 
-    private var coloured = false
-
-    // The bars take the page's own theme colour; a page without one keeps the app's colour (DECISIONS.md 297).
+    // The bars take the page's own theme colour (DECISIONS.md 297). Darker pages changes what is drawn but not that colour, and
+    // some pages name none: then the top of the page is read from the screen (DECISIONS.md 336).
     private fun readColour() {
         val view = page ?: return
-        EngineAdapter.appThemeColor(view) { found ->
-            if (found != null) {
-                val colour = found or (0xFF shl 24)
-                if (colour != barColor) {
-                    Trace.log("APP", "bar colour from page, light=${Color.luminance(colour) > 0.5f}")
-                    applyBarColor(colour)
-                }
-                if (WebApps.colour(this, appId) != colour) WebApps.setColour(this, appId, colour)
-                coloured = true
-            } else if (!coloured) {
-                coloured = true
-                Trace.log("APP", "page has no theme colour")
-            }
+        if (builtDarker) {
+            readFromScreen()
+            return
         }
+        EngineAdapter.appThemeColor(view) { found ->
+            if (found != null) takeColour(found or (0xFF shl 24), "page") else readFromScreen()
+        }
+    }
+
+    // After a short wait, so that the launch screen has faded and the page is drawn.
+    private fun readFromScreen() {
+        handler.postDelayed({
+            val view = page
+            if (view != null && splash == null && message == null && fullscreen == null && !view.canScrollVertically(-1)) {
+                BarColour.read(window, view, handler, pull?.dim ?: 0f) { takeColour(it, "screen") }
+            }
+        }, 400)
+    }
+
+    private fun takeColour(colour: Int, from: String) {
+        if (colour != barColor) {
+            Trace.log("APP", "bar colour from $from, light=${Color.luminance(colour) > 0.5f}")
+            applyBarColor(colour)
+        }
+        if (WebApps.colour(this, appId) != colour) WebApps.setColour(this, appId, colour)
     }
 
     @Suppress("DEPRECATION")

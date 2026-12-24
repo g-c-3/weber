@@ -32,20 +32,23 @@ object WebApps {
         store(context).edit().putString(id, "${part[0]}|${part[1]}|${part[2]}|$colour").apply()
     }
 
-    // An app's own Theme and Darker pages (DECISIONS.md 328), kept apart from the records; none until changed in its bar.
+    // An app's own Theme and Darker pages (DECISIONS.md 328, 336), kept apart from the records: Light and off until changed in
+    // its bar.
     private fun looks(context: Context) = context.applicationContext.getSharedPreferences("webapps_look", Context.MODE_PRIVATE)
 
     fun theme(context: Context, id: String): String =
-        looks(context).getString("$id.theme", null) ?: Prefs.getString(context, Prefs.THEME, Prefs.THEME_SYSTEM)
+        looks(context).getString("$id.theme", null) ?: Prefs.THEME_LIGHT
 
     fun setTheme(context: Context, id: String, key: String) = looks(context).edit().putString("$id.theme", key).apply()
 
-    fun darker(context: Context, id: String): Boolean {
-        val own = looks(context)
-        return if (own.contains("$id.darker")) own.getBoolean("$id.darker", false) else Prefs.get(context, Prefs.DARK_PAGES, false)
-    }
+    fun darker(context: Context, id: String): Boolean = looks(context).getBoolean("$id.darker", false)
 
     fun setDarker(context: Context, id: String, on: Boolean) = looks(context).edit().putBoolean("$id.darker", on).apply()
+
+    // Whether the app's controls were shown and closed once (DECISIONS.md 336).
+    fun introduced(context: Context, id: String): Boolean = looks(context).getBoolean("$id.intro", false)
+
+    fun setIntroduced(context: Context, id: String) = looks(context).edit().putBoolean("$id.intro", true).apply()
 
     private fun iconFile(context: Context, id: String) = File(File(context.filesDir, "apps"), "$id.png")
 
@@ -95,7 +98,7 @@ object WebApps {
             if (now - (part[2].toLongOrNull() ?: 0L) < GRACE_MS) continue
             if (part[0] == "1" && !EngineAdapter.deleteAppProfile(AppActivity.PROFILE_PREFIX + id)) continue
             prefs.edit().remove(id).apply()
-            looks(context).edit().remove("$id.theme").remove("$id.darker").apply()
+            looks(context).edit().remove("$id.theme").remove("$id.darker").remove("$id.intro").apply()
             iconFile(context, id).delete()
             forgotten++
         }
