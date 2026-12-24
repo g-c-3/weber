@@ -56,6 +56,21 @@ object HomeShortcut {
         false
     }
 
+    // The name offered for a pin (DECISIONS.md 339): of a title in parts ("Inbox - address - Site"), the last part that
+    // names the site; else, when a part holds an e-mail address, the last part without one; else the title as it is.
+    fun shortName(title: String, host: String): String {
+        val parts = title.split(Regex("\\s+[-–—|·•]\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size < 2) return title
+        val names = host.lowercase().removePrefix("www.").split('.').dropLast(1).filter { it.length >= 3 }
+        val site = parts.lastOrNull { part ->
+            val key = part.lowercase().filter { it.isLetterOrDigit() }
+            '@' !in part && key.length >= 3 && names.any { key.contains(it) || it.contains(key) }
+        }
+        if (site != null) return site
+        if (parts.none { '@' in it }) return title
+        return parts.lastOrNull { '@' !in it } ?: title
+    }
+
     // The app made for this address: the id of its shortcut, its record and its own cookie profile (DECISIONS.md 299).
     fun appId(url: String): String = Integer.toHexString(url.hashCode())
 

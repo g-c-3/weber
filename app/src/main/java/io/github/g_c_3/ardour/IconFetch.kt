@@ -56,6 +56,10 @@ object IconFetch {
             links.add(Cand(o.optString("h"), size).takeIf { usable(it, o.optString("t")) } ?: continue)
         }
         val manifest = page.optString("m", "")
+        // What the page names, without addresses: it says why none was large enough (DECISIONS.md 339).
+        val named = (0 until minOf(tags.length(), 8)).mapNotNull { tags.optJSONObject(it) }
+            .joinToString(";") { "${it.optString("r").take(30)}/${it.optString("s").take(20)}/${it.optString("t").take(20)}" }
+        Trace.log("ICON", "named count=${tags.length()} manifest=${manifest.isNotEmpty()} $named")
         var manifestUsed = false
         if (manifest.startsWith("https://")) {
             val body = get(manifest, MAX_MANIFEST)

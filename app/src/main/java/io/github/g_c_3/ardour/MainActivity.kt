@@ -1498,7 +1498,8 @@ class MainActivity : Activity() {
     // of its own. The name is the page's title, changeable. The switch gives the app its own cookies; it matters only for an app.
     private fun askPin() {
         if (sheet.showing) return
-        val title = EngineAdapter.pageTitle()?.trim().orEmpty().ifEmpty { siteHost()?.removePrefix("www.").orEmpty() }
+        val title = HomeShortcut.shortName(EngineAdapter.pageTitle()?.trim().orEmpty(), siteHost().orEmpty())
+            .ifEmpty { siteHost()?.removePrefix("www.").orEmpty() }
         sheet.show(
             title = "Add to home screen",
             body = "A shortcut opens the page in Ardour. An app opens it full screen, with no address bar or tabs, in a window of its own.",
@@ -2168,17 +2169,38 @@ class MainActivity : Activity() {
         }
     }
 
-    // The shredder animation over the page area, started by the quick clean (DECISIONS.md 157); skipped when the phone's
-    // animations are off.
-    private fun shred() {
-        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return
+    // A picture of what the page area shows, for the shredder; null when animations are off or it cannot be drawn.
+    private fun shredPicture(): Bitmap? {
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return null
+        val source: View = (if (!hasPage) startView else pageView) ?: return null
+        if (source.width <= 0 || source.height <= 0) return null
+        return try {
+            Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).also {
+                val canvas = android.graphics.Canvas(it)
+                canvas.drawColor(Ui.PAPER)
+                // A view drawn directly starts at the top of its content; the part on screen is wanted.
+                canvas.translate(-source.scrollX.toFloat(), -source.scrollY.toFloat())
+                source.draw(canvas)
+            }
+        } catch (e: Throwable) {
+            // A page too large to draw, or out of memory: the clean runs without the animation.
+            Trace.log("ACTION", "shred picture failed ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    // The shredder animation over the page area, started by the quick clean (DECISIONS.md 157, 339).
+    private fun shred(picture: Bitmap) {
         val at = IntArray(2)
         pageArea.getLocationInWindow(at)
         val content = findViewById<ViewGroup>(android.R.id.content)
         // Both places in the window: the content area starts below the status bar strip (DECISIONS.md 314, 336).
         val origin = IntArray(2)
         content.getLocationInWindow(origin)
-        content.addView(ShredView(this, at[1] - origin[1]) { content.removeView(it) }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val left = at[0] - origin[0]
+        val top = at[1] - origin[1]
+        val area = android.graphics.Rect(left, top, left + pageArea.width, top + pageArea.height)
+        content.addView(ShredView(this, picture, area) { content.removeView(it) }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     // Long press on the shield (DECISIONS.md 151): cleans the open page's site at once, Shield Mode on or off, with no
@@ -2186,9 +2208,11 @@ class MainActivity : Activity() {
     private fun quickClean(button: IconButton) {
         // Any tab that was used: also one now showing the start page over its page (DECISIONS.md 180). A tab never used has no
         // web page and nothing to clean.
+        // Pictured before the clean, which may empty the page (a Stealth tab).
+        val picture = shredPicture()
         if (EngineAdapter.quickClean()) {
             button.pulseRing()
-            shred()
+            picture?.let { shred(it) }
         }
     }
 
