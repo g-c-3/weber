@@ -43,9 +43,10 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         // How far the list has grown from the row's size (0) to its own (1).
         var grown = 1f
 
-        // Where the row lies inside this card: the list grows from exactly there and shrinks back to it.
-        var rowX = 0
-        var rowY = 0
+        // In the list's window: where the row lies and where the open list lies, in the card's own coordinates. The card is large
+        // enough for both, so the shape can be the whole row (it is wider than the list) at one end and the list at the other.
+        val from = Rect()
+        val to = Rect()
 
         // A copy of the row's words, lying where the row is, seen only while the list is folding or unfolding.
         var ghost: View? = null
@@ -168,24 +169,41 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
             more(pane.card, down)
             pane.frame.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         }
-        val width = pane.frame.measuredWidth
-        val height = pane.frame.measuredHeight
-        val x = (rowRight - width).coerceIn(0, maxOf(0, anchor.rootView.width - width))
-        val y = (if (down) rowTop else rowBottom - height).coerceIn(at[1], maxOf(at[1], at[1] + anchor.height - height))
-        pane.place = Rect(x, y, x + width, y + height)
-        // Near a screen edge the list cannot share the row's right edge, so the row's place is worked out, not assumed.
+        val listWide = pane.card.measuredWidth
+        val listTall = pane.card.measuredHeight
         val edge = Ui.dp(context, 8)
-        pane.rowX = (rowRight - rowWidth - edge) - (x + edge)
-        pane.rowY = (rowTop + edge) - (y + edge)
+        // Both in the app window's coordinates. Near a screen edge the list cannot share the row's right edge.
+        val rowLeft = rowRight - edge - rowWidth
+        val rowStart = rowTop + edge
+        val left = (rowLeft + rowWidth - listWide).coerceIn(edge, maxOf(edge, anchor.rootView.width - edge - listWide))
+        val top = (if (down) rowStart else rowStart + rowHeight - listTall).coerceIn(at[1] + edge, maxOf(at[1] + edge, at[1] + anchor.height - edge - listTall))
+        val both = Rect(left, top, left + listWide, top + listTall).apply { union(rowLeft, rowStart, rowLeft + rowWidth, rowStart + rowHeight) }
+        pane.from.set(rowLeft - both.left, rowStart - both.top, rowLeft - both.left + rowWidth, rowStart - both.top + rowHeight)
+        pane.to.set(left - both.left, top - both.top, left - both.left + listWide, top - both.top + listTall)
         pane.down = down
-        fix(pane, width, height)
+        // The entries keep the list's own width and place inside the larger card.
+        for (i in 0 until pane.card.childCount) {
+            val child = pane.card.getChildAt(i)
+            child.layoutParams = (child.layoutParams as LinearLayout.LayoutParams).apply {
+                width = listWide
+                leftMargin = pane.to.left
+            }
+        }
+        pane.card.setPadding(0, pane.to.top + pane.card.paddingTop, 0, both.height() - pane.to.bottom + pane.card.paddingBottom)
+        pane.card.layoutParams = pane.card.layoutParams.apply {
+            width = both.width()
+            height = both.height()
+        }
+        pane.popup.width = both.width() + 2 * edge
+        pane.popup.height = both.height() + 2 * edge
+        pane.place = Rect(both.left - edge, both.top - edge, both.right + edge, both.bottom + edge)
         val ghost = LinearLayout(context)
         row(ghost)
         ghost.visibility = View.GONE
         ghost.elevation = pane.card.elevation + 1f
         val lies = FrameLayout.LayoutParams(rowWidth, rowHeight)
-        lies.leftMargin = pane.rowX.coerceIn(0, maxOf(0, pane.card.measuredWidth - rowWidth))
-        lies.topMargin = pane.rowY.coerceIn(0, maxOf(0, pane.card.measuredHeight - rowHeight))
+        lies.leftMargin = pane.from.left
+        lies.topMargin = pane.from.top
         pane.frame.addView(ghost, lies)
         pane.ghost = ghost
         return pane
@@ -223,15 +241,13 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         pane.card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).setInterpolator(ease()).start()
     }
 
-    // The part of the card in use: from the row's place (0) to all of it (1).
+    // The part of the card in use: from the row's place (0) to the list's (1). The row's own card is used whole.
     private fun shape(pane: Pane, fullWidth: Int, fullHeight: Int): Rect {
-        if (pane.grown >= 1f) return Rect(0, 0, fullWidth, fullHeight)
-        val width = minOf(rowWidth, fullWidth)
-        val height = minOf(rowHeight, fullHeight)
-        val x = pane.rowX.coerceIn(0, fullWidth - width)
-        val y = pane.rowY.coerceIn(0, fullHeight - height)
-        fun between(from: Int, to: Int) = from + ((to - from) * pane.grown).toInt()
-        return Rect(between(x, 0), between(y, 0), between(x + width, fullWidth), between(y + height, fullHeight))
+        if (!pane.listing || pane.to.isEmpty) return Rect(0, 0, fullWidth, fullHeight)
+        fun between(start: Int, end: Int) = start + ((end - start) * pane.grown).toInt()
+        val a = pane.from
+        val b = pane.to
+        return Rect(between(a.left, b.left), between(a.top, b.top), between(a.right, b.right), between(a.bottom, b.bottom))
     }
 
     private inner class Shape(private val pane: Pane, private val radius: Float) : Drawable() {
