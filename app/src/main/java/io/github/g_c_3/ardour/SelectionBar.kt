@@ -6,12 +6,15 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.ColorFilter
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
@@ -43,6 +46,10 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         // Where the row lies inside this card: the list grows from exactly there and shrinks back to it.
         var rowX = 0
         var rowY = 0
+
+        // A copy of the row's words, lying where the row is, seen only while the list is folding or unfolding.
+        var ghost: View? = null
+        var down = false
     }
 
     private var pane: Pane? = null
@@ -73,8 +80,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
             pane = fresh
             when {
                 old == null -> appear(fresh)
-                fresh.listing && !old.listing -> grow(fresh, 0f, 1f, 300L, null)
-                old.listing && !fresh.listing -> fadeIn(fresh, 110L)
+                fresh.listing && !old.listing -> grow(fresh, 0f, 1f, 340L, null)
             }
             if (old != null) {
                 // The new window has drawn before the old one under it goes; a moved highlight leaves no copy behind.
@@ -171,7 +177,17 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         val edge = Ui.dp(context, 8)
         pane.rowX = (rowRight - rowWidth - edge) - (x + edge)
         pane.rowY = (rowTop + edge) - (y + edge)
+        pane.down = down
         fix(pane, width, height)
+        val ghost = LinearLayout(context)
+        row(ghost)
+        ghost.visibility = View.GONE
+        ghost.elevation = pane.card.elevation + 1f
+        val lies = FrameLayout.LayoutParams(rowWidth, rowHeight)
+        lies.leftMargin = pane.rowX.coerceIn(0, maxOf(0, pane.card.measuredWidth - rowWidth))
+        lies.topMargin = pane.rowY.coerceIn(0, maxOf(0, pane.card.measuredHeight - rowHeight))
+        pane.frame.addView(ghost, lies)
+        pane.ghost = ghost
         return pane
     }
 
@@ -181,25 +197,12 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         val popup = PopupWindow(frame, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false)
         val pane = Pane(card, frame, popup, list)
         val radius = Ui.dp(context, 24).toFloat()
-        card.background = GradientDrawable().apply {
-            setColor(Ui.CARD)
-            cornerRadius = radius
-            setStroke(Ui.dp(context, 1), Ui.LINE)
-        }
+        card.background = Shape(pane, radius)
         card.elevation = Ui.dp(context, 6).toFloat()
         card.clipToOutline = true
         card.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                if (pane.grown >= 1f) {
-                    outline.setRoundRect(0, 0, view.width, view.height, radius)
-                    return
-                }
-                val width = minOf(rowWidth, view.width)
-                val height = minOf(rowHeight, view.height)
-                val x = pane.rowX.coerceIn(0, view.width - width)
-                val y = pane.rowY.coerceIn(0, view.height - height)
-                fun between(from: Int, to: Int) = from + ((to - from) * pane.grown).toInt()
-                outline.setRoundRect(between(x, 0), between(y, 0), between(x + width, view.width), between(y + height, view.height), radius)
+                outline.setRoundRect(shape(pane, view.width, view.height), radius)
             }
         }
         val edge = Ui.dp(context, 8)
@@ -220,27 +223,65 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         pane.card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).setInterpolator(ease()).start()
     }
 
-    private fun fadeIn(pane: Pane, time: Long) {
-        for (i in 0 until pane.card.childCount) {
-            val child = pane.card.getChildAt(i)
-            child.alpha = 0f
-            child.animate().alpha(1f).setDuration(time).start()
+    // The part of the card in use: from the row's place (0) to all of it (1).
+    private fun shape(pane: Pane, fullWidth: Int, fullHeight: Int): Rect {
+        if (pane.grown >= 1f) return Rect(0, 0, fullWidth, fullHeight)
+        val width = minOf(rowWidth, fullWidth)
+        val height = minOf(rowHeight, fullHeight)
+        val x = pane.rowX.coerceIn(0, fullWidth - width)
+        val y = pane.rowY.coerceIn(0, fullHeight - height)
+        fun between(from: Int, to: Int) = from + ((to - from) * pane.grown).toInt()
+        return Rect(between(x, 0), between(y, 0), between(x + width, fullWidth), between(y + height, fullHeight))
+    }
+
+    private inner class Shape(private val pane: Pane, private val radius: Float) : Drawable() {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val at = RectF()
+
+        override fun draw(canvas: Canvas) {
+            fill.color = Ui.CARD
+            line.color = Ui.LINE
+            line.style = Paint.Style.STROKE
+            line.strokeWidth = Ui.dp(context, 1).toFloat()
+            at.set(shape(pane, bounds.width(), bounds.height()))
+            canvas.drawRoundRect(at, radius, radius, fill)
+            at.inset(line.strokeWidth / 2f, line.strokeWidth / 2f)
+            canvas.drawRoundRect(at, radius, radius, line)
         }
+
+        override fun setAlpha(alpha: Int) {}
+
+        override fun setColorFilter(filter: ColorFilter?) {}
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     // The list unrolls from the row, or rolls back into it, its entries fading with it.
     private fun grow(pane: Pane, from: Float, to: Float, time: Long, after: (() -> Unit)?) {
         stop()
+        // The row's words and the list's cross over while the shape changes, so it is never empty.
         fun step(value: Float) {
             pane.grown = value
             pane.card.invalidateOutline()
-            val alpha = ((value - 0.15f) / 0.7f).coerceIn(0f, 1f)
-            for (i in 0 until pane.card.childCount) pane.card.getChildAt(i).alpha = alpha
+            pane.card.background.invalidateSelf()
+            val entries = ((value - 0.25f) / 0.65f).coerceIn(0f, 1f)
+            val drift = (1f - value) * Ui.dp(context, 8) * (if (pane.down) -1f else 1f)
+            for (i in 0 until pane.card.childCount) {
+                pane.card.getChildAt(i).alpha = entries
+                pane.card.getChildAt(i).translationY = drift
+            }
+            val row = (1f - value / 0.45f).coerceIn(0f, 1f)
+            pane.ghost?.alpha = row
+            pane.ghost?.visibility = if (row > 0f) View.VISIBLE else View.GONE
         }
         step(from)
         running = ValueAnimator.ofFloat(from, to).apply {
             duration = time
-            interpolator = if (to > from) ease() else PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            // The first frames of a new window are lost while it is drawn: nothing moves until then.
+            startDelay = 32L
+            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
             addUpdateListener { step(it.animatedValue as Float) }
             if (after != null) {
                 addListener(object : AnimatorListenerAdapter() {
@@ -292,15 +333,15 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
     }
 
     private fun open() {
-        if (running?.isRunning == true) return
+        if (running?.isStarted == true) return
         listing = true
         show(Rect(area))
     }
 
     private fun back() {
         val list = pane ?: return
-        if (!list.listing || running?.isRunning == true) return
-        grow(list, 1f, 0f, 200L) {
+        if (!list.listing || running?.isStarted == true) return
+        grow(list, 1f, 0f, 300L) {
             listing = false
             show(Rect(area))
         }
