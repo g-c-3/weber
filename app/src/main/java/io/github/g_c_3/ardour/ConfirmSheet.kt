@@ -50,13 +50,15 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldNumeric: Boolean = false,
         fieldPlain: Boolean = false,
         choicesOptional: Boolean = false,
-        onPickPicture: (() -> Unit)? = null, // the icon preview and "Upload Icon" row under the choices (DECISIONS.md 347, 351)
+        onPickPicture: (() -> Unit)? = null, // the icon choice row under the choices (DECISIONS.md 347, 352)
         onDismiss: (() -> Unit)? = null, // runs when the card closes by any way, before a button's own action (DECISIONS.md 308)
         onConfirm: (List<Boolean>) -> Unit,
     ) {
         if (backdrop != null) return
         dismissHook = onDismiss
         fieldText = field ?: ""
+        useUploaded = false
+        hasUpload = false
         val dim = FrameLayout(activity).apply {
             background = ColorDrawable(0x66101018)
             isClickable = true
@@ -128,7 +130,10 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
                 },
             )
         }
-        if (onPickPicture != null) box.addView(pictureRow(onPickPicture))
+        if (onPickPicture != null) {
+            box.clipToPadding = false // the outer tiles' rings reach into the card's padding
+            box.addView(pictureRow(onPickPicture))
+        }
         if (choices.isNotEmpty()) box.addView(View(activity), LinearLayout.LayoutParams(1, Ui.dp(activity, 10)))
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -214,63 +219,110 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         onChange()
     }
 
-    private var picturePreview: android.widget.ImageView? = null
-    private var pictureLabel: TextView? = null
+    private var proposedTile: IconTile? = null
+    private var uploadTile: IconTile? = null
+    private var proposedWords: TextView? = null
+    private var uploadWords: TextView? = null
+    private var uploadHint: TextView? = null
     private var pictureStatus: TextView? = null
     private var pictureWait: android.animation.ObjectAnimator? = null
+    private var hasUpload = false
+
+    // True while the uploaded icon is the chosen one. It outlives the card, as fieldText does: the pin reads it afterwards.
+    var useUploaded = false
+        private set
 
     // Runs on every change of the card's text field; cleared when the card closes.
     var onFieldChanged: (() -> Unit)? = null
 
-    // A square that shows the icon the pin will get, beside the words that open the phone's picker (DECISIONS.md 351).
+    // Two icons side by side (DECISIONS.md 352): the site's own, chosen at first, and one from the phone. A tap on a side
+    // chooses it; a tap on the empty square, or on the uploaded one while chosen, opens the phone's picker.
     private fun pictureRow(pick: () -> Unit): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, Ui.dp(activity, 8), 0, Ui.dp(activity, 8))
-        isClickable = true
-        isFocusable = true
-        val side = Ui.dp(activity, 56)
-        val preview = android.widget.ImageView(activity).apply {
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            background = GradientDrawable().apply {
-                setColor(Ui.PAPER)
-                cornerRadius = side * 0.28f
-                setStroke(Ui.dp(activity, 1), Ui.accentA(0x66))
-            }
-            clipToOutline = true
-        }
-        picturePreview = preview
-        addView(preview, LinearLayout.LayoutParams(side, side).apply { marginEnd = Ui.dp(activity, 14) })
-        val words = TextView(activity).apply {
-            text = "Upload Icon"
-            textSize = 16f
+        setPadding(0, Ui.dp(activity, 6), 0, Ui.dp(activity, 6))
+        val side = Ui.dp(activity, 64)
+        val gap = Ui.dp(activity, 8)
+
+        fun words(text: String, end: Boolean) = TextView(activity).apply {
+            this.text = text
+            textSize = 15f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setTextColor(Ui.INK)
+            gravity = if (end) Gravity.END else Gravity.START
         }
-        pictureLabel = words
-        val status = Ui.body(activity, "Finding the icon…").apply {
-            textSize = 13f
+        fun note(text: String, end: Boolean) = Ui.body(activity, text).apply {
+            textSize = 12f
+            gravity = if (end) Gravity.END else Gravity.START
             visibility = View.GONE
         }
-        pictureStatus = status
-        addView(LinearLayout(activity).apply {
+        fun column(title: TextView, under: TextView) = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(words)
-            addView(status)
+            addView(title, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            addView(under, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        fun half(tap: () -> Unit) = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            Ui.springPress(this)
+            setOnClickListener { tap() }
+        }
+
+        val proposed = IconTile(activity)
+        proposedTile = proposed
+        val proposedTitle = words("Proposed Icon", false)
+        proposedWords = proposedTitle
+        val status = note("Finding the icon…", false)
+        pictureStatus = status
+        val left = half { choose(false) }.apply {
+            addView(proposed, LinearLayout.LayoutParams(side, side))
+            addView(column(proposedTitle, status), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = gap })
+        }
+
+        val upload = IconTile(activity)
+        uploadTile = upload
+        val uploadTitle = words("Upload Icon", true)
+        uploadWords = uploadTitle
+        val hint = note("Tap to change", true)
+        uploadHint = hint
+        val right = half { if (!hasUpload || useUploaded) pick() else choose(true) }.apply {
+            addView(column(uploadTitle, hint), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap })
+            addView(upload, LinearLayout.LayoutParams(side, side))
+        }
+
+        // The tiles keep 6 units of room for the ring, so the outer ones are pulled out to line up with the text above.
+        val out = side * 6 / 64
+        addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = -out })
+        addView(View(activity).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(Ui.dp(activity, 1), Ui.dp(activity, 36)).apply {
+            marginStart = Ui.dp(activity, 10)
+            marginEnd = Ui.dp(activity, 10)
         })
-        Ui.springPress(this)
-        setOnClickListener { pick() }
+        addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = -out })
+        clipChildren = false
+        choose(false)
     }
 
-    // While the site's icon is looked for, the empty square pulses.
+    private fun choose(uploaded: Boolean) {
+        useUploaded = uploaded
+        proposedTile?.chosen = !uploaded
+        uploadTile?.chosen = uploaded
+        proposedWords?.setTextColor(if (uploaded) Ui.MUTED else Ui.INK)
+        uploadWords?.setTextColor(if (uploaded || !hasUpload) Ui.INK else Ui.MUTED)
+        uploadHint?.visibility = if (uploaded) View.VISIBLE else View.GONE
+        (proposedTile?.parent as? View)?.isSelected = !uploaded
+        (uploadTile?.parent as? View)?.isSelected = uploaded
+    }
+
+    // While the site's icon is looked for, its square pulses.
     fun showFinding(finding: Boolean) {
-        val preview = picturePreview ?: return
+        val tile = proposedTile ?: return
         pictureWait?.cancel()
         pictureWait = null
-        preview.alpha = 1f
+        tile.alpha = 1f
         pictureStatus?.visibility = if (finding) View.VISIBLE else View.GONE
         if (!finding) return
-        pictureWait = android.animation.ObjectAnimator.ofFloat(preview, View.ALPHA, 1f, 0.35f).apply {
+        pictureWait = android.animation.ObjectAnimator.ofFloat(tile, View.ALPHA, 1f, 0.35f).apply {
             duration = 700
             repeatMode = android.animation.ValueAnimator.REVERSE
             repeatCount = android.animation.ValueAnimator.INFINITE
@@ -278,9 +330,16 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         }
     }
 
-    fun showIcon(icon: android.graphics.Bitmap, uploaded: Boolean) {
-        picturePreview?.setImageBitmap(icon)
-        pictureLabel?.text = if (uploaded) "Change Icon" else "Upload Icon"
+    fun showProposed(icon: android.graphics.Bitmap) {
+        proposedTile?.setPicture(icon)
+    }
+
+    // A picture just picked is chosen at once.
+    fun showUploaded(icon: android.graphics.Bitmap) {
+        val tile = uploadTile ?: return
+        tile.setPicture(icon)
+        hasUpload = true
+        choose(true)
     }
 
     // An explanation card with one glowing button (the Settings info buttons, DECISIONS.md 140).
@@ -335,8 +394,11 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldView = null
         pictureWait?.cancel()
         pictureWait = null
-        picturePreview = null
-        pictureLabel = null
+        proposedTile = null
+        uploadTile = null
+        proposedWords = null
+        uploadWords = null
+        uploadHint = null
         pictureStatus = null
         onFieldChanged = null
         box?.animate()?.translationY(Ui.dp(activity, if (topCard) -48 else 48).toFloat())?.setDuration(220)?.start()

@@ -1572,8 +1572,8 @@ class MainActivity : Activity() {
                     showNotice("Could not read that picture")
                 } else if (sheet.showing) {
                     chosenPicture = picture
-                    sheet.showFinding(false)
-                    showPinPreview()
+                    val art = HomeShortcut.art(pinUrl, sheet.fieldText, picture, true)
+                    sheet.showUploaded(HomeShortcut.preview(art))
                 }
             }
         }.start()
@@ -1628,20 +1628,20 @@ class MainActivity : Activity() {
         }
     }
 
+    // The left side of the card's icon row: the site's icon, or its letter.
     private fun showPinPreview() {
-        if (!sheet.showing) return
-        val chosen = chosenPicture
-        if (chosen == null && pinSearching) return
-        val art = HomeShortcut.art(pinUrl, sheet.fieldText, chosen ?: pinIcon, chosen != null)
+        if (!sheet.showing || pinSearching) return
+        val art = HomeShortcut.art(pinUrl, sheet.fieldText, pinIcon, false)
         pinLetter = art.letter
-        sheet.showIcon(HomeShortcut.preview(art), chosen != null)
+        sheet.showProposed(HomeShortcut.preview(art))
     }
 
-    // Shortcut or App on the card. A tap made while the icon is still looked for pins when the search ends.
+    // Shortcut or App on the card, with the side chosen there. A tap made while the icon is still looked for pins when the
+    // search ends.
     private fun pinPage(kind: Int, name: String?) {
         val url = pinUrl
         val title = name?.trim()?.takeIf { it.isNotEmpty() } ?: EngineAdapter.pageTitle()
-        chosenPicture?.let {
+        chosenPicture?.takeIf { sheet.useUploaded }?.let {
             pinNow(url, title, it, kind, true)
             return
         }
