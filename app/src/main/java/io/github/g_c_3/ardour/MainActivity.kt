@@ -488,6 +488,7 @@ class MainActivity : Activity() {
         Listen.stop()
         hideListenBar()
         sheet.dismiss()
+        cropScreen.dismiss()
         widthAnim?.cancel()
         endBubble()
         noticeToken++
@@ -1558,7 +1559,7 @@ class MainActivity : Activity() {
                 contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, size) }
                 val options = android.graphics.BitmapFactory.Options().apply {
                     var step = 1
-                    while (maxOf(size.outWidth, size.outHeight) / (step * 2) >= HomeShortcut.PICTURE) step *= 2
+                    while (maxOf(size.outWidth, size.outHeight) / (step * 2) >= CROP_SOURCE) step *= 2
                     inSampleSize = step
                 }
                 contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
@@ -1571,14 +1572,24 @@ class MainActivity : Activity() {
                 if (picture == null) {
                     showNotice("Could not read that picture")
                 } else if (sheet.showing) {
-                    chosenPicture = picture
-                    val art = HomeShortcut.art(pinUrl, sheet.fieldText, picture, true)
-                    sheet.showUploaded(HomeShortcut.preview(art))
+                    frameChosen(picture)
                 }
             }
         }.start()
     }
 
+    // The person frames the picture in a square before it is taken (DECISIONS.md 353).
+    private fun frameChosen(picture: Bitmap) {
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        cropScreen.show(picture) { square ->
+            if (!sheet.showing) return@show
+            chosenPicture = square
+            sheet.showUploaded(HomeShortcut.preview(HomeShortcut.art(pinUrl, sheet.fieldText, square, true)))
+        }
+    }
+
+    private val cropScreen by lazy { CropScreen(this) }
     private var pinUrl = ""
     private var pinToken = 0
     private var pinSearching = false
@@ -2475,6 +2486,10 @@ class MainActivity : Activity() {
             tabSwitcher.hide()
             return true
         }
+        if (cropScreen.showing) {
+            cropScreen.dismiss()
+            return true
+        }
         if (sheet.showing) {
             sheet.dismiss()
             return true
@@ -2690,6 +2705,7 @@ class MainActivity : Activity() {
     private companion object {
         private const val REQUEST_FILE = 41
         private const val REQUEST_PIN_PICTURE = 47
+        private const val CROP_SOURCE = 1440 // the longest side an uploaded picture is read at, about
         private const val PIN_SHORTCUT = 0
         private const val PIN_APP = 1
         private const val PIN_APP_OWN = 2

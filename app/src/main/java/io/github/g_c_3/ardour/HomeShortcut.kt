@@ -5,11 +5,14 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -27,8 +30,6 @@ object HomeShortcut {
     // A logo's longest side against the launcher's visible window (DECISIONS.md 337; measured on a home screen: an icon the
     // owner judged right had 0.53, the pinned ones judged zoomed 0.66 to 0.96; 0.6 was then judged a little small).
     private const val ART = 0.68f
-    // A chosen picture is read at about this size.
-    const val PICTURE = 512
     private val LETTER_COLOURS = intArrayOf(
         0xFF3F51B5.toInt(), 0xFF00796B.toInt(), 0xFF6A1B9A.toInt(), 0xFFC62828.toInt(), 0xFF2E7D32.toInt(), 0xFF455A64.toInt(),
     )
@@ -81,24 +82,47 @@ object HomeShortcut {
     fun appId(url: String): String = Integer.toHexString(url.hashCode())
 
     // What a pin shows: a picture to be measured and drawn as a logo, or a letter tile that is ready as it is.
-    class Art(val picture: Bitmap, val letter: Boolean)
+    class Art(val picture: Bitmap, val letter: Boolean, val framed: Boolean = false)
 
     // A chosen picture whatever its size, else the site's icon when large enough, else the name's first letter on the colour
     // of the site's small icon (DECISIONS.md 347).
     fun art(url: String, title: String?, icon: Bitmap?, chosen: Boolean): Art {
-        if (icon != null && (chosen || (icon.width >= MIN_ICON && icon.height >= MIN_ICON))) return Art(icon, false)
+        if (icon != null && chosen) return Art(icon, false, true)
+        if (icon != null && icon.width >= MIN_ICON && icon.height >= MIN_ICON) return Art(icon, false)
         val name = title?.trim()?.takeIf { it.isNotEmpty() } ?: Uri.parse(url).host.orEmpty().removePrefix("www.")
         return Art(letterTile(name, icon), true)
     }
 
     // The icon as a launcher shows it: the middle 72 of the 108 units, for the preview on the card (DECISIONS.md 351).
     fun preview(art: Art): Bitmap {
-        val full = if (art.letter) art.picture else tile(art.picture)
+        val full = composed(art)
         val edge = full.width * 18 / 108
         return Bitmap.createBitmap(full, edge, edge, full.width - 2 * edge, full.height - 2 * edge)
     }
 
-    private fun iconFor(art: Art): Icon = Icon.createWithAdaptiveBitmap(if (art.letter) art.picture else tile(art.picture))
+    private fun iconFor(art: Art): Icon = Icon.createWithAdaptiveBitmap(composed(art))
+
+    // The 108-unit picture the launcher is given: a letter as made, the person's framed square filling the window exactly
+    // (DECISIONS.md 353), a site's picture measured and placed by tile().
+    private fun composed(art: Art): Bitmap = when {
+        art.letter -> art.picture
+        art.framed -> framed(art.picture)
+        else -> tile(art.picture)
+    }
+
+    // The square sits in the middle 72 units; its edge pixels run on outwards, which only a moving launcher shows.
+    private fun framed(square: Bitmap): Bitmap {
+        val size = 432
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val edge = size * 18 / 108f
+        val shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        shader.setLocalMatrix(Matrix().apply {
+            setScale((size - 2 * edge) / square.width, (size - 2 * edge) / square.height)
+            postTranslate(edge, edge)
+        })
+        Canvas(out).drawPaint(Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader })
+        return out
+    }
 
     private fun letterTile(name: String, small: Bitmap?): Bitmap {
         val size = 432

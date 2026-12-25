@@ -132,7 +132,12 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         }
         if (onPickPicture != null) {
             box.clipToPadding = false // the outer tiles' rings reach into the card's padding
-            box.addView(pictureRow(onPickPicture))
+            // The tiles keep 6 of their 64 dp for the ring, so the row is that much wider each side to line up with the text.
+            val out = Ui.dp(activity, 6)
+            box.addView(pictureRow(onPickPicture), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = -out
+                marginEnd = -out
+            })
         }
         if (choices.isNotEmpty()) box.addView(View(activity), LinearLayout.LayoutParams(1, Ui.dp(activity, 10)))
         val row = LinearLayout(activity).apply {
@@ -291,14 +296,12 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             addView(upload, LinearLayout.LayoutParams(side, side))
         }
 
-        // The tiles keep 6 units of room for the ring, so the outer ones are pulled out to line up with the text above.
-        val out = side * 6 / 64
-        addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = -out })
+        addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         addView(View(activity).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(Ui.dp(activity, 1), Ui.dp(activity, 36)).apply {
             marginStart = Ui.dp(activity, 10)
             marginEnd = Ui.dp(activity, 10)
         })
-        addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = -out })
+        addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         clipChildren = false
         choose(false)
     }
