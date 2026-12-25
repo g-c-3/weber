@@ -104,8 +104,6 @@ interface PageListener {
     // A page offers a file to save (DECISIONS.md 302). Ignored where nothing overrides it (an app window).
     fun onDownload(offer: Downloads.Offer) {}
 
-    // A tapped link of an app window that leaves the app's site (DECISIONS.md 297): the screen opens it in the browser.
-    fun onLeaveApp(url: String) {}
 }
 
 private var nextId = 1
@@ -175,9 +173,6 @@ object EngineAdapter {
     // App windows (DECISIONS.md 297): page views owned by an AppActivity, outside the tab list. Each reports to its own listener
     // and counts as a live view in the callbacks of makeView, so it loads, reports and asks for files like the open tab does.
     private val appViews: MutableSet<WebView> = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
-    private val appHomes = java.util.WeakHashMap<WebView, String>()
-    // The home hosts (without `www.`) of the search engines Ardour offers, Google's country addresses included.
-    private val SEARCH_SITE = Regex("google\\.[a-z]{2,3}(\\.[a-z]{2})?|duckduckgo\\.com|bing\\.com|search\\.brave\\.com|ecosia\\.org")
     private val appLost = java.util.WeakHashMap<WebView, () -> Unit>()
 
     private fun live(view: WebView): Boolean = view === webView || view in appViews
@@ -1345,17 +1340,6 @@ object EngineAdapter {
                 // A tab in the background loads on its own; the screen hears only from the active one (DECISIONS.md 161).
                 if (web && request.isForMainFrame) request.url.host?.lowercase()?.let { applyPageRules(view, it) }
                 if (!live(view)) return !web
-                // An app window keeps to its own site: a tapped link to another site opens in the browser (DECISIONS.md 297). An
-                // app made from a search engine is for following results, so its links stay in the window (342).
-                if (view in appViews && web && request.isForMainFrame && !request.isRedirect && request.hasGesture()) {
-                    val home = appHomes[view]
-                    val target = request.url.host?.lowercase()
-                    if (home != null && !SEARCH_SITE.matches(home) && target != null && SiteRules.key(target) != home && !target.endsWith(".$home")) {
-                        Trace.log("APP", "link left the app, host $target")
-                        listener.onLeaveApp(request.url.toString())
-                        return true
-                    }
-                }
                 val now = SystemClock.uptimeMillis()
                 if (web && request.isForMainFrame) mainFrameHost = request.url.host?.lowercase()
                 Trace.log("NAV", "main=${request.isForMainFrame} redirect=${request.isRedirect} gesture=${request.hasGesture()} ${request.method} ${Trace.safe(request.url.toString())}")
@@ -1569,7 +1553,6 @@ object EngineAdapter {
                 tab?.engineView = null
                 if (view in appViews) {
                     appViews.remove(view)
-                    appHomes.remove(view)
                     appLost.remove(view)?.invoke()
                     return true
                 }
@@ -1598,7 +1581,6 @@ object EngineAdapter {
         appViews.add(view)
         appDesktop[view] = desktop
         applyDesktop(view)
-        Uri.parse(home).host?.let { appHomes[view] = SiteRules.key(it) }
         appLost[view] = lost
         Trace.log("APP", "view built profile=${profile ?: "browser"}")
         return view
@@ -1634,10 +1616,14 @@ object EngineAdapter {
         (view as? WebView)?.loadDataWithBaseURL(SafeAreaTest.BASE, html, "text/html", "UTF-8", null)
     }
 
-    // True when the page went back one step; false at the first page.
-    fun appBack(view: View): Boolean {
+    // True when the page went back one step. False at the app's opening page, so that Back closes the app there and never
+    // goes to what was seen before it (DECISIONS.md 344): the first page of the list, or the pinned address opened again.
+    fun appBack(view: View, home: String): Boolean {
         val v = view as? WebView ?: return false
         if (!v.canGoBack()) return false
+        fun plain(address: String?) = address?.removeSuffix("#")?.removeSuffix("/")
+        val at = plain(v.url)
+        if (at == plain(home) || at == plain(v.copyBackForwardList().takeIf { it.size > 0 }?.getItemAtIndex(0)?.url)) return false
         Trace.log("APP", "back")
         v.goBack()
         return true
@@ -1659,7 +1645,6 @@ object EngineAdapter {
     fun appDestroy(view: View) {
         val v = view as? WebView ?: return
         appViews.remove(v)
-        appHomes.remove(v)
         appLost.remove(v)
         appDesktop.remove(v)
         desktopScripts.remove(v)

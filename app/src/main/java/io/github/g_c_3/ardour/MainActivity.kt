@@ -537,8 +537,6 @@ class MainActivity : Activity() {
         if (finding) closeFind()
         if (reader != null) closeReader()
         if (tabSwitcher.showing) tabSwitcher.hide()
-        // A link an app window handed over opens in a tab of its own (DECISIONS.md 297).
-        if (intent.getBooleanExtra(AppActivity.EXTRA_NEW_TAB, false) && EngineAdapter.tabs.size < EngineAdapter.maxTabs) openNewTabBare(false)
         EngineAdapter.load(uri.toString())
         beginNavigation(uri.toString())
         leaveAddress()

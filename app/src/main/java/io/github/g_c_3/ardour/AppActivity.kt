@@ -7,7 +7,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -240,15 +239,6 @@ class AppActivity : Activity() {
 
         override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, false, done)
 
-        // A tapped link to another site opens in the browser, in a tab of its own.
-        override fun onLeaveApp(url: String) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClass(this@AppActivity, MainActivity::class.java).putExtra(EXTRA_NEW_TAB, true))
-            } catch (e: ActivityNotFoundException) {
-                /* the browser is this app: it is always there */
-            }
-        }
-
         override fun onFullscreenShow(view: View) {
             pull?.dismiss()
             fullscreen = view
@@ -376,7 +366,7 @@ class AppActivity : Activity() {
         setTaskDescription(ActivityManager.TaskDescription(label, null, colour))
     }
 
-    // Back goes back in the page; at the first page the app closes.
+    // Back goes back in the app; at its opening page the app closes (DECISIONS.md 344).
     private fun handleBack() {
         if (fullscreen != null) {
             EngineAdapter.appExitFullscreen()
@@ -388,7 +378,7 @@ class AppActivity : Activity() {
             return
         }
         val view = page
-        if (view != null && EngineAdapter.appBack(view)) return
+        if (view != null && EngineAdapter.appBack(view, address)) return
         finish()
     }
 
@@ -440,7 +430,6 @@ class AppActivity : Activity() {
         const val EXTRA_NAME = "app_name"
         const val EXTRA_ID = "app_id"
         const val EXTRA_OWN = "app_own"
-        const val EXTRA_NEW_TAB = "new_tab"
         const val PROFILE_PREFIX = "app_"
         private const val REQUEST_FILE = 51
     }
