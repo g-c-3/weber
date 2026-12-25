@@ -1,5 +1,6 @@
 package io.github.g_c_3.ardour
 
+import android.animation.ValueAnimator
 import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
@@ -9,6 +10,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,7 +35,7 @@ import kotlin.math.sin
 
 // The files Ardour has saved (DECISIONS.md 323), opened from the menu. Everything is read from the system when the screen opens and
 // again every second while a download runs; Ardour keeps no list of its own. Tap a finished file to open it; the icons share, cancel,
-// retry or delete.
+// retry or delete. A long press selects; sliding on from it, or down the file tiles, selects or deselects more (354).
 class DownloadsActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val sheet = ConfirmSheet(this) {}
@@ -43,6 +47,21 @@ class DownloadsActivity : Activity() {
     private var current: List<Downloads.Item> = emptyList()
     private val selected = LinkedHashSet<String>()
     private var selecting = false
+    private val rows = LinkedHashMap<String, RowRef>() // the rows on screen, in order
+    private var headerSelecting = false
+    private lateinit var scroll: DragScroll
+    private lateinit var selectAllButton: GlyphButton
+    private lateinit var deleteButton: GlyphButton
+    private lateinit var hideButton: GlyphButton
+    private lateinit var shareButton: GlyphButton
+    private var dragBase: Set<String> = emptySet()
+    private var dragAnchor = 0
+    private var dragValue = true
+
+    private class RowRef(val view: View, val swipe: SwipeRow, val badge: Badge, val actions: View, val highlight: GradientDrawable) {
+        var picked = false
+        var fade: ValueAnimator? = null
+    }
     private var lastHidden: List<String> = emptyList()
     private val hideUndo = Runnable { undoPill.visibility = View.GONE }
     // What is drawn now; null forces a redraw (an empty list has an empty signature, so "" could not mean "unknown").
@@ -73,9 +92,14 @@ class DownloadsActivity : Activity() {
             visibility = View.GONE
             addView(icon(Glyph.CLOSE, "Leave selection") { exitSelection() })
             addView(selectCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(this@DownloadsActivity, 8) })
-            addView(icon(Glyph.SELECT_ALL, "Select all") { selectAll() })
-            addView(icon(Glyph.TRASH, "Delete selected") { askRemoveSelected() })
-            addView(icon(Glyph.HIDE, "Hide selected") { hideSelected() })
+            selectAllButton = icon(Glyph.SELECT_ALL, "Select all") { toggleAll() }
+            deleteButton = icon(Glyph.TRASH, "Delete selected") { askRemoveSelected() }
+            hideButton = icon(Glyph.HIDE, "Hide selected") { hideSelected() }
+            shareButton = icon(Glyph.SHARE, "Share selected") { shareSelected() }
+            addView(selectAllButton)
+            addView(deleteButton)
+            addView(hideButton)
+            addView(shareButton)
         }
         val headers = FrameLayout(this).apply {
             addView(pageHeader, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -85,7 +109,7 @@ class DownloadsActivity : Activity() {
         column.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = Ui.dp(this@DownloadsActivity, 16)
         })
-        val scroll = ScrollView(this).apply {
+        scroll = DragScroll(this).apply {
             isVerticalScrollBarEnabled = false
             addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             // Edge to edge at target SDK 36: keep content clear of the system bars.
@@ -104,6 +128,11 @@ class DownloadsActivity : Activity() {
                 refresh()
             }
         }
+        scroll.selecting = { selecting }
+        scroll.indexAt = { y, nearest -> rowAt(y, nearest) }
+        scroll.onBegin = { index -> beginDrag(index, rows.keys.elementAt(index) !in selected) }
+        scroll.onMove = { index -> dragTo(index) }
+        scroll.onEnd = { endDrag() }
         val root = FrameLayout(this).apply {
             addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(undoPill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
@@ -156,6 +185,11 @@ class DownloadsActivity : Activity() {
 
     private fun refresh() {
         handler.removeCallbacks(tick)
+        // A redraw would pull the rows from under a sliding finger.
+        if (::scroll.isInitialized && scroll.busy) {
+            handler.postDelayed(tick, 300L)
+            return
+        }
         val items = Downloads.list(this)
         val signature = items.joinToString("|") { "${it.key}:${it.state}:${it.bytes}:${it.total}:${it.name}:${it.note}" }
         if (signature != shown) {
@@ -168,30 +202,30 @@ class DownloadsActivity : Activity() {
     private fun build(items: List<Downloads.Item>) {
         current = items
         selected.retainAll(items.map { it.key }.toSet())
-        if (selecting && selected.isEmpty()) selecting = false
-        pageHeader.visibility = if (selecting) View.GONE else View.VISIBLE
-        selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
-        selectCount.text = "${selected.size} selected"
+        if (items.isEmpty()) selecting = false
+        rows.clear()
         holder.removeAllViews()
         if (items.isEmpty()) {
             holder.addView(Ui.body(this, "Nothing saved yet. A long press on a picture, or a file a page offers, saves here.").apply {
                 setPadding(Ui.dp(this@DownloadsActivity, 4), Ui.dp(this@DownloadsActivity, 24), Ui.dp(this@DownloadsActivity, 4), 0)
             })
+            applySelection(false)
             return
         }
-        val card = Ui.card(this).apply { setPadding(Ui.dp(this@DownloadsActivity, 14), Ui.dp(this@DownloadsActivity, 4), Ui.dp(this@DownloadsActivity, 6), Ui.dp(this@DownloadsActivity, 4)) }
+        // The same small margin on all four sides, so a selected row's rounded fill sits evenly inside the card.
+        val inset = Ui.dp(this, 6)
+        val card = Ui.card(this).apply { setPadding(inset, inset, inset, inset) }
         items.forEachIndexed { index, item ->
-            if (index > 0) card.addView(Ui.divider(this))
-            card.addView(swipeRow(item))
+            if (index > 0) card.addView(Ui.divider(this).apply {
+                (layoutParams as LinearLayout.LayoutParams).apply {
+                    marginStart = Ui.dp(this@DownloadsActivity, 8)
+                    marginEnd = Ui.dp(this@DownloadsActivity, 8)
+                }
+            })
+            card.addView(row(item))
         }
         holder.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    }
-
-    // Left to right deletes, right to left hides (the file stays). Off while selecting.
-    private fun swipeRow(item: Downloads.Item): View {
-        val swipe = SwipeRow(this, row(item), { swipeDelete(item) }, { swipeHide(item) })
-        swipe.swipeOn = !selecting
-        return swipe
+        applySelection(false)
     }
 
     private fun swipeDelete(item: Downloads.Item) {
@@ -226,27 +260,134 @@ class DownloadsActivity : Activity() {
     private fun startSelecting(item: Downloads.Item) {
         selecting = true
         selected.add(item.key)
-        shown = null
-        refresh()
+        applySelection(true)
     }
 
     private fun toggle(item: Downloads.Item) {
         if (!selected.add(item.key)) selected.remove(item.key)
-        shown = null
-        refresh()
+        if (selected.isEmpty()) selecting = false
+        applySelection(true)
     }
 
     private fun exitSelection() {
         selecting = false
         selected.clear()
-        shown = null
-        refresh()
+        applySelection(true)
     }
 
-    private fun selectAll() {
-        selected.addAll(current.map { it.key })
-        shown = null
-        refresh()
+    // Everything selected: the same button clears the selection and stays, so that it can select all again.
+    private fun toggleAll() {
+        if (current.all { it.key in selected }) selected.clear() else selected.addAll(current.map { it.key })
+        applySelection(true)
+    }
+
+    // The row at a screen height: with `nearest`, the closest one when the finger is above, below or between rows.
+    private fun rowAt(y: Float, nearest: Boolean): Int? {
+        val place = IntArray(2)
+        var last: Int? = null
+        rows.values.forEachIndexed { index, ref ->
+            ref.view.getLocationOnScreen(place)
+            if (y < place[1]) return if (nearest) last ?: index else null
+            if (y < place[1] + ref.view.height) return index
+            last = index
+        }
+        return if (nearest) last else null
+    }
+
+    // A slide gives every row from where it began to where it is one state; rows it has left again go back.
+    private fun beginDrag(index: Int, value: Boolean) {
+        dragBase = selected.toSet()
+        dragAnchor = index
+        dragValue = value
+        dragTo(index)
+    }
+
+    private fun dragTo(index: Int) {
+        val keys = rows.keys.toList()
+        if (keys.isEmpty()) return
+        val from = minOf(dragAnchor, index).coerceIn(0, keys.size - 1)
+        val to = maxOf(dragAnchor, index).coerceIn(0, keys.size - 1)
+        val next = LinkedHashSet(dragBase)
+        for (i in from..to) if (dragValue) next.add(keys[i]) else next.remove(keys[i])
+        if (next == selected) return
+        selected.clear()
+        selected.addAll(next)
+        applySelection(true)
+    }
+
+    private fun endDrag() {
+        if (selecting && selected.isEmpty()) {
+            selecting = false
+            applySelection(true)
+        }
+    }
+
+    // Shows the selection on what is already drawn: header, buttons and rows, moving from one state to the other.
+    private fun applySelection(animate: Boolean) {
+        showHeader(selecting)
+        selectCount.text = "${selected.size} selected"
+        val chosen = current.filter { it.key in selected }
+        selectAllButton.on = current.isNotEmpty() && chosen.size == current.size
+        selectAllButton.contentDescription = if (selectAllButton.on) "Deselect all" else "Select all"
+        deleteButton.usable(chosen.isNotEmpty())
+        hideButton.usable(chosen.any { !it.live })
+        shareButton.usable(chosen.any { it.state == Downloads.State.DONE })
+        for ((key, ref) in rows) {
+            val picked = key in selected
+            ref.swipe.swipeOn = !selecting
+            ref.badge.check(picked, animate)
+            ref.view.isSelected = picked
+            if (ref.picked != picked || !animate) {
+                ref.picked = picked
+                ref.fade?.cancel()
+                val goal = if (picked) 255 else 0
+                if (animate) {
+                    ref.fade = ValueAnimator.ofInt(ref.highlight.alpha, goal).apply {
+                        duration = MOVE_MS
+                        addUpdateListener { ref.highlight.alpha = it.animatedValue as Int }
+                        start()
+                    }
+                } else {
+                    ref.highlight.alpha = goal
+                }
+            }
+            showActions(ref.actions, !selecting, animate)
+        }
+    }
+
+    // The row's own buttons fade away but keep their room, so the words beside them do not move.
+    private fun showActions(actions: View, show: Boolean, animate: Boolean) {
+        actions.animate().cancel()
+        if (!animate) {
+            actions.alpha = if (show) 1f else 0f
+            actions.visibility = if (show) View.VISIBLE else View.INVISIBLE
+            return
+        }
+        if (show) actions.visibility = View.VISIBLE
+        actions.animate().alpha(if (show) 1f else 0f).setDuration(MOVE_MS)
+            .withEndAction { if (!show) actions.visibility = View.INVISIBLE }.start()
+    }
+
+    private fun showHeader(selection: Boolean) {
+        if (selection == headerSelecting) return
+        headerSelecting = selection
+        val coming: View = if (selection) selectBar else pageHeader
+        val going: View = if (selection) pageHeader else selectBar
+        val shift = Ui.dp(this, 10f)
+        coming.animate().cancel()
+        going.animate().cancel()
+        coming.visibility = View.VISIBLE
+        coming.alpha = 0f
+        coming.translationY = shift
+        coming.animate().alpha(1f).translationY(0f).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator()).start()
+        going.animate().alpha(0f).translationY(-shift).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator())
+            .withEndAction { going.visibility = View.GONE }.start()
+    }
+
+    private fun shareSelected() {
+        val items = current.filter { it.key in selected && it.state == Downloads.State.DONE }
+        if (items.isEmpty()) return
+        if (!Downloads.shareMany(this, items)) sheet.showInfo("Cannot share", "The files could not be shared. They may be gone.")
     }
 
     private fun hideSelected() {
@@ -285,21 +426,43 @@ class DownloadsActivity : Activity() {
         val ctx = this
         val failed = item.state == Downloads.State.FAILED
         val moved = item.state == Downloads.State.MOVED
-        val picked = item.key in selected
-        return LinearLayout(ctx).apply {
+        val highlight = GradientDrawable().apply {
+            setColor(Ui.accentA(0x26))
+            cornerRadius = Ui.dp(ctx, 14f)
+            alpha = 0
+        }
+        // The fill under the row is opaque, so a swipe's colour does not show through it.
+        val base = GradientDrawable().apply {
+            setColor(Ui.CARD)
+            cornerRadius = Ui.dp(ctx, 14f)
+        }
+        val badge = Badge(ctx, item.extension, moved)
+        val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val line = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(if (picked) Ui.accentA(0x26) else Ui.CARD)
-            setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8))
+            background = LayerDrawable(arrayOf(base, highlight))
+            setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8))
             isClickable = true
             setOnClickListener {
                 if (selecting) toggle(item) else if (item.state == Downloads.State.DONE) openFile(item)
             }
             setOnLongClickListener {
-                if (!selecting) startSelecting(item) else toggle(item)
+                if (!selecting) {
+                    startSelecting(item)
+                } else {
+                    if (!selected.add(item.key)) selected.remove(item.key)
+                    applySelection(true)
+                }
+                // Sliding on without lifting gives the rows passed the same state.
+                val index = rows.keys.indexOf(item.key)
+                dragBase = selected.toSet()
+                dragAnchor = index
+                dragValue = item.key in selected
+                scroll.arm()
                 true
             }
-            addView(Badge(ctx, item.extension, picked, moved), LinearLayout.LayoutParams(Ui.dp(ctx, 40), Ui.dp(ctx, 40)))
+            addView(badge, LinearLayout.LayoutParams(Ui.dp(ctx, 40), Ui.dp(ctx, 40)))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(ctx).apply {
@@ -326,34 +489,36 @@ class DownloadsActivity : Activity() {
                 marginStart = Ui.dp(ctx, 12)
                 marginEnd = Ui.dp(ctx, 2)
             })
-            if (selecting) return@apply
             when (item.state) {
                 Downloads.State.MOVED -> {
-                    if (item.again) addView(icon(Glyph.DOWNLOAD, "Download ${item.name} again") { retry(item) })
-                    addView(icon(Glyph.TRASH, "Remove ${item.name} from the list") { askRemove(item) })
+                    if (item.again) actions.addView(icon(Glyph.DOWNLOAD, "Download ${item.name} again") { retry(item) })
+                    actions.addView(icon(Glyph.TRASH, "Remove ${item.name} from the list") { askRemove(item) })
                 }
-                Downloads.State.DONE -> {
-                    addView(icon(Glyph.SHARE, "Share ${item.name}") { shareFile(item) })
-                    addView(icon(Glyph.TRASH, "Delete ${item.name}") { askRemove(item) })
-                }
+                // A saved file is deleted by selecting it or swiping it (354).
+                Downloads.State.DONE -> actions.addView(icon(Glyph.SHARE, "Share ${item.name}") { shareFile(item) })
                 Downloads.State.FAILED -> {
-                    if ((item.system || item.transfer) && item.url != null) addView(icon(Glyph.RETRY, "Try ${item.name} again") { retry(item) })
-                    addView(icon(Glyph.TRASH, "Remove ${item.name}") { askRemove(item) })
+                    if ((item.system || item.transfer) && item.url != null) actions.addView(icon(Glyph.RETRY, "Try ${item.name} again") { retry(item) })
+                    actions.addView(icon(Glyph.TRASH, "Remove ${item.name}") { askRemove(item) })
                 }
                 Downloads.State.PAUSED -> {
-                    addView(icon(Glyph.PLAY, "Resume ${item.name}") { resume(item) })
-                    addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
+                    actions.addView(icon(Glyph.PLAY, "Resume ${item.name}") { resume(item) })
+                    actions.addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
                 }
                 Downloads.State.RUNNING -> {
-                    if (item.transfer && item.canPause) addView(icon(Glyph.PAUSE, "Pause ${item.name}") { pause(item) })
-                    addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
+                    if (item.transfer && item.canPause) actions.addView(icon(Glyph.PAUSE, "Pause ${item.name}") { pause(item) })
+                    actions.addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
                 }
-                else -> addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
+                else -> actions.addView(icon(Glyph.CLOSE, "Cancel ${item.name}") { askRemove(item) })
             }
+            addView(actions)
         }
+        // Left to right deletes, right to left hides (the file stays). Off while selecting.
+        val swipe = SwipeRow(ctx, line, { swipeDelete(item) }, { swipeHide(item) })
+        rows[item.key] = RowRef(line, swipe, badge, actions, highlight)
+        return swipe
     }
 
-    private fun icon(glyph: Glyph, description: String, onTap: () -> Unit): View = GlyphButton(this, glyph).apply {
+    private fun icon(glyph: Glyph, description: String, onTap: () -> Unit): GlyphButton = GlyphButton(this, glyph).apply {
         contentDescription = description
         setOnClickListener { onTap() }
         layoutParams = LinearLayout.LayoutParams(Ui.dp(this@DownloadsActivity, 40), Ui.dp(this@DownloadsActivity, 40))
@@ -440,6 +605,7 @@ class DownloadsActivity : Activity() {
 
     private companion object {
         val FAILED_COLOR = 0xFFE5736D.toInt()
+        const val MOVE_MS = 200L
     }
 }
 
@@ -460,9 +626,28 @@ private class GlyphButton(context: Context, private val glyph: Glyph) : View(con
         isFocusable = true
     }
 
+    // Filled with the accent while what it does is already done (select all with everything selected).
+    var on = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    fun usable(value: Boolean) {
+        isEnabled = value
+        alpha = if (value) 1f else 0.35f
+    }
+
     override fun onDraw(canvas: Canvas) {
         val size = Ui.dp(context, 20f)
         paint.color = if (glyph == Glyph.RETRY || glyph == Glyph.DOWNLOAD || glyph == Glyph.PLAY) Ui.EMBER else Ui.MUTED
+        if (on) {
+            paint.style = Paint.Style.FILL
+            paint.color = Ui.accentA(0x33)
+            canvas.drawCircle(width / 2f, height / 2f, Ui.dp(context, 18f), paint)
+            paint.color = Ui.EMBER
+        }
         drawGlyph(canvas, glyph, (width - size) / 2f, (height - size) / 2f, size, Ui.dp(context, 1.8f), paint, path, box)
     }
 }
@@ -555,39 +740,161 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
     }
 }
 
-// The file type in a small rounded tile, in the accent; a tick in a filled circle when the row is selected; faded when moved.
-private class Badge(context: Context, private val label: String, private val checked: Boolean, private val faded: Boolean) : View(context) {
+// The file type in a small rounded tile, in the accent; it turns into a tick in a filled circle when selected; faded when moved.
+private class Badge(context: Context, private val label: String, private val faded: Boolean) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val path = Path()
-    private val box = RectF()
+    private var checked = false
+    private var progress = 0f // 0 the tile, 1 the tick
+    private var turn: ValueAnimator? = null
 
-    override fun onDraw(canvas: Canvas) {
-        if (checked) {
-            fill.color = Ui.EMBER
-            canvas.drawCircle(width / 2f, height / 2f, width / 2f, fill)
-            fill.color = Ui.ON_ACCENT
-            path.reset()
-            val w = width.toFloat()
-            path.moveTo(w * 0.3f, w * 0.52f); path.lineTo(w * 0.44f, w * 0.66f); path.lineTo(w * 0.7f, w * 0.36f)
-            fill.style = Paint.Style.STROKE
-            fill.strokeWidth = Ui.dp(context, 2.2f)
-            fill.strokeCap = Paint.Cap.ROUND
-            fill.strokeJoin = Paint.Join.ROUND
-            canvas.drawPath(path, fill)
-            fill.style = Paint.Style.FILL
+    fun check(value: Boolean, animate: Boolean) {
+        if (value == checked && animate) return
+        checked = value
+        turn?.cancel()
+        val goal = if (value) 1f else 0f
+        if (!animate) {
+            progress = goal
+            invalidate()
             return
         }
+        turn = ValueAnimator.ofFloat(progress, goal).apply {
+            duration = 220L
+            addUpdateListener {
+                progress = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        if (progress < 1f) {
+            fill.style = Paint.Style.FILL
+            fill.color = Ui.accentA(((if (faded) 0x14 else 0x2E) * (1f - progress)).toInt())
+            val radius = Ui.dp(context, 10f)
+            canvas.drawRoundRect(0f, 0f, w, height.toFloat(), radius, radius, fill)
+            text.color = if (faded) Ui.MUTED else Ui.EMBER
+            text.alpha = (255 * (1f - progress)).toInt()
+            text.textSize = Ui.dp(context, if (label.length > 3) 10f else 12f)
+            canvas.drawText(label, w / 2f, height / 2f - (text.descent() + text.ascent()) / 2f, text)
+        }
+        if (progress <= 0f) return
+        canvas.save()
+        canvas.scale(progress, progress, w / 2f, height / 2f)
         fill.style = Paint.Style.FILL
-        fill.color = Ui.accentA(if (faded) 0x14 else 0x2E)
-        val radius = Ui.dp(context, 10f)
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, fill)
-        text.color = if (faded) Ui.MUTED else Ui.EMBER
-        text.textSize = Ui.dp(context, if (label.length > 3) 10f else 12f)
-        canvas.drawText(label, width / 2f, height / 2f - (text.descent() + text.ascent()) / 2f, text)
+        fill.color = Ui.EMBER
+        canvas.drawCircle(w / 2f, height / 2f, w / 2f, fill)
+        fill.color = Ui.ON_ACCENT
+        fill.style = Paint.Style.STROKE
+        fill.strokeWidth = Ui.dp(context, 2.2f)
+        fill.strokeCap = Paint.Cap.ROUND
+        fill.strokeJoin = Paint.Join.ROUND
+        path.reset()
+        path.moveTo(w * 0.3f, w * 0.52f); path.lineTo(w * 0.44f, w * 0.66f); path.lineTo(w * 0.7f, w * 0.36f)
+        canvas.drawPath(path, fill)
+        canvas.restore()
+    }
+}
+
+// The list's scroller, which also reads a sliding selection: a finger that stays down after a long press, or one that slides
+// up or down from the file tiles while selecting. Anywhere else the list scrolls as usual. Near the top or bottom it scrolls
+// along under the finger.
+private class DragScroll(context: Context) : ScrollView(context) {
+    var selecting: () -> Boolean = { false }
+    var indexAt: (Float, Boolean) -> Int? = { _, _ -> null }
+    var onBegin: (Int) -> Unit = {}
+    var onMove: (Int) -> Unit = {}
+    var onEnd: () -> Unit = {}
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var lastY = 0f
+    private var armed = false
+    private var dragging = false
+    private var onTile = false
+
+    val busy: Boolean get() = armed || dragging
+
+    fun arm() {
+        armed = true
+    }
+
+    private val creep = object : Runnable {
+        override fun run() {
+            if (!dragging) return
+            val place = IntArray(2)
+            getLocationOnScreen(place)
+            val edge = Ui.dp(context, 90f)
+            val step = Ui.dp(context, 7)
+            val by = if (lastY < place[1] + edge) -step else if (lastY > place[1] + height - edge) step else 0
+            if (by != 0 && canScrollVertically(by)) {
+                scrollBy(0, by)
+                indexAt(lastY, true)?.let(onMove)
+            }
+            postOnAnimation(this)
+        }
+    }
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                finish()
+                downX = e.rawX
+                downY = e.rawY
+                onTile = selecting() && e.x < Ui.dp(context, 84f) && indexAt(e.rawY, false) != null
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = abs(e.rawX - downX)
+                val dy = abs(e.rawY - downY)
+                if (armed && (dy > slop || dx > slop)) {
+                    start(e.rawY)
+                    return true
+                }
+                if (onTile && dy > slop && dy > dx) {
+                    indexAt(downY, false)?.let(onBegin)
+                    start(e.rawY)
+                    return true
+                }
+                if (armed || (onTile && dx <= dy)) return false
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finish()
+        }
+        return super.onInterceptTouchEvent(e)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!dragging) return super.onTouchEvent(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                lastY = e.rawY
+                indexAt(lastY, true)?.let(onMove)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finish()
+        }
+        return true
+    }
+
+    private fun start(y: Float) {
+        dragging = true
+        lastY = y
+        indexAt(y, true)?.let(onMove)
+        removeCallbacks(creep)
+        postOnAnimation(creep)
+    }
+
+    private fun finish() {
+        val was = busy
+        armed = false
+        dragging = false
+        removeCallbacks(creep)
+        if (was) onEnd()
     }
 }
 

@@ -281,6 +281,26 @@ object Downloads {
         }
     }
 
+    // Several saved files in one share; one alone goes as a single file.
+    fun shareMany(context: Context, items: List<Item>): Boolean {
+        if (items.size == 1) return share(context, items[0])
+        val uris = ArrayList<android.net.Uri>()
+        for (item in items) uriOf(context, item)?.let { uris.add(it) }
+        if (uris.isEmpty()) return false
+        return try {
+            val kinds = items.map { it.mime?.substringBefore('/')?.takeIf { kind -> kind.isNotBlank() } ?: "*" }.distinct()
+            val type = if (kinds.size == 1 && kinds[0] != "*") "${kinds[0]}/*" else "*/*"
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            context.startActivity(Intent.createChooser(send, null))
+            true
+        } catch (e: Exception) {
+            Trace.log("DOWNLOAD", "share of ${uris.size} failed ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
     // Cancels a running download or deletes a finished or failed one, with its file (the system downloader's remove cancels, drops the
     // record and, from memory of its documentation, deletes the file: the first trace line after a delete shows whether it is gone).
     fun remove(context: Context, item: Item): Boolean {
