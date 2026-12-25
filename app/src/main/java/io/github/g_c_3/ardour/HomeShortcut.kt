@@ -88,8 +88,14 @@ object HomeShortcut {
     fun art(url: String, title: String?, icon: Bitmap?, chosen: Boolean): Art {
         if (icon != null && (chosen || (icon.width >= MIN_ICON && icon.height >= MIN_ICON))) return Art(icon, false)
         val name = title?.trim()?.takeIf { it.isNotEmpty() } ?: Uri.parse(url).host.orEmpty().removePrefix("www.")
-        Trace.log("ICON", "no icon of $MIN_ICON px, letter icon")
         return Art(letterTile(name, icon), true)
+    }
+
+    // The icon as a launcher shows it: the middle 72 of the 108 units, for the preview on the card (DECISIONS.md 351).
+    fun preview(art: Art): Bitmap {
+        val full = if (art.letter) art.picture else tile(art.picture)
+        val edge = full.width * 18 / 108
+        return Bitmap.createBitmap(full, edge, edge, full.width - 2 * edge, full.height - 2 * edge)
     }
 
     private fun iconFor(art: Art): Icon = Icon.createWithAdaptiveBitmap(if (art.letter) art.picture else tile(art.picture))

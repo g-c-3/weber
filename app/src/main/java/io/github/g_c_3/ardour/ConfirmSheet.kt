@@ -50,7 +50,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldNumeric: Boolean = false,
         fieldPlain: Boolean = false,
         choicesOptional: Boolean = false,
-        onPickPicture: (() -> Unit)? = null, // a "Choose picture" row under the choices (DECISIONS.md 347)
+        onPickPicture: (() -> Unit)? = null, // the icon preview and "Upload Icon" row under the choices (DECISIONS.md 347, 351)
         onDismiss: (() -> Unit)? = null, // runs when the card closes by any way, before a button's own action (DECISIONS.md 308)
         onConfirm: (List<Boolean>) -> Unit,
     ) {
@@ -104,7 +104,10 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
                 }
                 setPadding(Ui.dp(activity, 16), Ui.dp(activity, 12), Ui.dp(activity, 16), Ui.dp(activity, 12))
                 addTextChangedListener(object : android.text.TextWatcher {
-                    override fun afterTextChanged(s: android.text.Editable?) { fieldText = s?.toString() ?: "" }
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        fieldText = s?.toString() ?: ""
+                        onFieldChanged?.invoke()
+                    }
                     override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                     override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
                 })
@@ -213,41 +216,71 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
 
     private var picturePreview: android.widget.ImageView? = null
     private var pictureLabel: TextView? = null
+    private var pictureStatus: TextView? = null
+    private var pictureWait: android.animation.ObjectAnimator? = null
 
-    // A small square that shows the chosen picture, beside the words that open the phone's picker.
+    // Runs on every change of the card's text field; cleared when the card closes.
+    var onFieldChanged: (() -> Unit)? = null
+
+    // A square that shows the icon the pin will get, beside the words that open the phone's picker (DECISIONS.md 351).
     private fun pictureRow(pick: () -> Unit): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, Ui.dp(activity, 8), 0, Ui.dp(activity, 8))
         isClickable = true
         isFocusable = true
+        val side = Ui.dp(activity, 56)
         val preview = android.widget.ImageView(activity).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             background = GradientDrawable().apply {
                 setColor(Ui.PAPER)
-                cornerRadius = Ui.dp(activity, 12).toFloat()
+                cornerRadius = side * 0.28f
                 setStroke(Ui.dp(activity, 1), Ui.accentA(0x66))
             }
             clipToOutline = true
         }
         picturePreview = preview
-        val side = Ui.dp(activity, 44)
         addView(preview, LinearLayout.LayoutParams(side, side).apply { marginEnd = Ui.dp(activity, 14) })
         val words = TextView(activity).apply {
-            text = "Choose picture"
+            text = "Upload Icon"
             textSize = 16f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(Ui.INK)
         }
         pictureLabel = words
-        addView(words)
+        val status = Ui.body(activity, "Finding the icon…").apply {
+            textSize = 13f
+            visibility = View.GONE
+        }
+        pictureStatus = status
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(words)
+            addView(status)
+        })
         Ui.springPress(this)
         setOnClickListener { pick() }
     }
 
-    fun showPicture(picture: android.graphics.Bitmap) {
-        picturePreview?.setImageBitmap(picture)
-        pictureLabel?.text = "Change picture"
+    // While the site's icon is looked for, the empty square pulses.
+    fun showFinding(finding: Boolean) {
+        val preview = picturePreview ?: return
+        pictureWait?.cancel()
+        pictureWait = null
+        preview.alpha = 1f
+        pictureStatus?.visibility = if (finding) View.VISIBLE else View.GONE
+        if (!finding) return
+        pictureWait = android.animation.ObjectAnimator.ofFloat(preview, View.ALPHA, 1f, 0.35f).apply {
+            duration = 700
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            start()
+        }
+    }
+
+    fun showIcon(icon: android.graphics.Bitmap, uploaded: Boolean) {
+        picturePreview?.setImageBitmap(icon)
+        pictureLabel?.text = if (uploaded) "Change Icon" else "Upload Icon"
     }
 
     // An explanation card with one glowing button (the Settings info buttons, DECISIONS.md 140).
@@ -300,8 +333,12 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(dim.windowToken, 0)
         val topCard = fieldView != null
         fieldView = null
+        pictureWait?.cancel()
+        pictureWait = null
         picturePreview = null
         pictureLabel = null
+        pictureStatus = null
+        onFieldChanged = null
         box?.animate()?.translationY(Ui.dp(activity, if (topCard) -48 else 48).toFloat())?.setDuration(220)?.start()
         dim.animate().alpha(0f).setDuration(220).withEndAction {
             (dim.parent as? ViewGroup)?.removeView(dim)

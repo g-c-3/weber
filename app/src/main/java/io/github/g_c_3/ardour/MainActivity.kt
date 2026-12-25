@@ -1512,6 +1512,13 @@ class MainActivity : Activity() {
         if (sheet.showing) return
         val title = HomeShortcut.shortName(EngineAdapter.pageTitle()?.trim().orEmpty(), siteHost().orEmpty())
             .ifEmpty { siteHost()?.removePrefix("www.").orEmpty() }
+        val url = EngineAdapter.currentUrl() ?: return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        if (pinThen != null) {
+            showNotice("Looking for a sharper icon")
+            return
+        }
+        pinUrl = url
         chosenPicture = null
         sheet.show(
             title = "Add to home screen",
@@ -1526,6 +1533,9 @@ class MainActivity : Activity() {
             choicesOptional = true,
             onPickPicture = { pickPinPicture() },
         ) { states -> pinPage(if (states.firstOrNull() == true) PIN_APP_OWN else PIN_APP, sheet.fieldText) }
+        // A letter icon takes its letter from the name.
+        sheet.onFieldChanged = { if (pinLetter) showPinPreview() }
+        lookForPinIcon(url)
     }
 
     // The picture the person chose for this pin, in place of the site's icon (DECISIONS.md 347).
@@ -1562,63 +1572,85 @@ class MainActivity : Activity() {
                     showNotice("Could not read that picture")
                 } else if (sheet.showing) {
                     chosenPicture = picture
-                    sheet.showPicture(picture)
+                    sheet.showFinding(false)
+                    showPinPreview()
                 }
             }
         }.start()
     }
 
+    private var pinUrl = ""
     private var pinToken = 0
-    private var pinWaiting = false
+    private var pinSearching = false
+    private var pinIcon: Bitmap? = null // the site's icon for the open card, large or not
+    private var pinLetter = false
+    private var pinThen: (() -> Unit)? = null // a Shortcut or App tap made before the search ended
 
-    // With the Settings switch "Sharper Pin icon" on and no icon of 96 px or more, the page's large icon is looked for first
-    // (DECISIONS.md 268); any miss, or 8 seconds, pins with what is at hand.
-    private fun pinPage(kind: Int = PIN_SHORTCUT, name: String? = null) {
-        val url = EngineAdapter.currentUrl() ?: return
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+    // The icon is looked for as soon as the card opens, so that it can be shown (DECISIONS.md 351): the page's own icon when
+    // large enough, else the one the page names (268), else the desktop page's (341); any miss, or 8 or 20 seconds, keeps
+    // what is at hand.
+    private fun lookForPinIcon(url: String) {
+        val mine = ++pinToken
+        val small = EngineAdapter.pageIcon()
+        val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
+        Trace.log("ICON", "card page icon=${small?.width ?: 0}px enough=$enough")
+        pinIcon = small
+        pinSearching = false
+        pinLetter = false
+        if (enough || !url.startsWith("https://")) {
+            showPinPreview()
+            return
+        }
+        pinSearching = true
+        sheet.showFinding(true)
+        val desktopToo = Prefs.get(this, Prefs.PIN_DESKTOP, true)
+        val finish = { picture: Bitmap? ->
+            if (pinSearching && mine == pinToken) {
+                pinSearching = false
+                Trace.log("ICON", "card larger icon=${picture?.width ?: 0}px waiting=${pinThen != null}")
+                pinIcon = picture ?: small
+                sheet.showFinding(false)
+                showPinPreview()
+                val then = pinThen
+                pinThen = null
+                then?.invoke()
+            }
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ finish(null) }, if (desktopToo) 20000L else 8000L)
+        EngineAdapter.readIconLinks { json ->
+            IconFetch.find(json) { picture ->
+                if (picture == null && desktopToo && pinSearching && mine == pinToken) {
+                    EngineAdapter.readDesktopIconLinks(this, url) { desk -> IconFetch.find(desk) { large -> finish(large) } }
+                } else {
+                    finish(picture)
+                }
+            }
+        }
+    }
+
+    private fun showPinPreview() {
+        if (!sheet.showing) return
+        val chosen = chosenPicture
+        if (chosen == null && pinSearching) return
+        val art = HomeShortcut.art(pinUrl, sheet.fieldText, chosen ?: pinIcon, chosen != null)
+        pinLetter = art.letter
+        sheet.showIcon(HomeShortcut.preview(art), chosen != null)
+    }
+
+    // Shortcut or App on the card. A tap made while the icon is still looked for pins when the search ends.
+    private fun pinPage(kind: Int, name: String?) {
+        val url = pinUrl
         val title = name?.trim()?.takeIf { it.isNotEmpty() } ?: EngineAdapter.pageTitle()
-        // A chosen picture needs no search for the site's icon.
         chosenPicture?.let {
             pinNow(url, title, it, kind, true)
             return
         }
-        val small = EngineAdapter.pageIcon()
-        val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
-        // Choosing App looks for the large icon whatever the Settings switch says (DECISIONS.md 298).
-        Trace.log("ICON", "pin kind=$kind page icon=${small?.width ?: 0}px enough=$enough")
-        val direct = Prefs.get(this, Prefs.PIN_SHARP, false) || kind != PIN_SHORTCUT
-        // A page without a large icon: the site's desktop page is asked too, unless switched off (DECISIONS.md 341).
-        val desktopToo = Prefs.get(this, Prefs.PIN_DESKTOP, true)
-        if (enough || !(direct || desktopToo) || !url.startsWith("https://")) {
-            pinNow(url, title, small, kind)
+        if (!pinSearching) {
+            pinNow(url, title, pinIcon, kind)
             return
         }
-        if (pinWaiting) return
-        pinWaiting = true
-        val mine = ++pinToken
         showNotice("Looking for a sharper icon")
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        val finish = { picture: Bitmap? ->
-            if (pinWaiting && mine == pinToken) {
-                pinWaiting = false
-                Trace.log("ICON", "pin larger icon=${picture?.width ?: 0}px")
-                pinNow(url, title, picture ?: small, kind)
-            }
-        }
-        handler.postDelayed({ finish(null) }, if (desktopToo) 20000 else 8000)
-        val askDesktop = {
-            if (desktopToo && pinWaiting && mine == pinToken) {
-                showNotice("Asking the desktop page for the icon")
-                EngineAdapter.readDesktopIconLinks(this, url) { json -> IconFetch.find(json) { picture -> finish(picture) } }
-            } else {
-                finish(null)
-            }
-        }
-        if (direct) {
-            EngineAdapter.readIconLinks { json -> IconFetch.find(json) { picture -> if (picture != null) finish(picture) else askDesktop() } }
-        } else {
-            askDesktop()
-        }
+        pinThen = { pinNow(url, title, pinIcon, kind) }
     }
 
     // A page's install request (DECISIONS.md 269): the same Pin to home as the menu row, for the page in front only.
@@ -1642,6 +1674,7 @@ class MainActivity : Activity() {
         if (own) EngineAdapter.copyCookiesToProfile(url, AppActivity.PROFILE_PREFIX + HomeShortcut.appId(url))
         // The same picture for the home screen and the app's launch screen: the chosen or large one, else a letter (347).
         val art = HomeShortcut.art(url, title, picture, chosen)
+        if (art.letter) Trace.log("ICON", "no icon of ${HomeShortcut.MIN_ICON} px, letter icon")
         val done = if (kind == PIN_SHORTCUT) HomeShortcut.pin(this, url, title, art) else HomeShortcut.pinApp(this, url, title, art, own)
         if (done && kind != PIN_SHORTCUT) {
             val id = HomeShortcut.appId(url)

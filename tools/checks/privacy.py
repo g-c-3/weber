@@ -43,7 +43,7 @@ def run():
                 if re.search(pat, line):
                     out.append(Finding("error", NAME, f"{rel(p)}:{n}", why))
             if re.search(r"HttpURLConnection|OkHttp|URL\(\s*\"|openConnection|java\.net\.Socket|DownloadManager", line):
-                # The updater is sideload only; search suggestions (DECISIONS.md 119, 125) and the Sharper Pin icon (268) are approved
+                # The updater is sideload only; search suggestions (DECISIONS.md 119, 125) and the pin icon (268) are approved
                 # for both flavors. Downloads.kt hands a file the owner agreed to save to the system downloader (302); Transfers.kt is Ardour's own downloader for the same files (332).
                 if "sideload" not in p.parts and p.name not in ("Suggestions.kt", "IconFetch.kt", "Downloads.kt", "Transfers.kt"):
                     out.append(Finding("error", NAME, f"{rel(p)}:{n}", "network code outside the sideload source set: a new app connection needs approval"))

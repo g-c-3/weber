@@ -11,9 +11,9 @@ import java.io.ByteArrayOutputStream
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-// The large page icon for Pin to home (DECISIONS.md 268). Runs only on a Pin to home tap with the Settings switch "Sharper Pin
-// icon" on and no icon of 96 px or more at hand. Reads the icon links the open page names, then asks the address the page names:
-// the manifest (at most one) and one icon. HTTPS only, no cookie, no referrer, no identifier; nothing is kept.
+// The large page icon for Pin to home (DECISIONS.md 268). Runs when the Add to home screen card opens with no icon of 96 px or
+// more at hand (351). Reads the icon links the open page names, then asks the address the page names: the manifest (at most
+// one) and one icon. HTTPS only, no cookie, no referrer, no identifier; nothing is kept.
 object IconFetch {
     private const val TIMEOUT_MS = 2500
     private const val MAX_ICON = 1_000_000
