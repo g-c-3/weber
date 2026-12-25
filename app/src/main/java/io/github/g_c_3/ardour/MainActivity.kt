@@ -1628,12 +1628,20 @@ class MainActivity : Activity() {
             }
         }
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ finish(null) }, if (desktopToo) 20000L else 8000L)
+        // In turn until one gives a large icon: what the page names, the site's standard address (355), the desktop page (341).
+        val tryDesktop = {
+            if (desktopToo && pinSearching && mine == pinToken) {
+                EngineAdapter.readDesktopIconLinks(this, url) { desk -> IconFetch.find(desk) { large -> finish(large) } }
+            } else {
+                finish(null)
+            }
+        }
         EngineAdapter.readIconLinks { json ->
-            IconFetch.find(json) { picture ->
-                if (picture == null && desktopToo && pinSearching && mine == pinToken) {
-                    EngineAdapter.readDesktopIconLinks(this, url) { desk -> IconFetch.find(desk) { large -> finish(large) } }
+            IconFetch.find(json) { named ->
+                if (named != null || !pinSearching || mine != pinToken) {
+                    finish(named)
                 } else {
-                    finish(picture)
+                    IconFetch.standard(url) { found -> if (found != null) finish(found) else tryDesktop() }
                 }
             }
         }

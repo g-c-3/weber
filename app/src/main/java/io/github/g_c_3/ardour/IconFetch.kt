@@ -17,6 +17,7 @@ import javax.net.ssl.HttpsURLConnection
 object IconFetch {
     private const val TIMEOUT_MS = 2500
     private const val MAX_ICON = 1_000_000
+    private const val STANDARD = "/apple-touch-icon.png"
     private const val MAX_MANIFEST = 200_000
     private val main = Handler(Looper.getMainLooper())
 
@@ -41,6 +42,22 @@ object IconFetch {
             } catch (_: Exception) {
                 null
             }
+            main.post { done(bitmap) }
+        }, "pinicon").apply { isDaemon = true }.start()
+    }
+
+    // A page that names no large icon may still have one at the site's standard address, which iPhones try (DECISIONS.md 355):
+    // one GET like the others. `done` gets null when it is missing, not a picture, or under 96 px.
+    fun standard(pageUrl: String, done: (Bitmap?) -> Unit) {
+        Thread({
+            val bitmap = try {
+                val page = URL(pageUrl)
+                val data = get(URL("https", page.host, page.port, STANDARD).toString(), MAX_ICON)
+                data?.let { decode(it) }?.takeIf { it.width >= HomeShortcut.MIN_ICON && it.height >= HomeShortcut.MIN_ICON }
+            } catch (_: Exception) {
+                null
+            }
+            Trace.log("ICON", "standard address found=${bitmap?.width ?: 0}px")
             main.post { done(bitmap) }
         }, "pinicon").apply { isDaemon = true }.start()
     }
