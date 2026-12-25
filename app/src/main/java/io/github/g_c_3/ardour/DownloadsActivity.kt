@@ -5,6 +5,7 @@ import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -22,6 +23,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -928,8 +930,16 @@ private class SwipeRow(
     private val path = Path()
     private val box = RectF()
 
+    // The same corner as the selected row's fill; it sits evenly inside the card's own rounded corner.
+    private val corner = Ui.dp(context, 14f)
+
     init {
         setWillNotDraw(false)
+        // The colours and the sliding row are cut to the row's rounded shape.
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, corner)
+        }
+        clipToOutline = true
         addView(content, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
@@ -940,12 +950,12 @@ private class SwipeRow(
             paint.style = Paint.Style.FILL
             if (dx > 0f) {
                 paint.color = DELETE_RED
-                canvas.drawRect(0f, 0f, dx, height.toFloat(), paint)
+                canvas.drawRect(0f, 0f, dx + corner, height.toFloat(), paint)
                 paint.color = 0xFFFFFFFF.toInt()
                 drawGlyph(canvas, Glyph.TRASH, Ui.dp(context, 16f), (height - size) / 2f, size, Ui.dp(context, 1.8f), paint, path, box)
             } else {
                 paint.color = HIDE_BLUE
-                canvas.drawRect(width + dx, 0f, width.toFloat(), height.toFloat(), paint)
+                canvas.drawRect(width + dx - corner, 0f, width.toFloat(), height.toFloat(), paint)
                 paint.color = 0xFFFFFFFF.toInt()
                 drawGlyph(canvas, Glyph.HIDE, width - Ui.dp(context, 16f) - size, (height - size) / 2f, size, Ui.dp(context, 1.8f), paint, path, box)
             }
