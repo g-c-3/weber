@@ -76,6 +76,7 @@ class MainActivity : Activity() {
     private lateinit var suggest: Suggestions.Session
     private var expanded = false
     private var rowWidth = 0
+    private lateinit var topRow: FrameLayout // the address row; the tab strip sits above it in the top bar
     private var idleWidth = 0
     private var widthAnim: ValueAnimator? = null
     private var loadId = 0
@@ -656,6 +657,7 @@ class MainActivity : Activity() {
             clipChildren = false
             setPadding(px(10), 0, px(10), 0)
         }
+        topRow = bar
         // The loading line lives inside the pill, so the row is only as tall as the pill plus room for its glow.
         top.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.sdp(this, ROW_HEIGHT) + px(2)))
         // The tab strip above the row, when the Settings switch is on (DECISIONS.md 173).
@@ -772,8 +774,10 @@ class MainActivity : Activity() {
         val row = Ui.sdp(this, ROW_HEIGHT)
         buttonGroup.layoutParams.height = row
         address.layoutParams.height = row
-        val bar = (topBar as ViewGroup).getChildAt(0)
-        bar.layoutParams.height = row + px(2)
+        // The row is held by name: the tab strip is the top bar's first child.
+        topRow.layoutParams.height = row + px(2)
+        tabStrip.layoutParams.height = TabSizes.height(this)
+        tabStrip.requestLayout()
         address.applyScale()
         val old = floatingBar
         floatingBar = newFloatingBar().also {
@@ -789,7 +793,7 @@ class MainActivity : Activity() {
         sizeTopRow(width)
         buttonGroup.requestLayout()
         address.requestLayout()
-        bar.requestLayout()
+        topRow.requestLayout()
     }
 
     // Row width known: the pill takes half of it as before, seven equal buttons share the other half; on a narrow
