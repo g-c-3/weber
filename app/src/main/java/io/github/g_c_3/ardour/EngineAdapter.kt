@@ -699,7 +699,8 @@ object EngineAdapter {
     // DECISIONS.md 284: the newest video request start (page ms) already written; the page keeps its timing entries across videos.
     private var timingSeen = 0L
 
-    private fun watchNav(url: String?) {
+    // `view` is the page view the video is in: a tab's, or an app window's (DECISIONS.md 343).
+    private fun watchNav(view: WebView, url: String?) {
         if (url == null || !isWatch(url)) {
             watchHandler.removeCallbacksAndMessages(null)
             watchId = null
@@ -713,8 +714,9 @@ object EngineAdapter {
         for (s in 2..30 step 2) {
             watchHandler.postDelayed({
                 // DECISIONS.md 295: unmute once, only with the Diagnostics switch "YouTube sound on start" on; the result is traced.
-                val wv = webView
-                if (s <= 8 && !unmuteDone && wv != null && Prefs.ytSound(wv.context)) {
+                // Not a tab that is no longer in front, nor an app window that has closed.
+                val wv = view.takeIf { live(it) } ?: return@postDelayed
+                if (s <= 8 && !unmuteDone && Prefs.ytSound(wv.context)) {
                     wv.evaluateJavascript(PipScript.UNMUTE) { raw ->
                         val um = raw?.trim('"') ?: ""
                         if (um != "novideo" && um != "") {
@@ -723,8 +725,8 @@ object EngineAdapter {
                         }
                     }
                 }
-                webView?.evaluateJavascript(PipScript.WATCH) { Trace.log("VIDEO", "watch+${s}s ${it?.trim('"')}") }
-                webView?.evaluateJavascript(PipScript.timing(timingSeen)) { raw ->
+                wv.evaluateJavascript(PipScript.WATCH) { Trace.log("VIDEO", "watch+${s}s ${it?.trim('"')}") }
+                wv.evaluateJavascript(PipScript.timing(timingSeen)) { raw ->
                     val parts = raw?.trim('"')?.split("|") ?: return@evaluateJavascript
                     if (parts.size != 3) return@evaluateJavascript
                     val entries = parts[2]
@@ -1553,7 +1555,7 @@ object EngineAdapter {
                 record(view)
                 if (!live(view)) return
                 probeNav(url)
-                watchNav(url)
+                watchNav(view, url)
                 listener.onPage(url, view.canGoBack(), view.canGoForward())
                 noteYtVideo(view, url, false)
             }
