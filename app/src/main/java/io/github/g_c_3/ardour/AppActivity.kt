@@ -48,6 +48,7 @@ class AppActivity : Activity() {
     private var pull: AppPullLayout? = null
     private var splash: FrameLayout? = null
     private var splashText: TextView? = null
+    private val sheet by lazy { ConfirmSheet(this) {} }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -222,6 +223,31 @@ class AppActivity : Activity() {
 
         override fun onFind(active: Int, total: Int) {}
 
+        // A link for another app, with the browser's "Open links in apps" choice (DECISIONS.md 242). Web links stay in the
+        // window; a Play Store page opens in the store.
+        override fun onExternal(url: String): Boolean {
+            val storePage = ExternalLinks.isStorePage(android.net.Uri.parse(url))
+            when (Prefs.getString(this@AppActivity, Prefs.APP_LINKS, Prefs.APPS_ALWAYS)) {
+                Prefs.APPS_NEVER -> {
+                    if (storePage) return false
+                    shell.post { showNote("Link to another app not opened") }
+                    return true
+                }
+                Prefs.APPS_ASK -> {
+                    val scheme = android.net.Uri.parse(url).scheme ?: "this"
+                    shell.post {
+                        sheet.show(
+                            title = "Open in another app?",
+                            body = "The page asks to open a \"$scheme\" link in another app.",
+                            confirm = "Open",
+                        ) { openExternal(url) }
+                    }
+                    return true
+                }
+            }
+            return openExternal(url)
+        }
+
         override fun onCommitVisible() {
             endSplash()
             readColour()
@@ -251,6 +277,22 @@ class AppActivity : Activity() {
         }
 
         override fun onFullscreenHide() = hideFullscreen()
+    }
+
+    // Hands the link to the app that takes it; with none, the link's own web address is loaded when it names one.
+    private fun openExternal(url: String): Boolean {
+        if (ExternalLinks.isStorePage(android.net.Uri.parse(url))) return ExternalLinks.openInStore(this, url)
+        val outcome = ExternalLinks.open(this, url)
+        Trace.log("APP", "external scheme=${android.net.Uri.parse(url).scheme} opened=${outcome.opened} fallback=${outcome.loadInstead != null}")
+        if (!outcome.opened) {
+            val next = outcome.loadInstead
+            // Posted: this may run inside the engine's own callback.
+            shell.post {
+                val view = page
+                if (next == null) showNote("No app can open this link") else if (view != null) EngineAdapter.appLoad(view, next)
+            }
+        }
+        return outcome.opened
     }
 
     // The launch screen (DECISIONS.md 300): the app's colour with its icon and name, over the page until the page first draws, fails,
@@ -371,6 +413,10 @@ class AppActivity : Activity() {
 
     // Back goes back in the app; at its opening page the app closes (DECISIONS.md 344).
     private fun handleBack() {
+        if (sheet.showing) {
+            sheet.dismiss()
+            return
+        }
         if (fullscreen != null) {
             EngineAdapter.appExitFullscreen()
             hideFullscreen()
@@ -392,27 +438,27 @@ class AppActivity : Activity() {
             return
         }
         lastExitBack = now
-        showExitNote()
+        showNote("Press again to exit")
     }
 
     private var lastExitBack = 0L
-    private var exitNote: TextView? = null
-    private val hideExitNote = Runnable {
-        exitNote?.animate()?.alpha(0f)?.setDuration(180)?.withEndAction {
-            exitNote?.let { shell.removeView(it) }
-            exitNote = null
+    private var noteView: TextView? = null
+    private val hideNote = Runnable {
+        noteView?.animate()?.alpha(0f)?.setDuration(180)?.withEndAction {
+            noteView?.let { shell.removeView(it) }
+            noteView = null
         }?.start()
     }
 
     // The browser's notice pill, in this window.
-    private fun showExitNote() {
-        handler.removeCallbacks(hideExitNote)
-        exitNote?.let {
+    private fun showNote(words: String) {
+        handler.removeCallbacks(hideNote)
+        noteView?.let {
             it.animate().cancel()
             shell.removeView(it)
         }
         val note = TextView(this).apply {
-            text = "Press again to exit"
+            text = words
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Ui.INK)
@@ -425,12 +471,12 @@ class AppActivity : Activity() {
             elevation = Ui.dp(context, 6).toFloat()
             alpha = 0f
         }
-        exitNote = note
+        noteView = note
         shell.addView(note, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = Ui.dp(this@AppActivity, 12)
         })
         note.animate().alpha(1f).setDuration(180).start()
-        handler.postDelayed(hideExitNote, EXIT_MS)
+        handler.postDelayed(hideNote, EXIT_MS)
     }
 
     @TargetApi(33)
