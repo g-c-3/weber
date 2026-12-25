@@ -1427,6 +1427,7 @@ class MainActivity : Activity() {
         closeSuggestions()
         saveTabState()
         capturePreview()
+        EngineAdapter.leavePage(false)
         tabSwitcher.show(tabItems(), EngineAdapter.activeIndex())
         applySecure()
     }
@@ -2266,6 +2267,8 @@ class MainActivity : Activity() {
         startView.alpha = 0f
         startView.visibility = View.VISIBLE
         startView.animate().alpha(1f).setDuration(220).start()
+        // What played behind the start screen is paused; the page's own play button carries on (DECISIONS.md 345).
+        EngineAdapter.leavePage(true)
         refreshBack()
     }
 

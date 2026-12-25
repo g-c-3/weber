@@ -39,6 +39,11 @@ P.t.push(setTimeout(keep,300),setTimeout(keep,1200),setTimeout(keep,2500));
 return 'ok '+(was?'playing':'paused')+' '+best.videoWidth+'x'+best.videoHeight;
 }catch(x){return 'error';}})()"""
 
+    // The page is being left from view (DECISIONS.md 345): its highlight goes, and with `pause` what plays is paused. Returns the
+    // number of players paused. Players inside another site's frame cannot be reached.
+    fun leave(pause: Boolean) = """(function(pause){var n=0;try{window.getSelection().removeAllRanges();
+if(pause){[].forEach.call(document.querySelectorAll('video,audio'),function(m){if(!m.paused){m.pause();n++;}});}}catch(x){}return n;})($pause)"""
+
     // The state of the video in the small window: "playing", "paused" or "none". Reads the play state only.
     const val PLAYING = """(function(){try{var v=document.querySelector('video[data-ardour-pip-video]');return v?(v.paused||v.ended?'paused':'playing'):'none';}catch(x){return 'none';}})()"""
 

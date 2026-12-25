@@ -2740,6 +2740,14 @@ o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type
     // A host without the prefixes that tell a phone page from a desktop one.
     private fun siteName(host: String): String = host.removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
 
+    // The open page goes behind the start screen (`pause`) or the tab view (DECISIONS.md 345). Losing focus also takes away
+    // the highlight handles, which are drawn above everything else.
+    fun leavePage(pause: Boolean) {
+        val view = webView ?: return
+        view.clearFocus()
+        view.evaluateJavascript(PipScript.leave(pause)) { Trace.log("ACTION", "page left pause=$pause paused=$it") }
+    }
+
     // The open tab's page icon, only while it belongs to the host the page shows now (DECISIONS.md 267).
     fun pageIcon(): Bitmap? {
         val tab = activeTab ?: return null
