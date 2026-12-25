@@ -1,5 +1,8 @@
 package io.github.g_c_3.ardour
 
+import android.os.SystemClock
+import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
 import android.annotation.TargetApi
 import android.app.ActivityManager
 import android.app.Activity
@@ -378,8 +381,56 @@ class AppActivity : Activity() {
             return
         }
         val view = page
-        if (view != null && EngineAdapter.appBack(view, address)) return
-        finish()
+        if (view != null && EngineAdapter.appBack(view, address)) {
+            lastExitBack = 0L
+            return
+        }
+        // As in the browser (DECISIONS.md 138, 348): the first Back at the end warns, a second within two seconds closes.
+        val now = SystemClock.uptimeMillis()
+        if (now - lastExitBack <= EXIT_MS) {
+            finish()
+            return
+        }
+        lastExitBack = now
+        showExitNote()
+    }
+
+    private var lastExitBack = 0L
+    private var exitNote: TextView? = null
+    private val hideExitNote = Runnable {
+        exitNote?.animate()?.alpha(0f)?.setDuration(180)?.withEndAction {
+            exitNote?.let { shell.removeView(it) }
+            exitNote = null
+        }?.start()
+    }
+
+    // The browser's notice pill, in this window.
+    private fun showExitNote() {
+        handler.removeCallbacks(hideExitNote)
+        exitNote?.let {
+            it.animate().cancel()
+            shell.removeView(it)
+        }
+        val note = TextView(this).apply {
+            text = "Press again to exit"
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Ui.INK)
+            setPadding(Ui.dp(context, 18), Ui.dp(context, 9), Ui.dp(context, 18), Ui.dp(context, 9))
+            background = GradientDrawable().apply {
+                setColor(Ui.cardAlpha(0xBF))
+                cornerRadius = Ui.dp(context, 22).toFloat()
+                setStroke(Ui.dp(context, 1), Ui.accentA(0x66))
+            }
+            elevation = Ui.dp(context, 6).toFloat()
+            alpha = 0f
+        }
+        exitNote = note
+        shell.addView(note, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = Ui.dp(this@AppActivity, 12)
+        })
+        note.animate().alpha(1f).setDuration(180).start()
+        handler.postDelayed(hideExitNote, EXIT_MS)
     }
 
     @TargetApi(33)
@@ -432,5 +483,6 @@ class AppActivity : Activity() {
         const val EXTRA_OWN = "app_own"
         const val PROFILE_PREFIX = "app_"
         private const val REQUEST_FILE = 51
+        private const val EXIT_MS = 2000L
     }
 }
