@@ -696,12 +696,13 @@ object EngineAdapter {
 
     // `view` is the page view the video is in: a tab's, or an app window's (DECISIONS.md 343).
     private fun watchNav(view: WebView, url: String?) {
-        if (url == null || !isWatch(url)) {
+        val short = shortId(url)
+        if (url == null || (short == null && !isWatch(url))) {
             watchHandler.removeCallbacksAndMessages(null)
             watchId = null
             return
         }
-        val id = try { android.net.Uri.parse(url).getQueryParameter("v") } catch (e: Exception) { null } ?: return
+        val id = short ?: try { android.net.Uri.parse(url).getQueryParameter("v") } catch (e: Exception) { null } ?: return
         if (id == watchId) return
         watchId = id
         watchHandler.removeCallbacksAndMessages(null)
@@ -735,6 +736,14 @@ object EngineAdapter {
                 }
             }, s * 1000L)
         }
+    }
+
+    // The video's id on a Shorts page (DECISIONS.md 346), else null.
+    private fun shortId(url: String?): String? {
+        val u = android.net.Uri.parse(url ?: return null)
+        val path = u.path ?: return null
+        if (!isYoutubeHost(u.host?.lowercase()) || !path.startsWith("/shorts/")) return null
+        return path.removePrefix("/shorts/").substringBefore('/').ifEmpty { null }
     }
 
     private fun probeNav(url: String?) {

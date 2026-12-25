@@ -81,7 +81,7 @@ return 'rs='+b.readyState+' ns='+b.networkState+' paused='+(b.paused?1:0)+' t='+
     // until it acted. Returns words and numbers: the way used, muted state before and after (video/player, 1 muted, - unknown).
     const val UNMUTE = """(function(){try{var b=null,a=0;[].forEach.call(document.querySelectorAll('video'),function(v){var r=v.getBoundingClientRect(),s=r.width*r.height+(v.paused?0:1e9);if(s>a){a=s;b=v;}});
 if(!b)return 'novideo';
-var pl=document.getElementById('movie_player'),has=(pl&&typeof pl.isMuted==='function'),pm=has?pl.isMuted():null,bm=b.muted;
+var pl=(b.closest&&b.closest('.html5-video-player'))||document.getElementById('movie_player'),has=(pl&&typeof pl.isMuted==='function'),pm=has?pl.isMuted():null,bm=b.muted;
 if(!bm&&!pm)return 'already';
 var via='element';
 if(pl&&typeof pl.unMute==='function'){pl.unMute();via='player';}
