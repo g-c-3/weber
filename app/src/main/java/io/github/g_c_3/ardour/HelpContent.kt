@@ -17,7 +17,7 @@ object HelpContent {
                 "A long press on the shield is the Quick Sweep: it cleans the open site at once.",
                 "Tabs can be opened, closed and moved with swipes on a strip above the address bar (switch it on in Settings).",
                 "One search field at a time: the start page box and the address bar do the same job, so the one you do not use fades away.",
-                "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin, and the update check you tap (sideload version).",
+                "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin (the site’s desktop page may be asked for it), and the update check you tap (sideload version).",
             ),
         ),
         HelpSection(
@@ -84,7 +84,7 @@ object HelpContent {
             "Privacy",
             listOf(
                 "No telemetry, analytics, crash reports, accounts or cloud sync in Ardour's own code. Open tabs are kept in the app's private storage so they can come back when you open Ardour again; Restore tabs in Settings decides whether they do.",
-                "Besides the pages you visit, Ardour connects only for the update check (on your tap), filter list updates and search suggestions (as you type).",
+                "Besides the pages you visit, Ardour connects only for the update check (on your tap), filter list updates, search suggestions (as you type), the icon of a page you pin and files you choose to save.",
                 "Privacy report (Settings > Site settings) counts the ads, trackers and font files Ardour stopped and the links it cleaned, and lists the sites that stopped the most. The numbers stay on your phone, Shield tabs are not counted, and Clear report empties it.",
                 "Delete cookies on leaving is a choice of a site (Settings > Site settings > Sites with their own choices, or the site's own screen from a page). While it is On, the site's cookies are deleted 20 seconds after you leave it and when Ardour starts again, so you are signed out of it.",
                 "A site's upload button opens your phone's file picker; the page gets only the files you choose.",

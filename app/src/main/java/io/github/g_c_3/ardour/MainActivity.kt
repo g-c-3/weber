@@ -1527,7 +1527,10 @@ class MainActivity : Activity() {
         val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
         // Choosing App looks for the large icon whatever the Settings switch says (DECISIONS.md 298).
         Trace.log("ICON", "pin kind=$kind page icon=${small?.width ?: 0}px enough=$enough")
-        if (enough || !(Prefs.get(this, Prefs.PIN_SHARP, false) || kind != PIN_SHORTCUT) || !url.startsWith("https://")) {
+        val direct = Prefs.get(this, Prefs.PIN_SHARP, false) || kind != PIN_SHORTCUT
+        // A page without a large icon: the site's desktop page is asked too, unless switched off (DECISIONS.md 341).
+        val desktopToo = Prefs.get(this, Prefs.PIN_DESKTOP, true)
+        if (enough || !(direct || desktopToo) || !url.startsWith("https://")) {
             pinNow(url, title, small, kind)
             return
         }
@@ -1543,8 +1546,20 @@ class MainActivity : Activity() {
                 pinNow(url, title, picture ?: small, kind)
             }
         }
-        handler.postDelayed({ finish(null) }, 8000)
-        EngineAdapter.readIconLinks { json -> IconFetch.find(json) { picture -> finish(picture) } }
+        handler.postDelayed({ finish(null) }, if (desktopToo) 20000 else 8000)
+        val askDesktop = {
+            if (desktopToo && pinWaiting && mine == pinToken) {
+                showNotice("Asking the desktop page for the icon")
+                EngineAdapter.readDesktopIconLinks(this, url) { json -> IconFetch.find(json) { picture -> finish(picture) } }
+            } else {
+                finish(null)
+            }
+        }
+        if (direct) {
+            EngineAdapter.readIconLinks { json -> IconFetch.find(json) { picture -> if (picture != null) finish(picture) else askDesktop() } }
+        } else {
+            askDesktop()
+        }
     }
 
     // A page's install request (DECISIONS.md 269): the same Pin to home as the menu row, for the page in front only.

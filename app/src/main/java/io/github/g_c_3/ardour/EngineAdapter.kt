@@ -2663,6 +2663,93 @@ o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type
         }
     }
 
+    // Pin to home when the open page names no large icon (DECISIONS.md 341): the site's desktop front page is loaded once in a
+    // view that is never shown, with the browser's cookies, and its icon links are read. Only the page document is loaded:
+    // every other request it makes is answered empty. `done` gets the same text as readIconLinks, or null, once.
+    fun readDesktopIconLinks(context: Context, url: String, done: (String?) -> Unit) {
+        val asked = Uri.parse(url).host?.lowercase()
+        val front = Uri.parse(desktopAddress(url)).host
+        if (asked == null || front == null) {
+            done(null)
+            return
+        }
+        val view = try {
+            WebView(context.applicationContext)
+        } catch (_: Exception) {
+            done(null)
+            return
+        }
+        val handler = Handler(Looper.getMainLooper())
+        val began = SystemClock.elapsedRealtime()
+        var over = false
+        fun finish(links: String?) {
+            if (over) return
+            over = true
+            handler.removeCallbacksAndMessages(null)
+            languageScripts.remove(view)?.remove()
+            signalScripts.remove(view)?.remove()
+            view.stopLoading()
+            view.destroy()
+            Trace.log("ICON", "desktop page done found=${links != null} ms=${SystemClock.elapsedRealtime() - began}")
+            done(links)
+        }
+        fun read() {
+            if (over) return
+            // A page that ended on another host (a sign-in page) would give that host's icon.
+            val at = view.url?.let { Uri.parse(it).host?.lowercase() }
+            val same = at != null && siteName(at) == siteName(asked)
+            Trace.log("ICON", "desktop page read host=$at same=$same")
+            if (!same) finish(null) else view.evaluateJavascript(ICON_LINKS_JS) { finish(it) }
+        }
+        view.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            blockNetworkImage = true
+            mediaPlaybackRequiresUserGesture = true
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            setGeolocationEnabled(false)
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        val reduce = Prefs.get(context, Prefs.HIDE_DEVICE, true)
+        val full = defaultAgent ?: view.settings.userAgentString
+        view.settings.userAgentString = desktopAgent(if (reduce) reducedAgent(full) else full)
+        val original = defaultMetadata
+        if (original != null) {
+            try {
+                WebSettingsCompat.setUserAgentMetadata(view.settings, desktopMetadata(if (reduce) reducedMetadata(original) else original))
+            } catch (e: Exception) {
+                Trace.log("ICON", "desktop page hints not changed: ${e.javaClass.simpleName}")
+            }
+        }
+        applyLanguages(view)
+        applyPrivacySignal(view)
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                if (request.isForMainFrame) null
+                else WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.scheme != "https"
+
+            override fun onPageFinished(view: WebView, url: String) {
+                handler.postDelayed({ read() }, 500)
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                finish(null)
+                return true
+            }
+        }
+        handler.postDelayed({ read() }, 9000)
+        Trace.log("ICON", "desktop page asked host=$front")
+        view.loadUrl("https://$front/")
+    }
+
+    // A host without the prefixes that tell a phone page from a desktop one.
+    private fun siteName(host: String): String = host.removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
+
     // The open tab's page icon, only while it belongs to the host the page shows now (DECISIONS.md 267).
     fun pageIcon(): Bitmap? {
         val tab = activeTab ?: return null

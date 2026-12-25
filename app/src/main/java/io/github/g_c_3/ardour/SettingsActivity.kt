@@ -120,6 +120,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Sharper Pin icon", "When you pin a page to the home screen and it gave only a tiny icon, Ardour asks the site once for its large icon so the shortcut looks sharp. The site sees the request, with no cookie and no identifier; Ardour keeps nothing. Off by default.", Prefs.PIN_SHARP))
             addView(Ui.divider(this@SettingsActivity))
+            addView(switchRow("Icon from the desktop page", "When you pin a page that offers no large icon, Ardour loads that site’s desktop front page once, out of sight and with your sign-in, only to find its icon. Nothing else on that page is loaded. On by default.", Prefs.PIN_DESKTOP, true))
+            addView(Ui.divider(this@SettingsActivity))
             addView(restoreTabsRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(closeOldRow())
