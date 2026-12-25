@@ -50,6 +50,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldNumeric: Boolean = false,
         fieldPlain: Boolean = false,
         choicesOptional: Boolean = false,
+        onPickPicture: (() -> Unit)? = null, // a "Choose picture" row under the choices (DECISIONS.md 347)
         onDismiss: (() -> Unit)? = null, // runs when the card closes by any way, before a button's own action (DECISIONS.md 308)
         onConfirm: (List<Boolean>) -> Unit,
     ) {
@@ -124,6 +125,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
                 },
             )
         }
+        if (onPickPicture != null) box.addView(pictureRow(onPickPicture))
         if (choices.isNotEmpty()) box.addView(View(activity), LinearLayout.LayoutParams(1, Ui.dp(activity, 10)))
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -209,6 +211,45 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         onChange()
     }
 
+    private var picturePreview: android.widget.ImageView? = null
+    private var pictureLabel: TextView? = null
+
+    // A small square that shows the chosen picture, beside the words that open the phone's picker.
+    private fun pictureRow(pick: () -> Unit): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, Ui.dp(activity, 8), 0, Ui.dp(activity, 8))
+        isClickable = true
+        isFocusable = true
+        val preview = android.widget.ImageView(activity).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            background = GradientDrawable().apply {
+                setColor(Ui.PAPER)
+                cornerRadius = Ui.dp(activity, 12).toFloat()
+                setStroke(Ui.dp(activity, 1), Ui.accentA(0x66))
+            }
+            clipToOutline = true
+        }
+        picturePreview = preview
+        val side = Ui.dp(activity, 44)
+        addView(preview, LinearLayout.LayoutParams(side, side).apply { marginEnd = Ui.dp(activity, 14) })
+        val words = TextView(activity).apply {
+            text = "Choose picture"
+            textSize = 16f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(Ui.INK)
+        }
+        pictureLabel = words
+        addView(words)
+        Ui.springPress(this)
+        setOnClickListener { pick() }
+    }
+
+    fun showPicture(picture: android.graphics.Bitmap) {
+        picturePreview?.setImageBitmap(picture)
+        pictureLabel?.text = "Change picture"
+    }
+
     // An explanation card with one glowing button (the Settings info buttons, DECISIONS.md 140).
     fun showInfo(title: String, body: String) = show(title, body, "Got it", infoOnly = true) { }
 
@@ -259,6 +300,8 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(dim.windowToken, 0)
         val topCard = fieldView != null
         fieldView = null
+        picturePreview = null
+        pictureLabel = null
         box?.animate()?.translationY(Ui.dp(activity, if (topCard) -48 else 48).toFloat())?.setDuration(220)?.start()
         dim.animate().alpha(0f).setDuration(220).withEndAction {
             (dim.parent as? ViewGroup)?.removeView(dim)

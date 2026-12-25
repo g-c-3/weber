@@ -512,6 +512,9 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PIN_PICTURE) {
+            data?.data?.takeIf { resultCode == RESULT_OK }?.let { readPinPicture(it) }
+        }
         if (requestCode == REQUEST_FILE) {
             val done = pendingFile
             pendingFile = null
@@ -1499,6 +1502,7 @@ class MainActivity : Activity() {
         if (sheet.showing) return
         val title = HomeShortcut.shortName(EngineAdapter.pageTitle()?.trim().orEmpty(), siteHost().orEmpty())
             .ifEmpty { siteHost()?.removePrefix("www.").orEmpty() }
+        chosenPicture = null
         sheet.show(
             title = "Add to home screen",
             body = "A shortcut opens the page in Ardour. An app opens it full screen, with no address bar or tabs, in a window of its own.",
@@ -1510,7 +1514,48 @@ class MainActivity : Activity() {
             fieldHint = "Name",
             fieldPlain = true,
             choicesOptional = true,
+            onPickPicture = { pickPinPicture() },
         ) { states -> pinPage(if (states.firstOrNull() == true) PIN_APP_OWN else PIN_APP, sheet.fieldText) }
+    }
+
+    // The picture the person chose for this pin, in place of the site's icon (DECISIONS.md 347).
+    private var chosenPicture: Bitmap? = null
+
+    private fun pickPinPicture() {
+        val pick = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        try {
+            startActivityForResult(pick, REQUEST_PIN_PICTURE)
+        } catch (_: android.content.ActivityNotFoundException) {
+            showNotice("No app can choose a picture")
+        }
+    }
+
+    // Read off the main thread and scaled down: a camera photo is far larger than an icon.
+    private fun readPinPicture(uri: android.net.Uri) {
+        Thread {
+            val picture = try {
+                val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, size) }
+                val options = android.graphics.BitmapFactory.Options().apply {
+                    var step = 1
+                    while (maxOf(size.outWidth, size.outHeight) / (step * 2) >= HomeShortcut.PICTURE) step *= 2
+                    inSampleSize = step
+                }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+            } catch (e: Throwable) {
+                Trace.log("ICON", "chosen picture failed ${e.javaClass.simpleName}")
+                null
+            }
+            runOnUiThread {
+                Trace.log("ICON", "chosen picture ${picture?.width ?: 0}x${picture?.height ?: 0}")
+                if (picture == null) {
+                    showNotice("Could not read that picture")
+                } else if (sheet.showing) {
+                    chosenPicture = picture
+                    sheet.showPicture(picture)
+                }
+            }
+        }.start()
     }
 
     private var pinToken = 0
@@ -1522,6 +1567,11 @@ class MainActivity : Activity() {
         val url = EngineAdapter.currentUrl() ?: return
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
         val title = name?.trim()?.takeIf { it.isNotEmpty() } ?: EngineAdapter.pageTitle()
+        // A chosen picture needs no search for the site's icon.
+        chosenPicture?.let {
+            pinNow(url, title, it, kind, true)
+            return
+        }
         val small = EngineAdapter.pageIcon()
         val enough = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
         // Choosing App looks for the large icon whatever the Settings switch says (DECISIONS.md 298).
@@ -1576,15 +1626,17 @@ class MainActivity : Activity() {
         return true
     }
 
-    private fun pinNow(url: String, title: String?, picture: Bitmap?, kind: Int = PIN_SHORTCUT) {
+    private fun pinNow(url: String, title: String?, picture: Bitmap?, kind: Int = PIN_SHORTCUT, chosen: Boolean = false) {
         val own = kind == PIN_APP_OWN
         // An app with its own cookies starts with a copy of this page's cookies (DECISIONS.md 299).
         if (own) EngineAdapter.copyCookiesToProfile(url, AppActivity.PROFILE_PREFIX + HomeShortcut.appId(url))
-        val done = if (kind == PIN_SHORTCUT) HomeShortcut.pin(this, url, title, picture) else HomeShortcut.pinApp(this, url, title, picture, own)
+        // The same picture for the home screen and the app's launch screen: the chosen or large one, else a letter (347).
+        val art = HomeShortcut.art(url, title, picture, chosen)
+        val done = if (kind == PIN_SHORTCUT) HomeShortcut.pin(this, url, title, art) else HomeShortcut.pinApp(this, url, title, art, own)
         if (done && kind != PIN_SHORTCUT) {
             val id = HomeShortcut.appId(url)
             android.net.Uri.parse(url).host?.let { WebApps.add(this, id, it, own) }
-            picture?.let { WebApps.saveIcon(this, id, it) }
+            WebApps.saveIcon(this, id, art.picture)
         }
         if (!done) showNotice("Could not pin")
     }
@@ -2594,6 +2646,7 @@ class MainActivity : Activity() {
 
     private companion object {
         private const val REQUEST_FILE = 41
+        private const val REQUEST_PIN_PICTURE = 47
         private const val PIN_SHORTCUT = 0
         private const val PIN_APP = 1
         private const val PIN_APP_OWN = 2

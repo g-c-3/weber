@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.net.Uri
 import kotlin.math.abs
@@ -26,6 +27,11 @@ object HomeShortcut {
     // A logo's longest side against the launcher's visible window (DECISIONS.md 337; measured on a home screen: an icon the
     // owner judged right had 0.53, the pinned ones judged zoomed 0.66 to 0.96; 0.6 was then judged a little small).
     private const val ART = 0.68f
+    // A chosen picture is read at about this size.
+    const val PICTURE = 512
+    private val LETTER_COLOURS = intArrayOf(
+        0xFF3F51B5.toInt(), 0xFF00796B.toInt(), 0xFF6A1B9A.toInt(), 0xFFC62828.toInt(), 0xFF2E7D32.toInt(), 0xFF455A64.toInt(),
+    )
 
     fun supported(context: Context): Boolean = try {
         context.getSystemService(ShortcutManager::class.java)?.isRequestPinShortcutSupported == true
@@ -34,7 +40,7 @@ object HomeShortcut {
     }
 
     // True when the request was handed to the launcher; false when it could not be (no launcher support, an error).
-    fun pin(context: Context, url: String, title: String?, favicon: Bitmap?): Boolean = try {
+    fun pin(context: Context, url: String, title: String?, art: Art): Boolean = try {
         val manager = context.getSystemService(ShortcutManager::class.java)
         val uri = Uri.parse(url)
         val host = uri.host
@@ -43,7 +49,7 @@ object HomeShortcut {
         } else {
             val label = (title?.trim()?.takeIf { it.isNotEmpty() } ?: host.removePrefix("www.")).take(40)
             val open = Intent(Intent.ACTION_VIEW, uri).setClass(context, MainActivity::class.java)
-            val icon = iconFor(context, favicon)
+            val icon = iconFor(art)
             val info = ShortcutInfo.Builder(context, "page-" + Integer.toHexString(url.hashCode()))
                 .setShortLabel(label.take(24))
                 .setLongLabel(label)
@@ -74,18 +80,58 @@ object HomeShortcut {
     // The app made for this address: the id of its shortcut, its record and its own cookie profile (DECISIONS.md 299).
     fun appId(url: String): String = Integer.toHexString(url.hashCode())
 
-    private fun iconFor(context: Context, favicon: Bitmap?): Icon =
-        if (favicon != null && favicon.width >= MIN_ICON && favicon.height >= MIN_ICON) {
-            Icon.createWithAdaptiveBitmap(tile(favicon))
-        } else {
-            Trace.log("ICON", "no icon of $MIN_ICON px, Ardour's own used")
-            val dark = Prefs.get(context, Prefs.ICON_APPLIED, true)
-            Icon.createWithResource(context, if (dark) R.mipmap.ic_launcher else R.mipmap.ic_launcher_light)
+    // What a pin shows: a picture to be measured and drawn as a logo, or a letter tile that is ready as it is.
+    class Art(val picture: Bitmap, val letter: Boolean)
+
+    // A chosen picture whatever its size, else the site's icon when large enough, else the name's first letter on the colour
+    // of the site's small icon (DECISIONS.md 347).
+    fun art(url: String, title: String?, icon: Bitmap?, chosen: Boolean): Art {
+        if (icon != null && (chosen || (icon.width >= MIN_ICON && icon.height >= MIN_ICON))) return Art(icon, false)
+        val name = title?.trim()?.takeIf { it.isNotEmpty() } ?: Uri.parse(url).host.orEmpty().removePrefix("www.")
+        Trace.log("ICON", "no icon of $MIN_ICON px, letter icon")
+        return Art(letterTile(name, icon), true)
+    }
+
+    private fun iconFor(art: Art): Icon = Icon.createWithAdaptiveBitmap(if (art.letter) art.picture else tile(art.picture))
+
+    private fun letterTile(name: String, small: Bitmap?): Bitmap {
+        val size = 432
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val colour = small?.let { mainColour(it) } ?: LETTER_COLOURS[(name.hashCode() and 0x7FFFFFFF) % LETTER_COLOURS.size]
+        canvas.drawColor(colour)
+        val letter = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = if (Color.luminance(colour) > 0.45f) 0xFF17181D.toInt() else Color.WHITE
+            textSize = size * 0.4f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
+        val bounds = Rect()
+        paint.getTextBounds(letter, 0, letter.length, bounds)
+        canvas.drawText(letter, size / 2f, size / 2f - bounds.exactCenterY(), paint)
+        return out
+    }
+
+    // The most common strong colour of a small icon (greys, black and white left out), else null.
+    private fun mainColour(icon: Bitmap): Int? {
+        val px = IntArray(icon.width * icon.height)
+        icon.getPixels(px, 0, icon.width, 0, 0, icon.width, icon.height)
+        val hsv = FloatArray(3)
+        val strong = px.filter {
+            Color.colorToHSV(it, hsv)
+            Color.alpha(it) > 200 && hsv[1] > 0.35f && hsv[2] > 0.25f
+        }
+        if (strong.size < px.size / 20) return null
+        val common = strong.groupBy { (Color.red(it) shr 5 shl 6) or (Color.green(it) shr 5 shl 3) or (Color.blue(it) shr 5) }
+            .maxByOrNull { it.value.size }?.value ?: return null
+        return Color.rgb(common.sumOf { Color.red(it) } / common.size, common.sumOf { Color.green(it) } / common.size,
+            common.sumOf { Color.blue(it) } / common.size)
+    }
 
     // Pin as app (DECISIONS.md 297): a shortcut that opens the address in an app window (AppActivity) instead of the browser. `own`
     // is the choice of a separate cookie jar. True when the request was handed to the launcher.
-    fun pinApp(context: Context, url: String, title: String?, favicon: Bitmap?, own: Boolean): Boolean = try {
+    fun pinApp(context: Context, url: String, title: String?, art: Art, own: Boolean): Boolean = try {
         val manager = context.getSystemService(ShortcutManager::class.java)
         val uri = Uri.parse(url)
         val host = uri.host
@@ -101,7 +147,7 @@ object HomeShortcut {
             val info = ShortcutInfo.Builder(context, "app-$id")
                 .setShortLabel(label.take(24))
                 .setLongLabel(label)
-                .setIcon(iconFor(context, favicon))
+                .setIcon(iconFor(art))
                 .setIntent(open)
                 .build()
             manager.requestPinShortcut(info, null)
