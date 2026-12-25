@@ -176,6 +176,8 @@ object EngineAdapter {
     // and counts as a live view in the callbacks of makeView, so it loads, reports and asks for files like the open tab does.
     private val appViews: MutableSet<WebView> = java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
     private val appHomes = java.util.WeakHashMap<WebView, String>()
+    // The home hosts (without `www.`) of the search engines Ardour offers, Google's country addresses included.
+    private val SEARCH_SITE = Regex("google\\.[a-z]{2,3}(\\.[a-z]{2})?|duckduckgo\\.com|bing\\.com|search\\.brave\\.com|ecosia\\.org")
     private val appLost = java.util.WeakHashMap<WebView, () -> Unit>()
 
     private fun live(view: WebView): Boolean = view === webView || view in appViews
@@ -1341,11 +1343,12 @@ object EngineAdapter {
                 // A tab in the background loads on its own; the screen hears only from the active one (DECISIONS.md 161).
                 if (web && request.isForMainFrame) request.url.host?.lowercase()?.let { applyPageRules(view, it) }
                 if (!live(view)) return !web
-                // An app window keeps to its own site: a tapped link to another site opens in the browser (DECISIONS.md 297).
+                // An app window keeps to its own site: a tapped link to another site opens in the browser (DECISIONS.md 297). An
+                // app made from a search engine is for following results, so its links stay in the window (342).
                 if (view in appViews && web && request.isForMainFrame && !request.isRedirect && request.hasGesture()) {
                     val home = appHomes[view]
                     val target = request.url.host?.lowercase()
-                    if (home != null && target != null && SiteRules.key(target) != home && !target.endsWith(".$home")) {
+                    if (home != null && !SEARCH_SITE.matches(home) && target != null && SiteRules.key(target) != home && !target.endsWith(".$home")) {
                         Trace.log("APP", "link left the app, host $target")
                         listener.onLeaveApp(request.url.toString())
                         return true

@@ -269,7 +269,7 @@ class MainActivity : Activity() {
             }
             val from = EngineAdapter.activeTab()
             // Plain Search keeps the kind of tab: what was highlighted in a Stealth tab never goes to the normal profile.
-            val stealth = where == SelectionAction.STEALTH || (where == SelectionAction.SEARCH && from?.stealth == true)
+            val stealth = where == SelectionAction.SEARCH && from?.stealth == true
             openNewTabBare(where == SelectionAction.SHIELD || (where == SelectionAction.SEARCH && from?.shield == true), stealth)
             val target = UrlInput.searchUrl(query)
             EngineAdapter.load(target)

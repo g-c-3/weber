@@ -27,10 +27,10 @@ import android.widget.PopupWindow
 import android.widget.TextView
 
 // What a selection menu entry asks for. SEARCH stays in the kind of tab the text was highlighted in.
-enum class SelectionAction { SEARCH, COPY, SHARE, ALL, READ, SHIELD, STEALTH }
+enum class SelectionAction { SEARCH, COPY, SHARE, ALL, READ, SHIELD }
 
 // Ardour's own menu over highlighted page text (DECISIONS.md 228): one row (Copy, Search, Share, three dots), the dots opening
-// Select all, Read aloud, Search in Shield Mode and Search in Stealth Mode. It never takes the focus, so the highlight stays.
+// Select all, Read aloud and Search in Shield Mode (342). It never takes the focus, so the highlight stays.
 // The row and the list each have a window of their own: a shown window that is moved or resized is slid by the system, and a
 // new one laid exactly over the old changes without a jerk or a blink.
 class SelectionBar(private val anchor: View, private val onAction: (SelectionAction) -> Unit) {
@@ -341,7 +341,6 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
         }))
         card.addView(wide(entry(null, "Read aloud", Ui.INK) { onAction(SelectionAction.READ) }))
         card.addView(wide(entry(null, "Search in Shield Mode", Ui.INK) { onAction(SelectionAction.SHIELD) }))
-        card.addView(wide(entry(null, "Search in Stealth Mode", Ui.INK) { onAction(SelectionAction.STEALTH) }))
         if (!down) {
             card.addView(line, thin)
             card.addView(arrow)
