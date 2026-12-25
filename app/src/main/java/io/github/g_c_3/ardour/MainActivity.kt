@@ -220,6 +220,12 @@ class MainActivity : Activity() {
             return openExternalNow(url)
         }
 
+        // Web links go to their app only with "Always", and never from a Shield or Stealth tab (DECISIONS.md 350).
+        override fun onWebLink(url: String): Boolean =
+            EngineAdapter.activeTab()?.shield != true &&
+                Prefs.getString(this@MainActivity, Prefs.APP_LINKS, Prefs.APPS_ALWAYS) == Prefs.APPS_ALWAYS &&
+                ExternalLinks.openClaimed(this@MainActivity, url)
+
         private fun openExternalNow(url: String): Boolean {
             val uri = android.net.Uri.parse(url)
             if (ExternalLinks.isStorePage(uri)) return ExternalLinks.openInStore(this@MainActivity, url)

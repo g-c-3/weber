@@ -248,6 +248,10 @@ class AppActivity : Activity() {
             return openExternal(url)
         }
 
+        override fun onWebLink(url: String): Boolean =
+            Prefs.getString(this@AppActivity, Prefs.APP_LINKS, Prefs.APPS_ALWAYS) == Prefs.APPS_ALWAYS &&
+                ExternalLinks.openClaimed(this@AppActivity, url)
+
         override fun onCommitVisible() {
             endSplash()
             readColour()

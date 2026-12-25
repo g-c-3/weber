@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 
 // Links that leave the page for another app (DECISIONS.md 73). Only a tap behind the link starts one, and only as a
 // plain "view this address" request: the target component, selector, flags and any action other than view are
@@ -13,6 +14,30 @@ object ExternalLinks {
     class Outcome(val opened: Boolean, val loadInstead: String? = null)
 
     private val NEVER = setOf("javascript", "file", "content", "data", "blob", "about", "filesystem")
+
+    // Sites whose web links stay in Ardour: what Ardour does for their videos works only here (DECISIONS.md 350).
+    private val STAY = setOf("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+    // A web address that an installed app is set to open goes to that app (DECISIONS.md 350): no browser and no chooser. False
+    // when there is no such app, or before Android 11, which has no way to ask for this; the page then loads as usual.
+    fun openClaimed(context: Context, url: String): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val uri = Uri.parse(url)
+        val host = uri.host?.lowercase() ?: return false
+        if (Blocker.site(host) in STAY) return false
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        } catch (e: SecurityException) {
+            false
+        }
+    }
 
     fun open(context: Context, url: String): Outcome {
         val scheme = Uri.parse(url).scheme?.lowercase() ?: return Outcome(false)

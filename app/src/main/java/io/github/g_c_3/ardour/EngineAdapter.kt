@@ -68,6 +68,9 @@ interface PageListener {
     // A tapped link that leaves the page: another app's address, or a Play Store page. True when it was handled.
     fun onExternal(url: String): Boolean = false
 
+    // A tapped web link to another site: true when an app took it (DECISIONS.md 350).
+    fun onWebLink(url: String): Boolean = false
+
     // A page opened a window after a tap: the new tab is already in the list, at `index`, and is to be shown (DECISIONS.md 161).
     fun onTabOpened(index: Int) {}
 
@@ -1358,6 +1361,21 @@ object EngineAdapter {
                 val tapped = request.isForMainFrame && (request.hasGesture() || (request.isRedirect && now - userNavAt < 8000L))
                 // A Play Store page opens in the Play Store app when there is one.
                 if (web && tapped && ExternalLinks.isStorePage(request.url) && listener.onExternal(request.url.toString())) return true
+                // A tapped link to another site may belong to an installed app (DECISIONS.md 350). It gets the cleaned address.
+                if (web && tapped && request.method == "GET") {
+                    val from = view.url?.let { Uri.parse(it).host?.lowercase() }
+                    val to = request.url.host?.lowercase()
+                    if (from != null && to != null && Blocker.site(from) != Blocker.site(to)) {
+                        val cleaned = if (Prefs.get(view.context, Prefs.CLEAN_LINKS, true)) LinkParams.clean(view.context, request.url.toString())?.url else null
+                        val taken = listener.onWebLink(cleaned ?: request.url.toString())
+                        Trace.log("LINK", "other site host=$to app=$taken")
+                        if (taken) {
+                            listener.onPage(view.url, view.canGoBack(), view.canGoForward())
+                            listener.onLoading(false)
+                            return true
+                        }
+                    }
+                }
                 // A tapped GET link with listed tracking parameters loads without them (DECISIONS.md 250). The cleaned load
                 // is not a tap and carries none, so it is not cleaned again.
                 if (web && request.isForMainFrame && !request.isRedirect && request.hasGesture() && request.method == "GET" &&

@@ -478,7 +478,7 @@ class SettingsActivity : Activity() {
     // Open links in apps (DECISIONS.md 242): links that leave the page for another app, such as a store or an app's own scheme.
     private fun appLinksRow(): View = PickerRow.build(
         this, picker, "Open links in apps",
-        "What happens when a link asks to open another app, such as an app's own link or a Play Store page. Always opens it. Ask shows a card first. Never keeps the link in Ardour and opens nothing. Ordinary web links always load in Ardour.",
+        "What happens when a link asks to open another app, such as an app's own link or a Play Store page. Always opens it. Ask shows a card first. Never keeps the link in Ardour and opens nothing. With Always, a tapped web link to another site also opens that site’s app when the phone is set to open such links in it (Android 11 and newer); YouTube and Shield Mode links stay in Ardour. With Ask or Never, web links load in Ardour.",
         "Links that open other apps.",
         listOf(
             PickOption(Prefs.APPS_ALWAYS, "Always", "Opens the other app at once."),
