@@ -329,6 +329,7 @@ class MainActivity : Activity() {
                 body = "${offer.name}\n" + (if (offer.length > 0) "${Downloads.sizeText(offer.length)} from ${offer.host}" else "From ${offer.host}") +
                     if (isPrivate) "\nA saved file stays in Downloads: Shield and Stealth do not delete it." else "",
                 confirm = "Save",
+                strongConfirm = true,
                 onConfirm = {
                     askNotifications()
                     val started = when (offer.scheme) {
@@ -1420,7 +1421,7 @@ class MainActivity : Activity() {
                 tab.shield,
                 if (!tab.shield || pictureForShield) tab.preview else null,
                 tab.id,
-                i != active && EngineAdapter.sleeping(i),
+                i != active && EngineAdapter.markedAsleep(i),
             )
         }
     }

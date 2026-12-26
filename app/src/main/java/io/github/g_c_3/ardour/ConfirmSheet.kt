@@ -44,6 +44,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         cancelLabel: String = "Cancel",
         onCancelTap: (() -> Unit)? = null,
         dangerConfirm: Boolean = false,
+        strongConfirm: Boolean = false, // the confirm pill gets a heavy ring in the accent (the save cards)
         infoOnly: Boolean = false,
         field: String? = null,
         fieldHint: String = "example.com",
@@ -179,6 +180,13 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             dangerButton(confirm) { onConfirm(states.toList()) }
         } else {
             Ui.pillButton(activity, confirm).apply {
+                if (strongConfirm) {
+                    foreground = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = Ui.dp(activity, 28).toFloat()
+                        setColor(0)
+                        setStroke(Ui.dp(activity, 2), Ui.EMBER)
+                    }
+                }
                 setOnClickListener {
                     dismiss()
                     onConfirm(states.toList())

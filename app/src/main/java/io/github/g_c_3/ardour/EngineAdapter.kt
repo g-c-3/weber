@@ -133,6 +133,10 @@ class Tab {
     // When the tab was last on screen, for Close old tabs (DECISIONS.md 254).
     var lastUsed: Long = System.currentTimeMillis()
 
+    // Ardour put this tab to sleep in this run (333). A tab restored from last time and not opened yet has no view either, but
+    // was never put to sleep, so it carries no moon.
+    var slept = false
+
     // Never navigated: the start screen shows.
     var blank = true
 
@@ -1108,6 +1112,7 @@ object EngineAdapter {
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
         tab.engineView = null
+        tab.slept = true
         if (webView === view) webView = null
         Trace.log("SLEEP", "tab asleep history=${list?.size ?: 0}")
     }
@@ -1126,6 +1131,8 @@ object EngineAdapter {
     fun blankAfterWake(): Boolean = webView?.let { it.url == null } == true
 
     fun sleeping(index: Int): Boolean = tabList.getOrNull(index)?.let { it.engineView == null && !it.blank && it.url != null } == true
+
+    fun markedAsleep(index: Int): Boolean = tabList.getOrNull(index)?.slept == true && sleeping(index)
 
     // The app theme changed under the open page views: they read it again, so pages that follow the colour scheme can
     // change without being loaded again (DECISIONS.md 164).
