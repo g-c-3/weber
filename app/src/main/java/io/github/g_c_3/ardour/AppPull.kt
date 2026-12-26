@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.abs
 
@@ -191,7 +192,14 @@ class AppPullLayout(
     private fun addCard(shade: FrameLayout) {
         val margin = Ui.dp(context, 12)
         val width = minOf(resources.displayMetrics.widthPixels - 2 * margin, Ui.dp(context, 420))
-        shade.addView(card(), LayoutParams(width, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = margin })
+        // Scrolls where the window is too short for the whole card (a phone on its side).
+        val scroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(margin, margin, margin, margin)
+            addView(card())
+        }
+        shade.addView(scroll, LayoutParams(width + 2 * margin, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     }
 
     // Draws an open bar again: its chosen theme and its colours are read when it is built.

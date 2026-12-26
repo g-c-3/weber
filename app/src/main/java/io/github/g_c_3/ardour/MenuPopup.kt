@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.graphics.drawable.ColorDrawable
@@ -22,6 +23,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.max
 
@@ -39,8 +41,25 @@ class MenuItem(
 object MenuPopup {
     fun show(anchor: View, items: List<MenuItem>) {
         val context = anchor.context
-        val card = LinearLayout(context).apply {
+        // The card is no taller than the room beside the button: with more rows than fit (a phone on its side) they scroll,
+        // the edge fading to show there is more.
+        val loc = IntArray(2)
+        anchor.getLocationOnScreen(loc)
+        val visible = Rect()
+        anchor.getWindowVisibleDisplayFrame(visible)
+        val below = loc[1] < context.resources.displayMetrics.heightPixels / 2
+        val room = (if (below) visible.bottom - (loc[1] + anchor.height) else loc[1] - visible.top) - Ui.dp(context, 8)
+        val list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 4))
+        }
+        val card = CappedMenu(context, room.coerceAtLeast(Ui.dp(context, 120))).apply {
+            addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(Ui.dp(context, 28))
+            clipToOutline = true
             background = GradientDrawable().apply {
                 setColor(Ui.CARD)
                 cornerRadius = Ui.dp(context, 18).toFloat()
@@ -48,7 +67,6 @@ object MenuPopup {
             }
             elevation = Ui.dp(context, 10).toFloat()
             outlineSpotShadowColor = 0x66000000
-            setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 4))
             isClickable = true
         }
         val margin = Ui.dp(context, 14)
@@ -64,7 +82,6 @@ object MenuPopup {
         // Closing fades and shrinks the card first, then removes the window. A touch outside it, or on the clear margin
         // around it, closes it the same way.
         var closing = false
-        var below = false
         var dimAmount = 0f
         var growFrom = 0f
         // The page behind the card dims with the card's progress (the popup window's own dim).
@@ -98,12 +115,10 @@ object MenuPopup {
             }
         }
         for (item in items) {
-            if (item.dividerBefore) card.addView(divider(context))
-            card.addView(row(context, item, ::close))
+            if (item.dividerBefore) list.addView(divider(context))
+            list.addView(row(context, item, ::close))
         }
         holder.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val loc = IntArray(2)
-        anchor.getLocationOnScreen(loc)
         // The card sits in the right corner, 8 dp from the screen's right edge (DECISIONS.md 144), and grows out of the menu
         // button's centre.
         val screenWidth = context.resources.displayMetrics.widthPixels
@@ -114,15 +129,14 @@ object MenuPopup {
         val x = cardLeft - margin
         growFrom = (anchorCentre - cardLeft).toFloat()
         // Above the button when it sits low on the screen, below it when it sits at the top.
-        below = loc[1] < context.resources.displayMetrics.heightPixels / 2
         val y = if (below) loc[1] + anchor.height - margin else loc[1] - holder.measuredHeight + margin
         popup.showAtLocation(anchor.rootView, Gravity.NO_GRAVITY, x, y)
 
         // Opens out of the button's corner with a spring, then the rows settle in one after another.
         val lift = Ui.dp(context, 10).toFloat()
-        val finals = (0 until card.childCount).map { card.getChildAt(it).alpha }
-        for (i in 0 until card.childCount) {
-            card.getChildAt(i).apply {
+        val finals = (0 until list.childCount).map { list.getChildAt(it).alpha }
+        for (i in 0 until list.childCount) {
+            list.getChildAt(i).apply {
                 alpha = 0f
                 translationY = if (below) -lift else lift
             }
@@ -140,8 +154,8 @@ object MenuPopup {
                 addUpdateListener { if (!closing && popup.isShowing) setDim(it.animatedValue as Float) }
                 start()
             }
-            for (i in 0 until card.childCount) {
-                card.getChildAt(i).animate().alpha(finals[i]).translationY(0f)
+            for (i in 0 until list.childCount) {
+                list.getChildAt(i).animate().alpha(finals[i]).translationY(0f)
                     .setStartDelay(60L + i * 34L).setDuration(380).setInterpolator(SpringInterpolator()).start()
             }
         }
@@ -313,4 +327,9 @@ class ToggleSwitch(context: Context, initial: Boolean) : View(context) {
         anim?.cancel()
         super.onDetachedFromWindow()
     }
+}
+
+private class CappedMenu(context: Context, private val cap: Int) : ScrollView(context) {
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+        super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
 }

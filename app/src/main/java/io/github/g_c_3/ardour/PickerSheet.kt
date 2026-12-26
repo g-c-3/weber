@@ -88,7 +88,7 @@ class PickerSheet(private val activity: Activity) {
                 setPadding(0, Ui.dp(activity, 6), 0, Ui.dp(activity, 16))
             },
         )
-        val scroll = CappedScroll(activity, (activity.resources.displayMetrics.heightPixels * 0.58f).toInt()).apply {
+        val scroll = CappedScroll(activity, cap()).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -130,6 +130,12 @@ class PickerSheet(private val activity: Activity) {
             Unit
         }
         if (box != null && dim != null) CardMotion.exit(box, box, dim) { gone() } else gone()
+    }
+
+    // How tall the choices may be: most of the screen, less when the title and margins would no longer fit around them.
+    private fun cap(): Int {
+        val height = activity.resources.displayMetrics.heightPixels
+        return minOf((height * 0.58f).toInt(), height - Ui.dp(activity, 210)).coerceAtLeast(Ui.dp(activity, 120))
     }
 
     @TargetApi(33)

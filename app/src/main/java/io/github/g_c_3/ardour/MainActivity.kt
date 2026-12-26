@@ -1092,6 +1092,16 @@ class MainActivity : Activity() {
         val pad = Ui.dp(context, 32)
         setPadding(pad, pad, pad, Ui.dp(context, 64))
         errorArt = ErrorArt(context)
+        // A short page area (a phone on its side) drops the drawing and most of the padding, so that Try again stays on screen.
+        addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
+            val tight = bottom - top < Ui.dp(context, 440)
+            post {
+                errorArt.visibility = if (tight) View.GONE else View.VISIBLE
+                errorTitle.setPadding(0, Ui.dp(context, if (tight) 0 else 28), 0, Ui.dp(context, 8))
+                setPadding(pad, if (tight) Ui.dp(context, 8) else pad, pad, Ui.dp(context, if (tight) 8 else 64))
+            }
+        }
         addView(errorArt, LinearLayout.LayoutParams(Ui.dp(context, 150), Ui.dp(context, 150)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         errorTitle = Ui.title(context, "").apply {
             textSize = 24f
