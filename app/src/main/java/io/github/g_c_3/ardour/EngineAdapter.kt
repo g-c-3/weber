@@ -68,6 +68,9 @@ interface PageListener {
     // A tapped link that leaves the page: another app's address, or a Play Store page. True when it was handled.
     fun onExternal(url: String): Boolean = false
 
+    // A held text link (DECISIONS.md 356): true when a card was shown for it.
+    fun onLinkHold(url: String): Boolean = false
+
     // A tapped web link to another site: true when an app took it (DECISIONS.md 350).
     fun onWebLink(url: String): Boolean = false
 
@@ -1801,6 +1804,14 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     private fun pictureHold(view: WebView, listener: PageListener, profileName: String): Boolean {
         if (!live(view)) return false
         val hit = try { view.hitTestResult } catch (e: Exception) { return false }
+        // A text link: the hit test gives its full address, which goes to Link check (DECISIONS.md 356). Other schemes keep
+        // the engine's own long press.
+        if (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE) {
+            val link = hit.extra ?: return false
+            if (!link.startsWith("http://") && !link.startsWith("https://")) return false
+            Trace.log("LINK", "held host=${Uri.parse(link).host}")
+            return listener.onLinkHold(link)
+        }
         if (hit.type == WebView.HitTestResult.IMAGE_TYPE) return offerPicture(view, listener, profileName, hit.extra)
         if (hit.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false
         val reply = Handler(Looper.getMainLooper()) { msg ->

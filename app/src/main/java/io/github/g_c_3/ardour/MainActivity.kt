@@ -263,6 +263,12 @@ class MainActivity : Activity() {
 
         override fun onTabLimit() = showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
 
+        override fun onLinkHold(url: String): Boolean {
+            if (sheet.showing || linkCard.showing) return true
+            checkLink(url)
+            return true
+        }
+
         // Search from the text selection menu (DECISIONS.md 228): a new tab, a Shield tab when this one is, searching the text.
         override fun onSearchSelection(text: String, where: SelectionAction) {
             val query = text.trim().replace(Regex("\\s+"), " ").take(300)
@@ -489,6 +495,7 @@ class MainActivity : Activity() {
         hideListenBar()
         sheet.dismiss()
         cropScreen.dismiss()
+        linkCard.dismiss()
         widthAnim?.cancel()
         endBubble()
         noticeToken++
@@ -1590,6 +1597,48 @@ class MainActivity : Activity() {
     }
 
     private val cropScreen by lazy { CropScreen(this) }
+    private val linkCard by lazy { LinkCard(this) }
+
+    // Link check (DECISIONS.md 356): the card shows and uses the address without the listed tracking parameters, when "clean
+    // links" is on. A new tab from it is of the same kind as this one.
+    private fun checkLink(url: String) {
+        val cleaned = if (Prefs.get(this, Prefs.CLEAN_LINKS, true)) LinkParams.clean(this, url) else null
+        val target = cleaned?.url ?: url
+        linkCard.show(
+            target,
+            cleaned?.removed ?: 0,
+            onCopy = {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Link", target))
+                showNotice("Link copied")
+            },
+            onNewTab = {
+                val from = EngineAdapter.activeTab()
+                if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
+                    showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
+                } else {
+                    openNewTabBare(from?.shield == true, from?.stealth == true)
+                    goTo(target)
+                }
+            },
+            onOpen = {
+                // As a tapped link would (350): another site's app may take it, never from a Shield or Stealth tab.
+                val here = EngineAdapter.currentUrl()?.let { android.net.Uri.parse(it).host?.lowercase() }
+                val there = android.net.Uri.parse(target).host?.lowercase()
+                val toApp = EngineAdapter.activeTab()?.shield != true && here != null && there != null &&
+                    Blocker.site(here) != Blocker.site(there) &&
+                    Prefs.getString(this, Prefs.APP_LINKS, Prefs.APPS_ALWAYS) == Prefs.APPS_ALWAYS &&
+                    ExternalLinks.openClaimed(this, target)
+                if (!toApp) goTo(target)
+            },
+        )
+    }
+
+    private fun goTo(address: String) {
+        EngineAdapter.load(address)
+        leaveAddress()
+        beginNavigation(address)
+    }
     private var pinUrl = ""
     private var pinToken = 0
     private var pinSearching = false
@@ -2492,6 +2541,10 @@ class MainActivity : Activity() {
         }
         if (tabSwitcher.showing) {
             tabSwitcher.hide()
+            return true
+        }
+        if (linkCard.showing) {
+            linkCard.dismiss()
             return true
         }
         if (cropScreen.showing) {
