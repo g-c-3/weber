@@ -40,6 +40,10 @@ object CardMotion {
         }
     }
 
+    // A card is never wider than a phone held upright: on its side it stays compact in the middle.
+    fun width(activity: Activity): Int =
+        minOf(activity.resources.displayMetrics.widthPixels - Ui.dp(activity, 32), Ui.dp(activity, 448))
+
     // Puts `card` in the middle of `backdrop`: it scrolls when taller than the room, stays above a keyboard, glides when the
     // room changes, and a tap beside it runs `outside`.
     fun centre(activity: Activity, backdrop: FrameLayout, card: View, outside: () -> Unit) {
@@ -50,7 +54,7 @@ object CardMotion {
             clipChildren = false
             clipToPadding = false
             setPadding(margin, margin, margin, margin)
-            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(card, FrameLayout.LayoutParams(width(activity), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         card.addOnLayoutChangeListener { view, _, top, _, _, _, oldTop, _, oldBottom ->
             if (oldBottom > 0 && top != oldTop) {

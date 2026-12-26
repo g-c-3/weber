@@ -326,7 +326,7 @@ class MainActivity : Activity() {
             val offer = if (isPrivate) given.asPrivate() else given
             sheet.show(
                 title = if (offer.image) "Save image?" else "Save file?",
-                body = "${offer.name}\n${Downloads.sizeText(offer.length)} from ${offer.host}" +
+                body = "${offer.name}\n" + (if (offer.length > 0) "${Downloads.sizeText(offer.length)} from ${offer.host}" else "From ${offer.host}") +
                     if (isPrivate) "\nA saved file stays in Downloads: Shield and Stealth do not delete it." else "",
                 confirm = "Save",
                 onConfirm = {

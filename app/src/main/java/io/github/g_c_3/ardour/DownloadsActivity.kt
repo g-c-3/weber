@@ -49,7 +49,8 @@ class DownloadsActivity : Activity() {
     private lateinit var pageHeader: View
     private lateinit var selectBar: LinearLayout
     private lateinit var selectCount: TextView
-    private lateinit var undoPill: TextView
+    private lateinit var undoBar: UndoBar
+    private var pendingDelete: List<Downloads.Item> = emptyList() // off the list, not yet deleted (DECISIONS.md 358)
     private var current: List<Downloads.Item> = emptyList()
     private val selected = LinkedHashSet<String>()
     private var selecting = false
@@ -69,7 +70,10 @@ class DownloadsActivity : Activity() {
         var fade: ValueAnimator? = null
     }
     private var lastHidden: List<String> = emptyList()
-    private val hideUndo = Runnable { undoPill.visibility = View.GONE }
+    private val undoExpire = Runnable {
+        undoBar.dismiss()
+        commitDelete()
+    }
     // What is drawn now; null forces a redraw (an empty list has an empty signature, so "" could not mean "unknown").
     private var shown: String? = null
     private val tick = Runnable { refresh() }
@@ -124,16 +128,7 @@ class DownloadsActivity : Activity() {
                 insets
             }
         }
-        undoPill = Ui.floatingPill(this, "Hidden. Undo").apply {
-            visibility = View.GONE
-            setOnClickListener {
-                handler.removeCallbacks(hideUndo)
-                visibility = View.GONE
-                Downloads.unhide(this@DownloadsActivity, lastHidden)
-                shown = null
-                refresh()
-            }
-        }
+        undoBar = UndoBar(this) { undo() }
         scroll.selecting = { selecting }
         scroll.indexAt = { y, nearest -> rowAt(y, nearest) }
         scroll.onBegin = { index -> beginDrag(index, rows.keys.elementAt(index) !in selected) }
@@ -141,8 +136,9 @@ class DownloadsActivity : Activity() {
         scroll.onEnd = { endDrag() }
         val root = FrameLayout(this).apply {
             addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(undoPill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = Ui.dp(this@DownloadsActivity, 32)
+            val wide = minOf(resources.displayMetrics.widthPixels - Ui.dp(this@DownloadsActivity, 32), Ui.dp(this@DownloadsActivity, 420))
+            addView(undoBar, FrameLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = Ui.dp(this@DownloadsActivity, 24)
             })
         }
         setContentView(root)
@@ -159,6 +155,14 @@ class DownloadsActivity : Activity() {
     override fun onPause() {
         handler.removeCallbacks(tick)
         super.onPause()
+    }
+
+    // Leaving the screen ends the chance to undo.
+    override fun onStop() {
+        handler.removeCallbacks(undoExpire)
+        undoBar.dismiss()
+        commitDelete()
+        super.onStop()
     }
 
     // Android 13+ with target SDK 36 no longer calls onBackPressed: a back callback must be registered.
@@ -196,7 +200,7 @@ class DownloadsActivity : Activity() {
             handler.postDelayed(tick, 300L)
             return
         }
-        val items = Downloads.list(this)
+        val items = Downloads.list(this).filter { item -> pendingDelete.none { it.key == item.key } }
         val signature = items.joinToString("|") { "${it.key}:${it.state}:${it.bytes}:${it.total}:${it.name}:${it.note}" }
         if (signature != shown) {
             shown = signature
@@ -210,7 +214,7 @@ class DownloadsActivity : Activity() {
         selected.retainAll(items.map { it.key }.toSet())
         if (items.isEmpty()) selecting = false
         // Rows that come or go do so with a fade, and the rest slide into place (357).
-        if (rows.isNotEmpty() && rows.keys != items.mapTo(LinkedHashSet()) { it.key }) {
+        if (holder.childCount > 0 && rows.keys != items.mapTo(LinkedHashSet()) { it.key }) {
             TransitionManager.beginDelayedTransition(holder, TransitionSet().addTransition(Fade()).addTransition(ChangeBounds()).setDuration(240L))
         }
         rows.clear()
@@ -238,14 +242,49 @@ class DownloadsActivity : Activity() {
         applySelection(false)
     }
 
-    private fun swipeDelete(item: Downloads.Item) {
-        if (item.state == Downloads.State.MOVED || item.state == Downloads.State.FAILED) {
-            Downloads.remove(this, item)
-            shown = null
-            refresh()
-        } else {
-            askRemove(item)
+    private fun swipeDelete(item: Downloads.Item) = askRemove(item)
+
+    // Saved files and dead entries go at once, with a few seconds to undo: they leave the list now and are deleted when the
+    // bar has run out, another delete or hide starts, or the screen is left (DECISIONS.md 358).
+    private fun deleteWithUndo(items: List<Downloads.Item>) {
+        commitDelete()
+        pendingDelete = items
+        val one = items.singleOrNull()
+        val listOnly = items.all { it.state == Downloads.State.MOVED || it.state == Downloads.State.FAILED }
+        val words = when {
+            one == null -> "${items.size} " + if (listOnly) "entries removed" else "files deleted"
+            listOnly -> "Removed from the list"
+            else -> "File deleted"
         }
+        offerUndo(Glyph.TRASH, DELETE_RED, words, one?.name)
+    }
+
+    private fun offerUndo(glyph: Glyph, color: Int, words: String, name: String?) {
+        handler.removeCallbacks(undoExpire)
+        undoBar.show(glyph, color, words, name, UNDO_MS)
+        handler.postDelayed(undoExpire, UNDO_MS)
+        shown = null
+        refresh()
+    }
+
+    private fun undo() {
+        handler.removeCallbacks(undoExpire)
+        undoBar.dismiss()
+        if (pendingDelete.isNotEmpty()) pendingDelete = emptyList() else Downloads.unhide(this, lastHidden)
+        shown = null
+        refresh()
+    }
+
+    private fun commitDelete() {
+        val items = pendingDelete
+        if (items.isEmpty()) return
+        pendingDelete = emptyList()
+        var failed = 0
+        for (item in items) if (!Downloads.remove(this, item)) failed++
+        if (failed == 0 || isFinishing) return
+        shown = null
+        refresh()
+        sheet.showInfo("Not all removed", "$failed could not be removed by the system.")
     }
 
     // A card about a swiped row has closed: a row that is still there slides back. Posted, so that a delete has already taken
@@ -264,13 +303,11 @@ class DownloadsActivity : Activity() {
     }
 
     private fun hideNow(items: List<Downloads.Item>) {
+        commitDelete()
         Downloads.hide(this, items)
         lastHidden = items.map { it.key }
-        undoPill.visibility = View.VISIBLE
-        handler.removeCallbacks(hideUndo)
-        handler.postDelayed(hideUndo, 5000L)
-        shown = null
-        refresh()
+        val one = items.singleOrNull()
+        offerUndo(Glyph.HIDE, HIDE_BLUE, if (one != null) "Hidden" else "${items.size} hidden", one?.name)
     }
 
     private fun startSelecting(item: Downloads.Item) {
@@ -421,6 +458,13 @@ class DownloadsActivity : Activity() {
     private fun askRemoveSelected() {
         val items = current.filter { it.key in selected }
         if (items.isEmpty()) return
+        // Only a running download is asked about: cancelling it cannot be undone.
+        if (items.none { it.live }) {
+            selecting = false
+            selected.clear()
+            deleteWithUndo(items)
+            return
+        }
         sheet.show(
             title = "Delete ${items.size} ${if (items.size == 1) "entry" else "entries"}?",
             body = "Saved files are deleted from Downloads and running downloads are cancelled. Entries already moved or failed are only removed.",
@@ -580,18 +624,16 @@ class DownloadsActivity : Activity() {
     }
 
     private fun askRemove(item: Downloads.Item) {
-        val running = item.live
-        val failed = item.state == Downloads.State.FAILED || item.state == Downloads.State.MOVED
+        if (!item.live) {
+            deleteWithUndo(listOf(item))
+            return
+        }
         sheet.show(
-            title = if (running) "Cancel download?" else if (failed) "Remove from the list?" else "Delete file?",
+            title = "Cancel download?",
             onDismiss = { settleRows() },
-            body = when {
-                running -> "${item.name} stops, and what was saved of it is removed."
-                failed -> "${item.name} is removed from the list."
-                else -> "${item.name} is deleted from Downloads."
-            },
-            confirm = if (running) "Cancel download" else if (failed) "Remove" else "Delete",
-            cancelLabel = if (running) "Keep" else "Cancel",
+            body = "${item.name} stops, and what was saved of it is removed.",
+            confirm = "Cancel download",
+            cancelLabel = "Keep",
             dangerConfirm = true,
         ) {
             if (!Downloads.remove(this, item)) sheet.showInfo("Not removed", "The system did not remove ${item.name}.")
@@ -622,6 +664,7 @@ class DownloadsActivity : Activity() {
     private companion object {
         val FAILED_COLOR = 0xFFE5736D.toInt()
         const val MOVE_MS = 200L
+        const val UNDO_MS = 5000L
     }
 }
 
@@ -1024,5 +1067,128 @@ private class SwipeRow(
         content.animate().translationX(target).setDuration(160L).setUpdateListener { invalidate() }.withEndAction {
             if (then != null) then()
         }.start()
+    }
+}
+
+// What has just left the list, with the time left to bring it back: a ring round the action's picture runs down, and Undo
+// takes it back (DECISIONS.md 358).
+private class UndoBar(context: Context, private val onUndo: () -> Unit) : LinearLayout(context) {
+    private val ring = CountRing(context)
+    private val words = TextView(context).apply {
+        textSize = 15f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(Ui.INK)
+        setSingleLine(true)
+    }
+    private val name = TextView(context).apply {
+        textSize = 12f
+        setTextColor(Ui.MUTED)
+        setSingleLine(true)
+        ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+    }
+    private val button = TextView(context).apply {
+        text = "Undo"
+        textSize = 15f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(Ui.dp(context, 20), Ui.dp(context, 11), Ui.dp(context, 20), Ui.dp(context, 11))
+        isClickable = true
+        isFocusable = true
+    }
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        isClickable = true
+        elevation = Ui.dp(context, 12f)
+        setPadding(Ui.dp(context, 12), Ui.dp(context, 12), Ui.dp(context, 12), Ui.dp(context, 12))
+        addView(ring, LayoutParams(Ui.dp(context, 44), Ui.dp(context, 44)))
+        addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(words)
+            addView(name)
+        }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = Ui.dp(context, 14)
+            marginEnd = Ui.dp(context, 12)
+        })
+        addView(button)
+        Ui.springPress(button)
+        button.setOnClickListener { onUndo() }
+    }
+
+    fun show(glyph: Glyph, color: Int, what: String, file: String?, millis: Long) {
+        val soft = (color and 0x00FFFFFF) or (0x2E shl 24)
+        background = GradientDrawable().apply {
+            setColor(Ui.CARD)
+            cornerRadius = Ui.dp(context, 24f)
+            setStroke(Ui.dp(context, 1), (color and 0x00FFFFFF) or (0x66 shl 24))
+        }
+        outlineSpotShadowColor = color
+        words.text = what
+        name.text = file.orEmpty()
+        name.visibility = if (file == null) View.GONE else View.VISIBLE
+        button.setTextColor(color)
+        button.background = GradientDrawable().apply {
+            setColor(soft)
+            cornerRadius = Ui.dp(context, 22f)
+        }
+        ring.start(glyph, color, millis)
+        val arriving = visibility != View.VISIBLE
+        animate().cancel()
+        visibility = View.VISIBLE
+        if (arriving) {
+            alpha = 0f
+            translationY = Ui.dp(context, 72f)
+        }
+        animate().alpha(1f).translationY(0f).setDuration(460L).setInterpolator(SpringInterpolator()).start()
+    }
+
+    fun dismiss() {
+        if (visibility != View.VISIBLE) return
+        animate().cancel()
+        animate().alpha(0f).translationY(Ui.dp(context, 48f)).setDuration(200L)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction { visibility = View.GONE }.start()
+    }
+}
+
+private class CountRing(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val box = RectF()
+    private val round = RectF()
+    private var glyph = Glyph.TRASH
+    private var color = 0
+    private var rest = 1f
+    private var ticking: ValueAnimator? = null
+
+    fun start(what: Glyph, tint: Int, millis: Long) {
+        glyph = what
+        color = tint
+        ticking?.cancel()
+        ticking = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = millis
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                rest = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val stroke = Ui.dp(context, 2.5f)
+        round.set(stroke, stroke, width - stroke, height - stroke)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = stroke
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = (color and 0x00FFFFFF) or (0x33 shl 24)
+        canvas.drawOval(round, paint)
+        paint.color = color
+        canvas.drawArc(round, -90f, 360f * rest, false, paint)
+        val size = Ui.dp(context, 19f)
+        drawGlyph(canvas, glyph, (width - size) / 2f, (height - size) / 2f, size, Ui.dp(context, 1.8f), paint, path, box)
     }
 }

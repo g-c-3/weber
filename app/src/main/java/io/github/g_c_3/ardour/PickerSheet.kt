@@ -97,7 +97,7 @@ class PickerSheet(private val activity: Activity) {
         val margin = Ui.dp(activity, 16)
         layer.addView(
             box,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
+            FrameLayout.LayoutParams(CardMotion.width(activity), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
                 setMargins(margin, margin, margin, margin)
             },
         )
