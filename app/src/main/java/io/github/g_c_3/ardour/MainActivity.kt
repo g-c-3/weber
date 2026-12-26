@@ -528,6 +528,9 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_BOOKMARKS && resultCode == RESULT_OK) {
+            data?.getStringExtra(BookmarksActivity.URL)?.let { openBookmark(it) }
+        }
         if (requestCode == REQUEST_PIN_PICTURE) {
             data?.data?.takeIf { resultCode == RESULT_OK }?.let { readPinPicture(it) }
         }
@@ -1850,6 +1853,7 @@ class MainActivity : Activity() {
             anchor,
             listOf(
                 MenuItem("Share", enabled = hasPage) { share() },
+                saveItem(),
                 MenuItem("Find", enabled = hasPage) { openFind() },
                 MenuItem("Read", enabled = hasPage && errorView.visibility != View.VISIBLE) { openReader() },
                 MenuItem(
@@ -1866,10 +1870,49 @@ class MainActivity : Activity() {
                 MenuItem("Fix page", enabled = hasPage && siteHost() != null && errorView.visibility != View.VISIBLE) { startFix() },
                 MenuItem("Set home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { setHomepageFromPage() },
                 *pinItems(),
+                MenuItem("Bookmarks", dividerBefore = true) { openBookmarks() },
                 MenuItem("Downloads") { startActivity(Intent(this, DownloadsActivity::class.java)) },
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
         )
+    }
+
+    // Save page keeps the open address in Bookmarks; on a saved page the row reads Saved and takes it out (DECISIONS.md 359).
+    private fun saveItem(): MenuItem {
+        val url = EngineAdapter.currentUrl()?.takeIf { hasPage && siteHost() != null && errorView.visibility != View.VISIBLE }
+        val saved = url != null && Bookmarks.has(this, url)
+        return MenuItem(if (saved) "Saved" else "Save page", enabled = url != null) {
+            if (url != null) toggleBookmark(url, saved)
+        }
+    }
+
+    private fun toggleBookmark(url: String, saved: Boolean) {
+        if (saved) {
+            showNotice(if (Bookmarks.remove(this, url)) "Removed from bookmarks" else "Could not remove it")
+            return
+        }
+        val name = EngineAdapter.pageTitle()?.trim().orEmpty().take(200).ifEmpty { siteHost().orEmpty() }
+        val done = Bookmarks.add(this, url, name)
+        val tab = EngineAdapter.activeTab()
+        showNotice(
+            when {
+                !done -> "Could not save the bookmark"
+                tab?.shield == true || tab?.stealth == true -> "Saved. The bookmark stays after this tab closes."
+                else -> "Page saved"
+            },
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openBookmarks() = startActivityForResult(Intent(this, BookmarksActivity::class.java), REQUEST_BOOKMARKS)
+
+    // A bookmark opens in the open tab, as a typed address does.
+    private fun openBookmark(url: String) {
+        if (!::pageArea.isInitialized) return
+        if (finding) closeFind()
+        if (reader != null) closeReader()
+        if (tabSwitcher.showing) tabSwitcher.hide()
+        goTo(url)
     }
 
     private val sheet = ConfirmSheet(this) { refreshBack() }
@@ -2776,6 +2819,7 @@ class MainActivity : Activity() {
 
     private companion object {
         private const val REQUEST_FILE = 41
+        private const val REQUEST_BOOKMARKS = 43
         private const val REQUEST_PIN_PICTURE = 47
         private const val CROP_SOURCE = 1440 // the longest side an uploaded picture is read at, about
         private const val PIN_SHORTCUT = 0

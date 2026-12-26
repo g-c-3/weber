@@ -64,6 +64,7 @@ object HelpContent {
                 "Tap the three dots, or swipe down on them, to open the menu.",
                 "Press and hold the three dots to pick the colour of the app: Black, White, Ember or one of nine neons.",
                 "Share, Find in page, Reader mode for a clean reading view, and Print or save as PDF work on the open page.",
+                "Save page keeps the open page in Bookmarks; the row then reads Saved, and a tap takes it out. In Bookmarks, tap a page to open it in the open tab, hold it to rename or delete it, or swipe it to the right to delete, with a few seconds to undo. Bookmarks stay on your phone, also after clearing browsing data, and also when saved from a Shield or Stealth tab. Uninstalling Ardour removes them.",
                 "Desktop site asks sites for their desktop version. Clear site data removes the cookies and saved data of the open site after you confirm.",
                 "Pull a page down from its top to reload it (Settings > Pull to refresh).",
                 "In a page opened as an app, pull down slowly and far from its top: first a hint shows, then letting go further down opens a bar with Theme, Darker pages, Reload and Close. Theme and Darker pages chosen there belong to that app only.",

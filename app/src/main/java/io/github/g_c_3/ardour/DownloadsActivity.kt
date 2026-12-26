@@ -669,10 +669,10 @@ class DownloadsActivity : Activity() {
 }
 
 // The swipe colours: delete red, hide neon blue (the owner's choice, session 97).
-private val DELETE_RED = 0xFFE5484D.toInt()
+internal val DELETE_RED = 0xFFE5484D.toInt()
 private val HIDE_BLUE = 0xFF00A3FF.toInt()
 
-private enum class Glyph { SHARE, TRASH, CLOSE, RETRY, DOWNLOAD, HIDE, SELECT_ALL, PAUSE, PLAY }
+internal enum class Glyph { SHARE, TRASH, CLOSE, RETRY, DOWNLOAD, HIDE, SELECT_ALL, PAUSE, PLAY }
 
 // A small drawn icon button: 40 dp tap target, a 20 dp glyph in the muted ink (retry and download again in the accent).
 private class GlyphButton(context: Context, private val glyph: Glyph) : View(context) {
@@ -972,11 +972,11 @@ private class Bar(context: Context, private val fraction: Float) : View(context)
 
 // A row that slides with the finger: right deletes (red, a trash can), left hides (the accent, a crossed eye). Past a third of the
 // width the action runs; before that the row springs back. Taps and long presses reach the row; only a mostly horizontal drag is taken.
-private class SwipeRow(
+internal class SwipeRow(
     context: Context,
     private val content: View,
     private val onDelete: () -> Unit,
-    private val onHide: () -> Unit,
+    private val onHide: (() -> Unit)?, // null: the row only slides to the right (Bookmarks, DECISIONS.md 359)
 ) : FrameLayout(context) {
     var swipeOn = true
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -1031,7 +1031,7 @@ private class SwipeRow(
             MotionEvent.ACTION_MOVE -> {
                 val dx = e.x - downX
                 val dy = e.y - downY
-                if (!dragging && abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) {
+                if (!dragging && abs(dx) > slop && abs(dx) > abs(dy) * 1.5f && (dx > 0f || onHide != null)) {
                     dragging = true
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
@@ -1044,7 +1044,7 @@ private class SwipeRow(
         if (!dragging) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                content.translationX = (e.x - downX).coerceIn(-width.toFloat(), width.toFloat())
+                content.translationX = (e.x - downX).coerceIn(if (onHide != null) -width.toFloat() else 0f, width.toFloat())
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -1052,7 +1052,7 @@ private class SwipeRow(
                 dragging = false
                 val limit = width / 3f
                 if (e.actionMasked == MotionEvent.ACTION_UP && dx > limit) fling(width.toFloat(), onDelete)
-                else if (e.actionMasked == MotionEvent.ACTION_UP && dx < -limit) fling(-width.toFloat(), onHide)
+                else if (e.actionMasked == MotionEvent.ACTION_UP && dx < -limit && onHide != null) fling(-width.toFloat(), onHide)
                 else fling(0f, null)
             }
         }
@@ -1072,7 +1072,7 @@ private class SwipeRow(
 
 // What has just left the list, with the time left to bring it back: a ring round the action's picture runs down, and Undo
 // takes it back (DECISIONS.md 358).
-private class UndoBar(context: Context, private val onUndo: () -> Unit) : LinearLayout(context) {
+internal class UndoBar(context: Context, private val onUndo: () -> Unit) : LinearLayout(context) {
     private val ring = CountRing(context)
     private val words = TextView(context).apply {
         textSize = 15f
