@@ -17,6 +17,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.transition.ChangeBounds
+import android.transition.Fade
+import android.transition.TransitionManager
+import android.transition.TransitionSet
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -205,6 +209,10 @@ class DownloadsActivity : Activity() {
         current = items
         selected.retainAll(items.map { it.key }.toSet())
         if (items.isEmpty()) selecting = false
+        // Rows that come or go do so with a fade, and the rest slide into place (357).
+        if (rows.isNotEmpty() && rows.keys != items.mapTo(LinkedHashSet()) { it.key }) {
+            TransitionManager.beginDelayedTransition(holder, TransitionSet().addTransition(Fade()).addTransition(ChangeBounds()).setDuration(240L))
+        }
         rows.clear()
         holder.removeAllViews()
         if (items.isEmpty()) {
@@ -238,6 +246,12 @@ class DownloadsActivity : Activity() {
         } else {
             askRemove(item)
         }
+    }
+
+    // A card about a swiped row has closed: a row that is still there slides back. Posted, so that a delete has already taken
+    // its row away (357).
+    private fun settleRows() {
+        handler.post { rows.values.forEach { it.swipe.settle() } }
     }
 
     private fun swipeHide(item: Downloads.Item) {
@@ -412,7 +426,7 @@ class DownloadsActivity : Activity() {
             body = "Saved files are deleted from Downloads and running downloads are cancelled. Entries already moved or failed are only removed.",
             confirm = "Delete",
             dangerConfirm = true,
-            onDismiss = { shown = null; refresh() },
+            onDismiss = { settleRows() },
         ) {
             var failedCount = 0
             for (item in items) if (!Downloads.remove(this, item)) failedCount++
@@ -570,7 +584,7 @@ class DownloadsActivity : Activity() {
         val failed = item.state == Downloads.State.FAILED || item.state == Downloads.State.MOVED
         sheet.show(
             title = if (running) "Cancel download?" else if (failed) "Remove from the list?" else "Delete file?",
-            onDismiss = { shown = null; refresh() },
+            onDismiss = { settleRows() },
             body = when {
                 running -> "${item.name} stops, and what was saved of it is removed."
                 failed -> "${item.name} is removed from the list."
@@ -1000,6 +1014,10 @@ private class SwipeRow(
             }
         }
         return true
+    }
+
+    fun settle() {
+        if (content.translationX != 0f) fling(0f, null)
     }
 
     private fun fling(target: Float, then: (() -> Unit)?) {

@@ -35,7 +35,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         private set
     private var fieldView: android.widget.EditText? = null
 
-    // Builds the card and rises it in. Cancel, a tap outside and Back dismiss it; confirm hands back the ticked states.
+    // Builds the card and opens it in the middle of the screen (DECISIONS.md 357). Cancel, a tap outside and Back dismiss it; confirm hands back the ticked states.
     fun show(
         title: String,
         body: String,
@@ -201,20 +201,11 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             row.addView(second, LinearLayout.LayoutParams(wrap, wrap).apply { if (dangerConfirm) marginStart = Ui.dp(activity, 12) })
         }
         box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val margin = Ui.dp(activity, 16)
-        dim.addView(
-            box,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, if (field != null) Gravity.TOP else Gravity.BOTTOM).apply {
-                // A card with a field sits near the top, so the keyboard never covers it.
-                setMargins(margin, if (field != null) Ui.dp(activity, 96) else margin, margin, Ui.dp(activity, 28))
-            },
-        )
+        CardMotion.centre(activity, dim, box) { dismiss() }
         activity.addContentView(dim, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         backdrop = dim
         card = box
-        box.translationY = Ui.dp(activity, if (field != null) -48 else 48).toFloat()
-        dim.animate().alpha(1f).setDuration(220).start()
-        box.animate().translationY(0f).setDuration(460).setInterpolator(SpringInterpolator()).start()
+        CardMotion.enter(box, dim)
         fieldView?.let { edit ->
             edit.requestFocus()
             edit.postDelayed({
@@ -393,7 +384,6 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         backdrop = null
         card = null
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(dim.windowToken, 0)
-        val topCard = fieldView != null
         fieldView = null
         pictureWait?.cancel()
         pictureWait = null
@@ -404,10 +394,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         uploadHint = null
         pictureStatus = null
         onFieldChanged = null
-        box?.animate()?.translationY(Ui.dp(activity, if (topCard) -48 else 48).toFloat())?.setDuration(220)?.start()
-        dim.animate().alpha(0f).setDuration(220).withEndAction {
-            (dim.parent as? ViewGroup)?.removeView(dim)
-        }.start()
+        CardMotion.exit(box, dim) { (dim.parent as? ViewGroup)?.removeView(dim) }
         onChange()
         dismissHook?.let {
             dismissHook = null

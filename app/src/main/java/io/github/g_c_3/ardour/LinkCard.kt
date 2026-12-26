@@ -105,23 +105,18 @@ class LinkCard(private val activity: Activity) {
         }, ViewGroup.LayoutParams.MATCH_PARENT, wrap)
         box.clipChildren = false
         box.clipToPadding = false
-        val margin = Ui.dp(activity, 16)
-        dim.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap, Gravity.BOTTOM).apply {
-            setMargins(margin, margin, margin, Ui.dp(activity, 28))
-        })
+        CardMotion.centre(activity, dim, box) { dismiss() }
         activity.addContentView(dim, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         cover = dim
         card = box
-        box.translationY = Ui.dp(activity, 48).toFloat()
-        dim.animate().alpha(1f).setDuration(220).start()
-        box.animate().translationY(0f).setDuration(460).setInterpolator(SpringInterpolator()).start()
+        CardMotion.enter(box, dim)
     }
 
     fun dismiss() {
         val dim = cover ?: return
         cover = null
-        card?.animate()?.translationY(Ui.dp(activity, 48).toFloat())?.setDuration(220)?.start()
+        val box = card
         card = null
-        dim.animate().alpha(0f).setDuration(220).withEndAction { (dim.parent as? ViewGroup)?.removeView(dim) }.start()
+        CardMotion.exit(box, dim) { (dim.parent as? ViewGroup)?.removeView(dim) }
     }
 }

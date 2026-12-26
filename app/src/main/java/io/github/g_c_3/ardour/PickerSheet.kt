@@ -9,7 +9,6 @@ import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,7 +19,7 @@ import android.window.OnBackInvokedDispatcher
 // One choice in a dashboard: the value that is stored, its name, one line under it, and the shorter text for the button.
 class PickOption(val value: String, val label: String, val detail: String, val short: String = label)
 
-// The choice dashboard (DECISIONS.md 192, 193): a card that rises over the page with one tile per option, the chosen one
+// The choice dashboard (DECISIONS.md 192, 193, 357): a card in the middle of the screen over the page with one tile per option, the chosen one
 // outlined in ember. A tap on a tile picks it and the card closes; a tap outside, or Back, closes it unchanged. Drawn by
 // Ardour (DECISIONS.md 38). From Android 13 the sheet registers its own back callback; below that the screen's
 // onBackPressed asks `showing` and `dismiss`.
@@ -98,8 +97,8 @@ class PickerSheet(private val activity: Activity) {
         val margin = Ui.dp(activity, 16)
         layer.addView(
             box,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
-                setMargins(margin, margin, margin, Ui.dp(activity, 28))
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
+                setMargins(margin, margin, margin, margin)
             },
         )
         activity.addContentView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -107,12 +106,11 @@ class PickerSheet(private val activity: Activity) {
         card = box
         scrim = dim
         if (Build.VERSION.SDK_INT >= 33) registerBack()
-        box.translationY = Ui.dp(activity, 48).toFloat()
-        dim.animate().alpha(1f).setDuration(220).start()
-        box.animate().translationY(0f).setDuration(460).setInterpolator(SpringInterpolator()).start()
+        box.alpha = 0f
+        CardMotion.enter(box, dim, box)
     }
 
-    // The card slides down off the screen, solid, while the scrim fades; `then` runs once it has gone (a pick is applied
+    // The card shrinks and fades with the scrim; `then` runs once it has gone (a pick is applied
     // then, so nothing on the screen changes under the leaving card, and a theme change does not cut the motion short).
     fun dismiss(then: (() -> Unit)? = null) {
         val layer = backdrop
@@ -126,15 +124,12 @@ class PickerSheet(private val activity: Activity) {
         card = null
         scrim = null
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
-        dim?.animate()?.alpha(0f)?.setDuration(260)?.start()
-        val away = ((box?.height ?: 0) + Ui.dp(activity, 44)).toFloat()
-        box?.animate()?.translationY(away)?.setDuration(260)?.setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))?.withEndAction {
+        val gone = {
             (layer.parent as? ViewGroup)?.removeView(layer)
             then?.invoke()
-        }?.start() ?: run {
-            (layer.parent as? ViewGroup)?.removeView(layer)
-            then?.invoke()
+            Unit
         }
+        if (box != null && dim != null) CardMotion.exit(box, box, dim) { gone() } else gone()
     }
 
     @TargetApi(33)
