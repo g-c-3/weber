@@ -64,6 +64,10 @@
             android:name=".BookmarksActivity"
             android:windowSoftInputMode="stateHidden|adjustResize"
             android:exported="false" />
+        <activity
+            android:name=".HistoryActivity"
+            android:windowSoftInputMode="stateHidden|adjustResize"
+            android:exported="false" />
         <service
             android:name=".DownloadService"
             android:exported="false"

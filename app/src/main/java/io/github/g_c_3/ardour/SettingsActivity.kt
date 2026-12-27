@@ -126,6 +126,8 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(tabSleepRow())
             addView(Ui.divider(this@SettingsActivity))
+            addView(historyKeepRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(exitDeleteRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
@@ -457,16 +459,35 @@ class SettingsActivity : Activity() {
         buttonWidth = PickerRow.width(this, listOf("Never", "1 day", "3 days", "1 week", "2 weeks", "1 month")),
     ) { Prefs.setString(this, Prefs.CLOSE_OLD, it) }
 
+    // Browsing history (DECISIONS.md 362): how long the list keeps a page.
+    private fun historyKeepRow(): View = PickerRow.build(
+        this, picker, "Keep history for",
+        "Pages you visit in normal tabs are listed under History in the menu, only on your phone, up to 5,000. Older pages are deleted. Off saves nothing new; what is listed stays until you clear it. Shield Mode, Stealth and pinned apps are never listed.",
+        "How long visited pages stay listed.",
+        listOf(
+            PickOption("90", "3 months", "Pages older than three months are deleted."),
+            PickOption("30", "1 month", "Pages older than a month are deleted."),
+            PickOption("7", "1 week", "Pages older than a week are deleted."),
+            PickOption("0", "Off", "Nothing new is saved."),
+        ),
+        Prefs.getString(this, Prefs.HISTORY_KEEP, "90"),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("3 months", "1 month", "1 week", "Off")),
+    ) {
+        Prefs.setString(this, Prefs.HISTORY_KEEP, it)
+        History.expireNow(applicationContext)
+    }
+
     // Delete on exit (DECISIONS.md 252): what the app deletes for every site when it closes, normal tabs only.
     private fun exitDeleteRow(): View = PickerRow.build(
         this, picker, "Delete on exit",
-        "What Ardour deletes for every site when you exit with a long press on the Home button, which closes the app. Cache: saved copies of pages and images; you stay signed in. Cache and data: also what sites store in the browser, so some sites forget their settings. Everything: also every cookie, so you are signed out of every site on this phone. Closing the app any other way, or Android ending it in the background, deletes nothing: your tabs come back as they were. Shield Mode and Stealth keep their own rules.",
+        "What Ardour deletes for every site when you exit with a long press on the Home button, which closes the app. Cache: saved copies of pages and images; you stay signed in. Cache and data: also what sites store in the browser, so some sites forget their settings. Everything: also every cookie, so you are signed out of every site on this phone, and your history list. Closing the app any other way, or Android ending it in the background, deletes nothing: your tabs come back as they were. Shield Mode and Stealth keep their own rules.",
         "Deleted when you exit with a long press on Home.",
         listOf(
             PickOption(Prefs.EXIT_OFF, "Off", "Nothing is deleted."),
             PickOption(Prefs.EXIT_CACHE, "Cache", "Saved copies of pages and images. You stay signed in."),
             PickOption(Prefs.EXIT_DATA, "Cache and data", "Also what sites store in the browser. Some sites forget settings."),
-            PickOption(Prefs.EXIT_ALL, "Everything", "Also every cookie. You are signed out of every site."),
+            PickOption(Prefs.EXIT_ALL, "Everything", "Also every cookie and your history. You are signed out of every site."),
         ),
         Prefs.getString(this, Prefs.EXIT_DELETE, Prefs.EXIT_OFF),
         ::showInfo,

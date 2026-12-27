@@ -1,0 +1,462 @@
+package io.github.g_c_3.ardour
+
+import android.annotation.TargetApi
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Outline
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import android.text.format.DateFormat
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+// The visited pages by day (DECISIONS.md 362), opened from the menu. The search also finds bookmarks, listed first and marked. A tap
+// hands the address back to the browser; a swipe to the right deletes, with a few seconds to undo; Clear asks before it removes.
+class HistoryActivity : Activity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val sheet = ConfirmSheet(this) {}
+    private val picker = PickerSheet(this)
+    private lateinit var holder: LinearLayout
+    private lateinit var search: EditText
+    private lateinit var pause: TextView
+    private lateinit var undoBar: UndoBar
+    private var pending: History.Visit? = null // off the list, not yet deleted
+    private var shown = PAGE
+    private var bookmarked: Map<String, Bookmarks.Mark> = emptyMap()
+    private val logos = HashMap<String, Bitmap>()
+    private val undoExpire = Runnable {
+        undoBar.dismiss()
+        commitDelete()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
+        setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(Ui.PAPER))
+        val pad = Ui.dp(this, 20)
+        holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        search = EditText(this).apply {
+            hint = "Search history and bookmarks"
+            setSingleLine(true)
+            textSize = 15f
+            setTextColor(Ui.INK)
+            setHintTextColor(Ui.MUTED)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = GradientDrawable().apply {
+                setColor(Ui.CARD)
+                cornerRadius = Ui.dp(this@HistoryActivity, 24).toFloat()
+                setStroke(Ui.dp(this@HistoryActivity, 1), Ui.LINE)
+            }
+            setPadding(Ui.dp(context, 18), Ui.dp(context, 11), Ui.dp(context, 18), Ui.dp(context, 11))
+            setOnEditorActionListener { _, _, _ ->
+                hideKeyboard()
+                true
+            }
+        }
+        search.setText(savedInstanceState?.getString(SEARCH).orEmpty())
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                shown = PAGE
+                build()
+            }
+        })
+        pause = Ui.secondaryButton(this, "Pause").apply { setOnClickListener { togglePause() } }
+        val clear = Ui.secondaryButton(this, "Clear").apply { setOnClickListener { chooseClear() } }
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            addView(pause, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(clear, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = Ui.dp(this@HistoryActivity, 10)
+            })
+        }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad * 5) // room under the last row for the Undo bar
+            isFocusableInTouchMode = true // keeps the keyboard down until the search field is tapped
+            addView(PageHeader(context, "History") { finish() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 44)))
+            addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(context, 14)
+            })
+            addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(context, 14)
+            })
+            addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(context, 6)
+            })
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // Edge to edge at target SDK 36: keep content clear of the system bars.
+            setOnApplyWindowInsetsListener { v, insets ->
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                insets
+            }
+        }
+        undoBar = UndoBar(this) { undo() }
+        val root = FrameLayout(this).apply {
+            addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            val wide = minOf(resources.displayMetrics.widthPixels - Ui.dp(context, 32), Ui.dp(context, 420))
+            addView(undoBar, FrameLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = Ui.dp(context, 24)
+            })
+        }
+        setContentView(root)
+        Ui.styleWindow(window)
+        column.requestFocus()
+        if (Build.VERSION.SDK_INT >= 33) registerBack()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SEARCH, search.text.toString())
+    }
+
+    override fun onStart() {
+        super.onStart()
+        HistoryIcons.onChange = {
+            logos.clear()
+            build()
+        }
+        build()
+    }
+
+    // Leaving the screen ends the chance to undo.
+    override fun onStop() {
+        HistoryIcons.onChange = null
+        handler.removeCallbacks(undoExpire)
+        undoBar.dismiss()
+        commitDelete()
+        super.onStop()
+    }
+
+    // Android 13+ with target SDK 36 no longer calls onBackPressed: a back callback must be registered.
+    @TargetApi(33)
+    private fun registerBack() {
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, OnBackInvokedCallback {
+            if (sheet.showing) sheet.dismiss() else finish()
+        })
+    }
+
+    @Suppress("DEPRECATION")
+    @Deprecated("Used below API 33; newer versions use the back callback above.")
+    override fun onBackPressed() {
+        when {
+            picker.showing -> picker.dismiss()
+            sheet.showing -> sheet.dismiss()
+            else -> super.onBackPressed()
+        }
+    }
+
+    private fun hideKeyboard() {
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0)
+        search.clearFocus()
+    }
+
+    private fun togglePause() {
+        Prefs.set(this, Prefs.HISTORY_PAUSED, !Prefs.get(this, Prefs.HISTORY_PAUSED))
+        Trace.log("ACTION", "history paused=${Prefs.get(this, Prefs.HISTORY_PAUSED)}")
+        build()
+    }
+
+    private fun visits(): List<History.Visit> {
+        val gone = pending
+        return History.all(this).filter { gone == null || it.url != gone.url || it.whenMs != gone.whenMs }
+    }
+
+    private fun dayName(whenMs: Long): String {
+        val today = History.dayStart(System.currentTimeMillis())
+        val day = History.dayStart(whenMs)
+        if (day == today) return "Today"
+        val yesterday = Calendar.getInstance().run {
+            timeInMillis = today
+            add(Calendar.DAY_OF_MONTH, -1)
+            timeInMillis
+        }
+        if (day == yesterday) return "Yesterday"
+        val year = { ms: Long -> Calendar.getInstance().run { timeInMillis = ms; get(Calendar.YEAR) } }
+        val shape = if (year(day) == year(today)) "d MMMM" else "d MMMM yyyy"
+        return SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), shape), Locale.getDefault()).format(Date(day))
+    }
+
+    private fun clock(whenMs: Long): String = DateFormat.getTimeFormat(this).format(Date(whenMs))
+
+    private fun heading(words: String) = TextView(this).apply {
+        text = words
+        textSize = 14f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(Ui.EMBER)
+        setPadding(Ui.dp(context, 8), Ui.dp(context, 14), 0, Ui.dp(context, 8))
+    }
+
+    private fun newCard(): LinearLayout {
+        val inset = Ui.dp(this, 6)
+        val card = Ui.card(this).apply { setPadding(inset, inset, inset, inset) }
+        holder.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return card
+    }
+
+    private fun addRow(card: LinearLayout, row: View) {
+        if (card.childCount > 0) card.addView(Ui.divider(this).apply {
+            (layoutParams as LinearLayout.LayoutParams).apply {
+                marginStart = Ui.dp(context, 8)
+                marginEnd = Ui.dp(context, 8)
+            }
+        })
+        card.addView(row)
+    }
+
+    private fun note(words: String) = Ui.body(this, words).apply {
+        setPadding(Ui.dp(context, 4), Ui.dp(context, 18), Ui.dp(context, 4), Ui.dp(context, 6))
+    }
+
+    private fun build() {
+        val all = visits()
+        val marks = Bookmarks.all(this)
+        bookmarked = marks.associateBy { it.url }
+        val words = search.text.toString().trim()
+        val off = History.days(this) <= 0
+        val paused = Prefs.get(this, Prefs.HISTORY_PAUSED)
+        pause.text = if (paused) "Resume" else "Pause"
+        pause.visibility = if (off) View.GONE else View.VISIBLE
+        search.visibility = if (all.isEmpty() && marks.isEmpty()) View.GONE else View.VISIBLE
+        holder.removeAllViews()
+        if (off) holder.addView(note("History is off in Settings. New pages are not saved."))
+        else if (paused) holder.addView(note("Paused. New pages are not saved."))
+
+        if (words.isNotEmpty()) {
+            val saved = marks.filter { it.name.contains(words, true) || it.url.contains(words, true) }
+            val savedUrls = saved.mapTo(HashSet()) { it.url }
+            val found = all.filter { it.url !in savedUrls && (it.name.contains(words, true) || it.url.contains(words, true)) }
+            if (saved.isEmpty() && found.isEmpty()) {
+                holder.addView(note("Nothing matches."))
+                return
+            }
+            holder.addView(View(this), LinearLayout.LayoutParams(1, Ui.dp(this, 10)))
+            val card = newCard()
+            saved.take(shown).forEach { addRow(card, row(it.url, it.name, null, null)) }
+            found.take(shown).forEach { addRow(card, row(it.url, it.name, it, "${dayName(it.whenMs)}, ${clock(it.whenMs)}")) }
+            if (found.size > shown) more()
+            return
+        }
+
+        if (all.isEmpty()) {
+            if (!off && !paused) holder.addView(note("No history yet. Pages you visit in normal tabs are listed here."))
+            return
+        }
+        var day = -1L
+        var card: LinearLayout? = null
+        all.take(shown).forEach { visit ->
+            val start = History.dayStart(visit.whenMs)
+            if (start != day) {
+                day = start
+                holder.addView(heading(dayName(start)))
+                card = newCard()
+            }
+            card?.let { addRow(it, row(visit.url, visit.name, visit, null)) }
+        }
+        if (all.size > shown) more()
+    }
+
+    private fun more() {
+        val button = Ui.secondaryButton(this, "Show more").apply {
+            setOnClickListener {
+                shown += PAGE
+                build()
+            }
+        }
+        holder.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@HistoryActivity, 14)
+        })
+    }
+
+    // A bookmark's own logo first, then the site's, then the site's letter.
+    private fun logo(url: String): Bitmap {
+        logos[url]?.let { return it }
+        val site = History.site(url)
+        val picture = BookmarkIcons.load(this, url)
+            ?: bookmarked.keys.firstOrNull { History.site(it) == site }?.let { BookmarkIcons.load(this, it) }
+            ?: HistoryIcons.load(this, site)
+            ?: HistoryIcons.tile(url, null)
+        logos[url] = picture
+        return picture
+    }
+
+    // `visit` is null for a bookmark that the search found; `whenWords` is the line under the site in a search.
+    private fun row(url: String, name: String, visit: History.Visit?, whenWords: String?): View {
+        val ctx: Context = this
+        val address = Uri.parse(url)
+        val site = History.site(url) + address.path.orEmpty().trimEnd('/')
+        val line = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            // Opaque, so a swipe's colour does not show through it.
+            background = GradientDrawable().apply {
+                setColor(Ui.CARD)
+                cornerRadius = Ui.dp(ctx, 14f)
+            }
+            setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 8), Ui.dp(ctx, 8), Ui.dp(ctx, 8))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                setResult(RESULT_OK, Intent().putExtra(URL, url))
+                finish()
+            }
+            addView(ImageView(ctx).apply {
+                setImageBitmap(logo(url))
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) =
+                        outline.setRoundRect(0, 0, view.width, view.height, Ui.dp(ctx, 12f))
+                }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(Ui.dp(ctx, 40), Ui.dp(ctx, 40)))
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(ctx).apply {
+                    text = name.ifEmpty { History.site(url) }
+                    textSize = 15f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(Ui.INK)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                addView(TextView(ctx).apply {
+                    text = site
+                    textSize = 12f
+                    setTextColor(Ui.MUTED)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(0, Ui.dp(ctx, 2), 0, 0)
+                })
+                if (url in bookmarked) addView(TextView(ctx).apply {
+                    text = "Bookmark"
+                    textSize = 11f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(Ui.EMBER)
+                    background = GradientDrawable().apply {
+                        setColor(Ui.accentA(0x24))
+                        cornerRadius = Ui.dp(ctx, 10f)
+                        setStroke(Ui.dp(ctx, 1), Ui.EMBER)
+                    }
+                    setPadding(Ui.dp(ctx, 9), Ui.dp(ctx, 2), Ui.dp(ctx, 9), Ui.dp(ctx, 2))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = Ui.dp(ctx, 4)
+                })
+                if (whenWords != null) addView(TextView(ctx).apply {
+                    text = whenWords
+                    textSize = 11f
+                    setTextColor(Ui.MUTED)
+                    setPadding(0, Ui.dp(ctx, 3), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 12) })
+            if (visit != null && whenWords == null) addView(TextView(ctx).apply {
+                text = clock(visit.whenMs)
+                textSize = 12f
+                setTextColor(Ui.MUTED)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = Ui.dp(ctx, 8)
+            })
+        }
+        // A bookmark is deleted on its own screen, not from here.
+        return SwipeRow(ctx, line, { visit?.let { delete(it) } }, null).apply { swipeOn = visit != null }
+    }
+
+    private fun delete(visit: History.Visit) {
+        commitDelete()
+        pending = visit
+        handler.removeCallbacks(undoExpire)
+        undoBar.show(Glyph.TRASH, DELETE_RED, "Deleted", visit.name.ifEmpty { History.site(visit.url) }, UNDO_MS)
+        handler.postDelayed(undoExpire, UNDO_MS)
+        build()
+    }
+
+    private fun undo() {
+        handler.removeCallbacks(undoExpire)
+        undoBar.dismiss()
+        pending = null
+        build()
+    }
+
+    private fun commitDelete() {
+        val visit = pending ?: return
+        pending = null
+        History.remove(this, visit)
+    }
+
+    // Two steps: what to remove, then a card that says how many pages go (DECISIONS.md 362).
+    private fun chooseClear() {
+        hideKeyboard()
+        handler.removeCallbacks(undoExpire)
+        undoBar.dismiss()
+        commitDelete()
+        val all = History.all(this)
+        val days = all.map { History.dayStart(it.whenMs) }.distinct() // newest first
+        val options = listOf(PickOption(ALL, "All history", "Every page in the list.")) +
+            days.dropLast(1).map { day ->
+                val label = dayName(day).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
+                PickOption(day.toString(), "Older than $label", "${pages(all.count { it.whenMs < day })} from before that day.")
+            }
+        picker.show("Clear history", "Choose what to remove. Bookmarks stay.", options, "") { confirmClear(it) }
+    }
+
+    private fun pages(n: Int) = if (n == 1) "1 page" else "$n pages"
+
+    private fun confirmClear(value: String) {
+        val limit = value.toLongOrNull()
+        val count = History.all(this).count { limit == null || it.whenMs < limit }
+        val what = if (limit == null) "All history: ${pages(count)}." else "${pages(count)} from before ${dayName(limit)}."
+        sheet.show(
+            title = "Clear history?",
+            body = "$what Bookmarks are not removed. This cannot be undone.",
+            confirm = "Clear",
+            dangerConfirm = true,
+        ) {
+            val done = History.clear(this, limit)
+            Trace.log("ACTION", "history cleared all=${limit == null} ok=$done")
+            logos.clear()
+            shown = PAGE
+            build()
+        }
+    }
+
+    companion object {
+        const val URL = "url"
+        private const val SEARCH = "search"
+        private const val ALL = "all"
+        private const val PAGE = 150
+        private const val UNDO_MS = 5000L
+    }
+}

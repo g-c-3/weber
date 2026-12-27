@@ -123,6 +123,10 @@ object Prefs {
     const val DIAG_YT_SOUND = "diag_yt_sound"
     const val YT_AD_CHECKS_DEFAULT = 2
 
+    // History (DECISIONS.md 362): paused keeps the list and saves nothing new; the keep time is in days, "0" is off.
+    const val HISTORY_PAUSED = "history_paused"
+    const val HISTORY_KEEP = "history_keep"
+
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
 
     // `default` applies until the user flips the switch; most switches start off.

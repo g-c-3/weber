@@ -164,7 +164,14 @@ class MainActivity : Activity() {
             refreshStrip()
         }
 
-        override fun onError(url: String?, kind: PageError) = showError(url, kind)
+        override fun onError(url: String?, kind: PageError) {
+            if (url != null) History.undoFresh(this@MainActivity, url)
+            showError(url, kind)
+        }
+
+        override fun onVisit(url: String) = History.add(this@MainActivity, url)
+
+        override fun onVisitName(url: String, name: String) = History.rename(this@MainActivity, url, name)
 
         // The system file picker for a page's upload button (DECISIONS.md 187).
         @Suppress("DEPRECATION")
@@ -378,6 +385,7 @@ class MainActivity : Activity() {
             if (!loading) pageArea.finish()
             if (!loading) refreshStrip()
             if (!loading) bookmarkPageLoaded()
+            if (!loading) historyPageLoaded()
             reloadButton.kind = if (loading) IconButton.Kind.STOP else IconButton.Kind.RELOAD
             // Until the engine reports its first progress the bar sweeps, so a slow connection looks alive.
             address.setLoading(loading)
@@ -398,6 +406,8 @@ class MainActivity : Activity() {
         WebApps.prune(this)
         // The ad and tracker host lists load once, off the main thread (DECISIONS.md 189).
         Thread { Blocker.load(applicationContext) }.start()
+        // History is read once, off the main thread, so the first visit does not wait for it.
+        Thread { History.all(applicationContext) }.start()
         SearchEngines.load(this)
         Screens.settingsOpen = false
         WebBridge.installHandler = { view -> installFromPage(view) }
@@ -531,6 +541,10 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_BOOKMARKS && resultCode == RESULT_OK) {
             data?.getStringExtra(BookmarksActivity.URL)?.let { openBookmark(it) }
+        }
+        // The History screen lists bookmarks too, so both open the same way.
+        if (requestCode == REQUEST_HISTORY && resultCode == RESULT_OK) {
+            data?.getStringExtra(HistoryActivity.URL)?.let { openBookmark(it) }
         }
         if (requestCode == REQUEST_PIN_PICTURE) {
             data?.data?.takeIf { resultCode == RESULT_OK }?.let { readPinPicture(it) }
@@ -1872,6 +1886,7 @@ class MainActivity : Activity() {
                 MenuItem("Set home", enabled = hasPage && siteHost() != null && EngineAdapter.activeTab()?.shield != true) { setHomepageFromPage() },
                 *pinItems(),
                 MenuItem("Bookmarks", dividerBefore = true) { openBookmarks() },
+                MenuItem("History") { openHistory() },
                 MenuItem("Downloads") { startActivity(Intent(this, DownloadsActivity::class.java)) },
                 MenuItem("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) },
             ),
@@ -1918,13 +1933,46 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun openBookmarks() = startActivityForResult(Intent(this, BookmarksActivity::class.java), REQUEST_BOOKMARKS)
 
+    @Suppress("DEPRECATION")
+    private fun openHistory() = startActivityForResult(Intent(this, HistoryActivity::class.java), REQUEST_HISTORY)
+
+    private val historyLooking = HashSet<String>() // sites whose logo is being looked up
+
+    // A site's logo for History, once per site (DECISIONS.md 362): the page's own large icon, else the ones it names, else the
+    // site's standard address. Never the desktop page. Nothing for a private tab or while History is not recording.
+    private fun historyPageLoaded() {
+        val tab = EngineAdapter.activeTab() ?: return
+        if (tab.shield || tab.stealth || errorView.visibility == View.VISIBLE || !History.recording(this)) return
+        val url = History.clean(EngineAdapter.currentUrl()) ?: return
+        val app = applicationContext
+        val site = History.site(url)
+        if (!History.hasSite(app, site) || !HistoryIcons.wanted(app, site)) return
+        if (Bookmarks.all(app).any { History.site(it.url) == site && BookmarkIcons.load(app, it.url) != null }) return
+        if (!historyLooking.add(site)) return
+        val small = EngineAdapter.pageIcon()
+        val keep = { picture: Bitmap? ->
+            historyLooking.remove(site)
+            HistoryIcons.keep(app, url, picture ?: small)
+        }
+        val large = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
+        if (large || !url.startsWith("https://")) {
+            keep(small)
+            return
+        }
+        EngineAdapter.readIconLinks { json ->
+            IconFetch.find(json) { named ->
+                if (named != null) keep(named) else IconFetch.standard(url) { keep(it) }
+            }
+        }
+    }
+
     // A bookmark opens in the open tab, as a typed address does.
     private fun openBookmark(url: String) {
         if (!::pageArea.isInitialized) return
         if (finding) closeFind()
         if (reader != null) closeReader()
         if (tabSwitcher.showing) tabSwitcher.hide()
-        if (BookmarkIcons.wanted(this, url)) {
+        if (Bookmarks.has(this, url) && BookmarkIcons.wanted(this, url)) {
             iconWanted = url
             iconAfter = loadId
         }
@@ -2887,6 +2935,7 @@ class MainActivity : Activity() {
     private companion object {
         private const val REQUEST_FILE = 41
         private const val REQUEST_BOOKMARKS = 43
+        private const val REQUEST_HISTORY = 45
         private const val REQUEST_PIN_PICTURE = 47
         private const val CROP_SOURCE = 1440 // the longest side an uploaded picture is read at, about
         private const val PIN_SHORTCUT = 0

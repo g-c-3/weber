@@ -17,7 +17,7 @@ object HelpContent {
                 "A long press on the shield is the Quick Sweep: it cleans the open site at once.",
                 "Tabs can be opened, closed and moved with swipes on a strip above the address bar (switch it on in Settings).",
                 "One search field at a time: the start page box and the address bar do the same job, so the one you do not use fades away.",
-                "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin or bookmark (the site’s desktop page may be asked for it), and the update check you tap (sideload version).",
+                "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin or bookmark (the site’s desktop page may be asked for it), a logo for each site listed in History (asked of that site once), and the update check you tap (sideload version).",
             ),
         ),
         HelpSection(
@@ -65,6 +65,7 @@ object HelpContent {
                 "Press and hold the three dots to pick the colour of the app: Black, White, Ember or one of nine neons.",
                 "Share, Find in page, Reader mode for a clean reading view, and Print or save as PDF work on the open page.",
                 "Save page keeps the open page in Bookmarks; the row then reads Saved, and a tap takes it out. In Bookmarks, tap a page to open it in the open tab, hold it to rename or delete it, or swipe it to the right to delete, with a few seconds to undo. Bookmarks stay on your phone, also after clearing browsing data, and also when saved from a Shield or Stealth tab. Uninstalling Ardour removes them. A bookmark’s icon is looked for as when pinning; one saved without an icon gets it after you open it from the list. From a Shield or Stealth tab nothing is fetched and the bookmark shows the site’s letter.",
+                "History lists the pages you visited in normal tabs, by day, kept 3 months unless you choose otherwise in Settings (Keep history for). Its search also finds bookmarks, listed first and marked Bookmark. Pause stops saving and keeps the list. Swipe a row to the right to delete it, with a few seconds to undo. Clear removes everything, or what is older than a day you pick, and asks first. Shield Mode, Stealth and pinned apps are never listed; a page reloaded when your tabs come back counts as visited. A site without a bookmark logo is asked for one, once; without one it shows its letter.",
                 "Desktop site asks sites for their desktop version. Clear site data removes the cookies and saved data of the open site after you confirm.",
                 "Pull a page down from its top to reload it (Settings > Pull to refresh).",
                 "In a page opened as an app, pull down slowly and far from its top: first a hint shows, then letting go further down opens a bar with Theme, Darker pages, Reload and Close. Theme and Darker pages chosen there belong to that app only.",
@@ -86,7 +87,7 @@ object HelpContent {
             "Privacy",
             listOf(
                 "No telemetry, analytics, crash reports, accounts or cloud sync in Ardour's own code. Open tabs are kept in the app's private storage so they can come back when you open Ardour again; Restore tabs in Settings decides whether they do.",
-                "Besides the pages you visit, Ardour connects only for the update check (on your tap), filter list updates, search suggestions (as you type), the icon of a page you pin and files you choose to save.",
+                "Besides the pages you visit, Ardour connects only for the update check (on your tap), filter list updates, search suggestions (as you type), the icon of a page you pin or bookmark, a logo for each site listed in History and files you choose to save.",
                 "Privacy report (Settings > Site settings) counts the ads, trackers and font files Ardour stopped and the links it cleaned, and lists the sites that stopped the most. The numbers stay on your phone, Shield tabs are not counted, and Clear report empties it.",
                 "Delete cookies on leaving is a choice of a site (Settings > Site settings > Sites with their own choices, or the site's own screen from a page). While it is On, the site's cookies are deleted 20 seconds after you leave it and when Ardour starts again, so you are signed out of it.",
                 "A site's upload button opens your phone's file picker; the page gets only the files you choose.",

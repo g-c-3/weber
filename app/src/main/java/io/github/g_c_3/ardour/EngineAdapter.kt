@@ -65,6 +65,10 @@ interface PageListener {
     // The new page is on screen: nothing left over from the previous page is drawn any more.
     fun onCommitVisible() {}
 
+    // A normal tab went to an address, and that page's title once it is known, for History (DECISIONS.md 362).
+    fun onVisit(url: String) {}
+    fun onVisitName(url: String, name: String) {}
+
     // A tapped link that leaves the page: another app's address, or a Play Store page. True when it was handled.
     fun onExternal(url: String): Boolean = false
 
@@ -1065,6 +1069,12 @@ object EngineAdapter {
         }
     }
 
+    // With no title of its own the engine gives the address, which is not a name.
+    private fun visitName(url: String, title: String?): String {
+        val words = title.orEmpty().trim()
+        return if (words.isEmpty() || url.substringAfter("://").startsWith(words.substringAfter("://"))) "" else words
+    }
+
     private fun tabOf(view: WebView): Tab? = tabList.firstOrNull { it.engineView === view }
 
     // A page-opened tab whose only load became a download has nothing to show (DECISIONS.md 161, 302): it is closed once the
@@ -1213,6 +1223,12 @@ object EngineAdapter {
 
             // The page's small icon, kept for Pin to home (DECISIONS.md 267); a Shield or Stealth tab keeps none. The trace line
             // records its size only.
+            override fun onReceivedTitle(view: WebView, title: String?) {
+                val tab = tabOf(view) ?: return
+                val url = view.url ?: return
+                if (!tab.shield && !tab.stealth) listener.onVisitName(url, visitName(url, title))
+            }
+
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
                 val tab = tabOf(view) ?: return
                 if (tab.shield) return
@@ -1577,6 +1593,14 @@ object EngineAdapter {
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 Trace.log("HISTORY", "${Trace.safe(url)} reload=$isReload back=${view.canGoBack()} forward=${view.canGoForward()}")
                 record(view)
+                val visitor = tabOf(view)
+                if (!isReload && url != null && visitor != null && !visitor.shield && !visitor.stealth) {
+                    listener.onVisit(url)
+                    // A page that changes its address without loading reports no new title of its own.
+                    view.postDelayed({
+                        if (tabOf(view) != null && view.url == url) listener.onVisitName(url, visitName(url, view.title))
+                    }, 1500L)
+                }
                 if (!live(view)) return
                 probeNav(url)
                 watchNav(view, url)
@@ -2512,6 +2536,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         webView?.clearCache(true)
         if (level == Prefs.EXIT_DATA || level == Prefs.EXIT_ALL) WebStorage.getInstance().deleteAllData()
         if (level == Prefs.EXIT_ALL) {
+            History.clear(context) // written before this returns (DECISIONS.md 362)
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
         }
