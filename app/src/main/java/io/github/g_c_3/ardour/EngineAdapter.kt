@@ -1130,6 +1130,9 @@ object EngineAdapter {
     // A woken tab whose view shows no address after a while: the restore did not load it.
     fun blankAfterWake(): Boolean = webView?.let { it.url == null } == true
 
+    // The type the phone's own table gives a file extension, or null. The media store reads the same table.
+    fun typeOfExtension(ext: String): String? = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+
     fun sleeping(index: Int): Boolean = tabList.getOrNull(index)?.let { it.engineView == null && !it.blank && it.url != null } == true
 
     fun markedAsleep(index: Int): Boolean = tabList.getOrNull(index)?.slept == true && sleeping(index)

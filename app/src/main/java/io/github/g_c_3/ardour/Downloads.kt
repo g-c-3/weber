@@ -428,6 +428,14 @@ object Downloads {
         return if (clean.length <= 120) clean.ifEmpty { "download" } else clean.take(120 - ext.length) + ext
     }
 
+    // The type a file is entered under in the media store. When it disagrees with the name's extension the store keeps the
+    // extension as part of the name and numbers a repeat after it ("a.zip (1)"), so the extension decides: "a (1).zip".
+    fun storeType(name: String, told: String?): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val type = if (ext.isEmpty()) told?.takeIf { it.isNotBlank() } else EngineAdapter.typeOfExtension(ext)
+        return type ?: "application/octet-stream"
+    }
+
     private fun mimeOf(o: Offer): String = o.mime?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
 
     // An https file goes to Ardour's own downloader (332), which can pause; if that cannot take it, to the system's downloader.
@@ -545,7 +553,7 @@ object Downloads {
     private fun open(context: Context, name: String, mime: String): Sink? = try {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.MIME_TYPE, storeType(name, mime))
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }

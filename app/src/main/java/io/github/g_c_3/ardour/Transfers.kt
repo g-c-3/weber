@@ -150,7 +150,7 @@ object Transfers {
         if (t.mediaId < 0L) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, t.name)
-                put(MediaStore.Downloads.MIME_TYPE, t.mime ?: "application/octet-stream")
+                put(MediaStore.Downloads.MIME_TYPE, Downloads.storeType(t.name, t.mime))
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
