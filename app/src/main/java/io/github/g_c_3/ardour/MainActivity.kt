@@ -377,6 +377,7 @@ class MainActivity : Activity() {
             if (loading && finding) closeFind()
             if (!loading) pageArea.finish()
             if (!loading) refreshStrip()
+            if (!loading) bookmarkPageLoaded()
             reloadButton.kind = if (loading) IconButton.Kind.STOP else IconButton.Kind.RELOAD
             // Until the engine reports its first progress the bar sweeps, so a slow connection looks alive.
             address.setLoading(loading)
@@ -1894,6 +1895,17 @@ class MainActivity : Activity() {
         val name = EngineAdapter.pageTitle()?.trim().orEmpty().take(200).ifEmpty { siteHost().orEmpty() }
         val done = Bookmarks.add(this, url, name)
         val tab = EngineAdapter.activeTab()
+        if (done) {
+            when {
+                // Nothing is asked for from a private tab: the site's letter, for good.
+                tab?.shield == true || tab?.stealth == true -> BookmarkIcons.keep(this, url, null, null, false)
+                !loading -> fetchBookmarkIcon(url)
+                else -> {
+                    iconWanted = url
+                    iconAfter = loadId - 1
+                }
+            }
+        }
         showNotice(
             when {
                 !done -> "Could not save the bookmark"
@@ -1912,7 +1924,62 @@ class MainActivity : Activity() {
         if (finding) closeFind()
         if (reader != null) closeReader()
         if (tabSwitcher.showing) tabSwitcher.hide()
+        if (BookmarkIcons.wanted(this, url)) {
+            iconWanted = url
+            iconAfter = loadId
+        }
         goTo(url)
+    }
+
+    private var iconWanted: String? = null // a bookmark waiting for its page to load, to look up its icon
+    private var iconAfter = 0 // only a load later than this one is that page
+
+    // A load ended: the waiting bookmark's icon is looked up when the page shown is of its site, in a tab that is not private.
+    private fun bookmarkPageLoaded() {
+        val url = iconWanted ?: return
+        if (loadId <= iconAfter || committedId != loadId) return
+        iconWanted = null
+        val tab = EngineAdapter.activeTab()
+        if (tab?.shield == true || tab?.stealth == true || errorView.visibility == View.VISIBLE) return
+        val site = { address: String? -> Blocker.site(Uri.parse(address.orEmpty()).host.orEmpty()) }
+        if (site(EngineAdapter.currentUrl()) != site(url)) return
+        fetchBookmarkIcon(url)
+    }
+
+    // As Pin to home finds an icon (DECISIONS.md 360): the page's own large one, the ones it names, the site's standard address,
+    // then the desktop page under its switch.
+    private fun fetchBookmarkIcon(url: String) {
+        val app = applicationContext
+        val small = EngineAdapter.pageIcon()
+        val large = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
+        Trace.log("ICON", "bookmark page icon=${small?.width ?: 0}px")
+        if (large || !url.startsWith("https://")) {
+            BookmarkIcons.keep(app, url, small, small, false)
+            return
+        }
+        var over = false
+        val finish = { picture: Bitmap? ->
+            if (!over) {
+                over = true
+                BookmarkIcons.keep(app, url, picture, small, picture == null)
+            }
+        }
+        val tryDesktop = {
+            if (Prefs.get(this, Prefs.PIN_DESKTOP, true) && !isDestroyed) {
+                EngineAdapter.readDesktopIconLinks(this, url) { desk -> IconFetch.find(desk) { found -> finish(found) } }
+            } else {
+                finish(null)
+            }
+        }
+        EngineAdapter.readIconLinks { json ->
+            IconFetch.find(json) { named ->
+                if (named != null) {
+                    finish(named)
+                } else {
+                    IconFetch.standard(url) { found -> if (found != null) finish(found) else tryDesktop() }
+                }
+            }
+        }
     }
 
     private val sheet = ConfirmSheet(this) { refreshBack() }

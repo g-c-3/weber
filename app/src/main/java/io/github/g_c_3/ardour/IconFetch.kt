@@ -11,7 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-// The large page icon for Pin to home (DECISIONS.md 268). Runs when the Add to home screen card opens with no icon of 96 px or
+// The large page icon for Pin to home and bookmarks (DECISIONS.md 268, 360). Runs when the Add to home screen card opens with no icon of 96 px or
 // more at hand (351). Reads the icon links the open page names, then asks the address the page names: the manifest (at most
 // one) and one icon. HTTPS only, no cookie, no referrer, no identifier; nothing is kept.
 object IconFetch {

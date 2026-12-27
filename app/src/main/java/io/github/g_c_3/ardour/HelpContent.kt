@@ -17,7 +17,7 @@ object HelpContent {
                 "A long press on the shield is the Quick Sweep: it cleans the open site at once.",
                 "Tabs can be opened, closed and moved with swipes on a strip above the address bar (switch it on in Settings).",
                 "One search field at a time: the start page box and the address bar do the same job, so the one you do not use fades away.",
-                "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin (the site’s desktop page may be asked for it), and the update check you tap (sideload version).",
+                "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin or bookmark (the site’s desktop page may be asked for it), and the update check you tap (sideload version).",
             ),
         ),
         HelpSection(
@@ -64,7 +64,7 @@ object HelpContent {
                 "Tap the three dots, or swipe down on them, to open the menu.",
                 "Press and hold the three dots to pick the colour of the app: Black, White, Ember or one of nine neons.",
                 "Share, Find in page, Reader mode for a clean reading view, and Print or save as PDF work on the open page.",
-                "Save page keeps the open page in Bookmarks; the row then reads Saved, and a tap takes it out. In Bookmarks, tap a page to open it in the open tab, hold it to rename or delete it, or swipe it to the right to delete, with a few seconds to undo. Bookmarks stay on your phone, also after clearing browsing data, and also when saved from a Shield or Stealth tab. Uninstalling Ardour removes them.",
+                "Save page keeps the open page in Bookmarks; the row then reads Saved, and a tap takes it out. In Bookmarks, tap a page to open it in the open tab, hold it to rename or delete it, or swipe it to the right to delete, with a few seconds to undo. Bookmarks stay on your phone, also after clearing browsing data, and also when saved from a Shield or Stealth tab. Uninstalling Ardour removes them. A bookmark’s icon is looked for as when pinning; one saved without an icon gets it after you open it from the list. From a Shield or Stealth tab nothing is fetched and the bookmark shows the site’s letter.",
                 "Desktop site asks sites for their desktop version. Clear site data removes the cookies and saved data of the open site after you confirm.",
                 "Pull a page down from its top to reload it (Settings > Pull to refresh).",
                 "In a page opened as an app, pull down slowly and far from its top: first a hint shows, then letting go further down opens a bar with Theme, Darker pages, Reload and Close. Theme and Darker pages chosen there belong to that app only.",

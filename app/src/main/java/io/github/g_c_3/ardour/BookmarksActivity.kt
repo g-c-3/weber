@@ -4,6 +4,7 @@ import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -19,10 +20,12 @@ import android.transition.TransitionSet
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -117,8 +120,15 @@ class BookmarksActivity : Activity() {
         outState.putString(SEARCH, search.text.toString())
     }
 
+    override fun onStart() {
+        super.onStart()
+        BookmarkIcons.onChange = { build(false) }
+        build(false)
+    }
+
     // Leaving the screen ends the chance to undo.
     override fun onStop() {
+        BookmarkIcons.onChange = null
         handler.removeCallbacks(undoExpire)
         undoBar.dismiss()
         commitDelete()
@@ -197,15 +207,15 @@ class BookmarksActivity : Activity() {
                 edit(mark)
                 true
             }
-            addView(TextView(ctx).apply {
-                text = mark.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•"
-                textSize = 17f
-                typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                gravity = Gravity.CENTER
-                setTextColor(Ui.ON_ACCENT)
-                background = GradientDrawable().apply {
-                    setColor(Ui.EMBER)
-                    cornerRadius = Ui.dp(ctx, 12f)
+            addView(ImageView(ctx).apply {
+                val picture = BookmarkIcons.load(ctx, mark.url)
+                // Ardour's own icon holds the place until the site's arrives.
+                if (picture != null) setImageBitmap(picture) else setImageResource(R.mipmap.ic_launcher)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) =
+                        outline.setRoundRect(0, 0, view.width, view.height, Ui.dp(ctx, 12f))
                 }
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(Ui.dp(ctx, 40), Ui.dp(ctx, 40)))

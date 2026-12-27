@@ -87,7 +87,11 @@ object Bookmarks {
     }
 
     @Synchronized
-    fun remove(context: Context, url: String): Boolean = change(context) { list -> list.removeAll { it.url == url } }
+    fun remove(context: Context, url: String): Boolean {
+        val done = change(context) { list -> list.removeAll { it.url == url } }
+        if (done) BookmarkIcons.drop(context, url)
+        return done
+    }
 
     @Synchronized
     fun rename(context: Context, url: String, name: String): Boolean = change(context) { list ->

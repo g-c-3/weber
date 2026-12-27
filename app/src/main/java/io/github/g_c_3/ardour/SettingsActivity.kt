@@ -118,7 +118,7 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Clean tapped links", "A link you tap loses known tracking parameters, such as utm_source or fbclid, before the page loads. Only tapped links change; typed addresses, redirects and forms do not. A site that needs one of them may look different. On by default.", Prefs.CLEAN_LINKS, true))
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Icon from the desktop page", "When you open Add to home screen on a page that offers no large icon, Ardour loads that site’s desktop front page once, out of sight and with your sign-in, only to find its icon. Nothing else on that page is loaded. On by default.", Prefs.PIN_DESKTOP, true))
+            addView(switchRow("Icon from the desktop page", "When you open Add to home screen on a page that offers no large icon, Ardour loads that site’s desktop front page once, out of sight and with your sign-in, only to find its icon. Bookmark icons use it too. Nothing else on that page is loaded. On by default.", Prefs.PIN_DESKTOP, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(restoreTabsRow())
             addView(Ui.divider(this@SettingsActivity))
