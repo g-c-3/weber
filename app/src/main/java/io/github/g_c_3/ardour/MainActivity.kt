@@ -1947,11 +1947,15 @@ class MainActivity : Activity() {
         val app = applicationContext
         val site = History.site(url)
         if (!History.hasSite(app, site) || !HistoryIcons.wanted(app, site)) return
-        if (Bookmarks.all(app).any { History.site(it.url) == site && BookmarkIcons.load(app, it.url) != null }) return
+        if (Bookmarks.all(app).any { History.site(it.url) == site && BookmarkIcons.isLogo(app, it.url) }) {
+            Trace.log("ICON", "history logo from a bookmark")
+            return
+        }
         if (!historyLooking.add(site)) return
         val small = EngineAdapter.pageIcon()
         val keep = { picture: Bitmap? ->
             historyLooking.remove(site)
+            Trace.log("ICON", "history logo found=${picture?.width ?: 0}px")
             HistoryIcons.keep(app, url, picture ?: small)
         }
         val large = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON

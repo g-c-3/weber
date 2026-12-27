@@ -27,6 +27,9 @@ object BookmarkIcons {
         return if (f.exists()) BitmapFactory.decodeFile(f.path) else null
     }
 
+    // True when the picture kept is the site's own, not a letter waiting for another look.
+    fun isLogo(context: Context, url: String): Boolean = file(context, url, ".png").exists() && !file(context, url, ".retry").exists()
+
     fun wanted(context: Context, url: String): Boolean = !file(context, url, ".png").exists() || file(context, url, ".retry").exists()
 
     // `picture` is the large icon found, if any; `small` the page's own small one, whose colour a letter tile takes.

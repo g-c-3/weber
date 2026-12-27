@@ -90,24 +90,26 @@ class HistoryActivity : Activity() {
                 build()
             }
         })
-        pause = Ui.secondaryButton(this, "Pause").apply { setOnClickListener { togglePause() } }
-        val clear = Ui.secondaryButton(this, "Clear").apply { setOnClickListener { chooseClear() } }
+        pause = headerButton("Pause") { togglePause() }
+        val clear = headerButton("Clear") { chooseClear() }
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
             addView(pause, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(clear, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = Ui.dp(this@HistoryActivity, 10)
+                marginStart = Ui.dp(this@HistoryActivity, 8)
             })
+        }
+        // The title and the two buttons share one line.
+        val top = FrameLayout(this).apply {
+            val header = PageHeader(context, "History") { finish() }
+            addView(header, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(buttons, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad * 5) // room under the last row for the Undo bar
             isFocusableInTouchMode = true // keeps the keyboard down until the search field is tapped
-            addView(PageHeader(context, "History") { finish() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 44)))
-            addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Ui.dp(context, 14)
-            })
+            addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 44)))
             addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Ui.dp(context, 14)
             })
@@ -177,6 +179,13 @@ class HistoryActivity : Activity() {
             sheet.showing -> sheet.dismiss()
             else -> super.onBackPressed()
         }
+    }
+
+    // A smaller pill, so that two fit beside the title.
+    private fun headerButton(words: String, tap: () -> Unit): TextView = Ui.secondaryButton(this, words).apply {
+        textSize = 14f
+        setPadding(Ui.dp(context, 14), Ui.dp(context, 8), Ui.dp(context, 14), Ui.dp(context, 8))
+        setOnClickListener { tap() }
     }
 
     private fun hideKeyboard() {
@@ -305,9 +314,10 @@ class HistoryActivity : Activity() {
     private fun logo(url: String): Bitmap {
         logos[url]?.let { return it }
         val site = History.site(url)
-        val picture = BookmarkIcons.load(this, url)
-            ?: bookmarked.keys.firstOrNull { History.site(it) == site }?.let { BookmarkIcons.load(this, it) }
+        val own = (listOf(url) + bookmarked.keys.filter { History.site(it) == site }).firstOrNull { BookmarkIcons.isLogo(this, it) }
+        val picture = own?.let { BookmarkIcons.load(this, it) }
             ?: HistoryIcons.load(this, site)
+            ?: BookmarkIcons.load(this, url)
             ?: HistoryIcons.tile(url, null)
         logos[url] = picture
         return picture

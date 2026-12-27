@@ -18,6 +18,7 @@ object History {
     const val MAX = 5000
     private const val FILE = "history.json"
     private const val DAY_MS = 86_400_000L
+    private const val REWRITE_MS = 10_000L
     private var visits: MutableList<Visit>? = null // oldest first
     private var unreadable = false // nothing is written over a file that could not be read
     private var fresh: String? = null // the address the last visit added to the list, not one it moved
@@ -131,8 +132,11 @@ object History {
         if (unreadable) return
         val now = System.currentTimeMillis()
         val today = dayStart(now)
+        // A search page that adds to or trims its own address just after loading is one visit: the later address replaces it.
+        val last = list.lastOrNull()?.takeIf { now - it.whenMs < REWRITE_MS && rewritten(it.url, url) }
+        if (last != null) list.removeAt(list.lastIndex)
         val old = list.indexOfLast { it.url == url && it.whenMs >= today }
-        val name = list.lastOrNull { it.url == url }?.name.orEmpty()
+        val name = list.lastOrNull { it.url == url }?.name ?: last?.name.orEmpty()
         if (old >= 0) list.removeAt(old)
         fresh = if (old < 0) url else null
         list.add(Visit(url, name, now))
@@ -140,6 +144,18 @@ object History {
         while (list.size > MAX) list.removeAt(0)
         save(context)
         if (expired) sweep(context)
+    }
+
+    // Same page, and every part of one address's query is in the other's.
+    private fun rewritten(before: String, after: String): Boolean {
+        if (before == after) return false
+        val a = before.substringBefore('#')
+        val b = after.substringBefore('#')
+        if (a.substringBefore('?') != b.substringBefore('?')) return false
+        val parts = { address: String -> address.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.toSet() }
+        val x = parts(a)
+        val y = parts(b)
+        return x.isNotEmpty() && y.isNotEmpty() && (x.containsAll(y) || y.containsAll(x))
     }
 
     // The page's title, once it is known; it never adds a line.
