@@ -57,6 +57,7 @@ class AppActivity : Activity() {
         setTheme(Ui.windowTheme(this))
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
+        BackgroundService.watch(this)
         val uri = intent.data
         if (uri == null || (uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrEmpty()) {
             finish()
@@ -207,6 +208,7 @@ class AppActivity : Activity() {
         }
 
         override fun onLoading(loading: Boolean) {
+            BackgroundService.appLoading(this@AppActivity, loading)
             if (loading) {
                 clearMessage()
             } else {
@@ -499,6 +501,7 @@ class AppActivity : Activity() {
         if (requestCode == REQUEST_FILE) {
             val done = pendingFile
             pendingFile = null
+            if (resultCode == RESULT_OK) BackgroundService.filesChosen()
             done?.invoke(resultCode, data)
         }
     }
@@ -520,6 +523,7 @@ class AppActivity : Activity() {
     }
 
     override fun onDestroy() {
+        BackgroundService.appLoading(this, false)
         handler.removeCallbacksAndMessages(null)
         page?.let { EngineAdapter.appDestroy(it) }
         page = null

@@ -99,13 +99,6 @@ class DiagnosticsActivity : Activity() {
             Prefs.set(ctx, Prefs.WINDOW_BELOW_BARS, !Prefs.get(ctx, Prefs.WINDOW_BELOW_BARS, true))
             below.text = belowLabel()
         }
-        // DECISIONS.md 366: a test, off by default.
-        fun backgroundLabel() = if (Prefs.get(ctx, Prefs.DIAG_BACKGROUND)) "Keep working when minimised: on" else "Keep working when minimised: off"
-        val background = Ui.secondaryButton(ctx, backgroundLabel())
-        background.setOnClickListener {
-            Prefs.set(ctx, Prefs.DIAG_BACKGROUND, !Prefs.get(ctx, Prefs.DIAG_BACKGROUND))
-            background.text = backgroundLabel()
-        }
         // DECISIONS.md 320: the main window asks for the shortEdges cutout mode, so its frame is the whole screen in landscape.
         fun cutoutLabel() = if (Prefs.get(ctx, Prefs.DIAG_WINDOW_INTO_CUTOUT, true)) "Window into the camera cutout: on (restart app)" else "Window into the camera cutout: off (restart app)"
         val cutoutBtn = Ui.secondaryButton(ctx, cutoutLabel())
@@ -193,9 +186,6 @@ class DiagnosticsActivity : Activity() {
             addView(status)
             addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Ui.dp(ctx, 12)
-                bottomMargin = Ui.dp(ctx, 8)
-            })
-            addView(background, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = Ui.dp(ctx, 8)
             })
             addView(script, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

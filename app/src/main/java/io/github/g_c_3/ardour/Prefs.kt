@@ -60,6 +60,7 @@ object Prefs {
     const val ASKED_NOTIFY = "asked_notify" // the notification permission was asked once at a first save (DECISIONS.md 332)
     const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val DOWNLOADS = "downloads" // a page's file offer is saved after a tap on Save; on by default (DECISIONS.md 302)
+    const val KEEP_WORKING = "keep_working" // keep running while loading or uploading when minimised; on by default (DECISIONS.md 368)
     const val ICON_DARK = "icon_dark"
     const val TAB_MAX = "tab_max" // the most tabs open at once, 1 to 26 (DECISIONS.md 181)
     const val TAB_WIDTH = "tab_width" // 0 XS, 1 S, 2 M, 3 L: the tabs of the top bar tab strip
@@ -118,7 +119,6 @@ object Prefs {
     const val YT_TIMER_A_DEFAULT = 5000
     const val YT_TIMER_B_DEFAULT = 17000
     const val DIAG_YT_FRESH = "diag_yt_fresh"
-    const val DIAG_BACKGROUND = "diag_background" // DECISIONS.md 366: keep running while loading or uploading; off unless switched on
     const val DIAG_WINDOW_INTO_CUTOUT = "diag_window_into_cutout" // DECISIONS.md 320: the main window asks for the shortEdges cutout mode; on unless switched off; restart app
     const val DIAG_VIDEO_TOP_LAYER = "diag_video_top_layer" // DECISIONS.md 318: full-screen video on the window's top layer; on unless switched off
     const val DIAG_YT_SOUND = "diag_yt_sound"

@@ -400,6 +400,7 @@ class MainActivity : Activity() {
         Ui.applyTheme(this)
         setTheme(Ui.windowTheme(this))
         super.onCreate(savedInstanceState)
+        BackgroundService.watch(this)
         Ui.cutoutIntoWindow(this, window)
         builtDark = Ui.dark
         builtAccent = Ui.EMBER
@@ -2932,14 +2933,7 @@ class MainActivity : Activity() {
         pipBarsHidden = small
     }
 
-    override fun onStart() {
-        super.onStart()
-        BackgroundService.back()
-    }
-
     override fun onStop() {
-        // Turning the phone rebuilds nothing here, but a finishing screen has no page to keep going (DECISIONS.md 366).
-        if (!isFinishing) BackgroundService.left(this)
         stoppedAfterPip = true
         leftTheScreen = true
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
@@ -2956,7 +2950,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        BackgroundService.back()
+        BackgroundService.loading = false
         if (::video.isInitialized) video.pipStop()
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
         saveTabState()

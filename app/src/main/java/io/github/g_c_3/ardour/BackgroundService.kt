@@ -1,5 +1,7 @@
 package io.github.g_c_3.ardour
 
+import android.app.Activity
+import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,13 +11,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 
 // Keeps the app running while a page is still loading, or for a while after files were chosen for upload, when the owner leaves it
-// (DECISIONS.md 366). A test, off by default, under Diagnostics. It does no work itself; it only asks the system not to pause the
+// (DECISIONS.md 366, 368). A Settings switch, on by default. It does no work itself; it only asks the system not to pause the
 // app, with a notification that names no page. The page cannot say when its upload ends, so that hold simply times out.
 class BackgroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -91,18 +94,52 @@ class BackgroundService : Service() {
         private var wanted = false // the app is off the screen
         private var uploadUntil = 0L
         var loading = false // the browser screen says whether its page is loading
+        private val loadingApps = HashSet<Any>() // app windows whose page is loading
+        private val shown = HashSet<Activity>() // Ardour's screens that are on the display now
+        private var watching = false
 
-        private fun needed() = wanted && (loading || SystemClock.elapsedRealtime() < uploadUntil)
+        private fun busy() = loading || loadingApps.isNotEmpty()
+
+        private fun needed() = wanted && (busy() || SystemClock.elapsedRealtime() < uploadUntil)
+
+        fun appLoading(window: Any, on: Boolean) {
+            if (on) loadingApps.add(window) else loadingApps.remove(window)
+        }
+
+        // Ardour has left the screen only when none of its screens is on it: Settings or History over the browser is not leaving.
+        // Called by the browser screen and the app window as they are created, before they start.
+        fun watch(first: Activity) {
+            if (watching) return
+            watching = true
+            first.application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityStarted(activity: Activity) {
+                    shown.add(activity)
+                    back()
+                }
+
+                override fun onActivityStopped(activity: Activity) {
+                    shown.remove(activity)
+                    // A turned or closing screen is not the owner leaving.
+                    if (shown.isEmpty() && !activity.isChangingConfigurations && !activity.isFinishing) left(activity.applicationContext)
+                }
+
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+                override fun onActivityResumed(activity: Activity) {}
+                override fun onActivityPaused(activity: Activity) {}
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+                override fun onActivityDestroyed(activity: Activity) {}
+            })
+        }
 
         fun filesChosen() {
             uploadUntil = SystemClock.elapsedRealtime() + UPLOAD_HOLD_MS
         }
 
-        // The browser screen left the screen. Android allows the start as the app leaves a visible screen.
-        fun left(context: Context) {
-            val on = Prefs.get(context, Prefs.DIAG_BACKGROUND)
+        // Ardour left the screen. Android allows the start as the app leaves a visible screen.
+        private fun left(context: Context) {
+            val on = Prefs.get(context, Prefs.KEEP_WORKING, true)
             val upload = SystemClock.elapsedRealtime() < uploadUntil
-            Trace.log("BACKGROUND", "left loading=$loading upload=$upload switch=${if (on) "on" else "off"}")
+            Trace.log("BACKGROUND", "left loading=${busy()} upload=$upload switch=${if (on) "on" else "off"}")
             wanted = true
             if (!on || !needed()) return
             try {
@@ -112,9 +149,9 @@ class BackgroundService : Service() {
             }
         }
 
-        // Back on screen, or the screen is gone. A service still starting sees `wanted` and ends itself.
-        fun back() {
-            if (wanted) Trace.log("BACKGROUND", "back loading=$loading")
+        // Back on screen. A service still starting sees `wanted` and ends itself.
+        private fun back() {
+            if (wanted) Trace.log("BACKGROUND", "back loading=${busy()}")
             wanted = false
             instance?.leave("back")
         }
