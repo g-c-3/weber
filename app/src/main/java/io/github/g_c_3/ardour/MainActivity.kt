@@ -729,6 +729,7 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: android.text.Editable?) {
                 floatingBar.refresh(!s.isNullOrEmpty(), clipboardHasText())
                 if (address.input.hasFocus() && !address.filling) {
+                    suggestList.showPages(History.matches(this@MainActivity, s?.toString().orEmpty()))
                     suggest.query(s?.toString().orEmpty())
                 } else {
                     closeSuggestions()
@@ -897,9 +898,9 @@ class MainActivity : Activity() {
         maxWidth = resources.displayMetrics.widthPixels - px(56)
         setPadding(px(18), px(9), px(18), px(9))
         background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(Ui.cardAlpha(0xBF))
+            setColor(Ui.cardAlpha(0xF7))
             cornerRadius = px(22).toFloat()
-            setStroke(px(1), Ui.accentA(0x66))
+            setStroke(px(2), Ui.accentA(0xB0))
         }
         elevation = px(6).toFloat()
         outlineSpotShadowColor = Ui.accentA(0x50)
@@ -918,11 +919,17 @@ class MainActivity : Activity() {
         val hold = 1300L + minOf(text.length, 80) * 25L
         v.alpha = 0f
         v.visibility = View.INVISIBLE
+        // Messages sit low on the page, above the thumb (DECISIONS.md 365); only the New Tab bubble drops from the top.
+        v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = (if (bubble) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
+            topMargin = if (bubble) px(12) else 0
+            bottomMargin = if (bubble) 0 else px(96)
+        }
+        v.textSize = if (bubble) 14f else 15f
         if (!bubble) {
-            // The place the bubble comes to rest in, 90 dp below where it starts; nothing moves.
             v.scaleX = 1f
             v.scaleY = 1f
-            v.translationY = -px(36) + px(90).toFloat()
+            v.translationY = 0f
             v.setTextColor(Ui.INK)
             v.visibility = View.VISIBLE
             v.animate().alpha(1f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction {

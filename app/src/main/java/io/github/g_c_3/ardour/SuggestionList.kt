@@ -10,6 +10,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -53,18 +54,30 @@ class SuggestionList(context: Context, private val onPick: (String) -> Unit) : L
         outlineAmbientShadowColor = 0x22000000
     }
 
+    private var words: List<String> = emptyList()
+    private var pages: List<History.Match> = emptyList()
+
+    // The search engine's words, which arrive late.
     fun showItems(items: List<String>) {
-        if (items.isEmpty()) {
-            hideList()
+        words = items
+        render()
+    }
+
+    // Pages from history and bookmarks, shown above the words (DECISIONS.md 365).
+    fun showPages(matches: List<History.Match>) {
+        pages = matches
+        render()
+    }
+
+    private fun render() {
+        if (words.isEmpty() && pages.isEmpty()) {
+            fadeOut()
             return
         }
         removeAllViews()
-        for (item in items) {
-            addView(row(item), LayoutParams(LayoutParams.MATCH_PARENT, rowHeight).apply {
-                marginStart = inset
-                marginEnd = inset
-            })
-        }
+        val bookmarks = pages.filter { it.bookmark }.map { it.url }
+        for (page in pages) add(pageRow(page, bookmarks))
+        for (item in words.take(MOST - pages.size)) add(row(item))
         if (!listed) {
             listed = true
             animate().cancel()
@@ -76,6 +89,17 @@ class SuggestionList(context: Context, private val onPick: (String) -> Unit) : L
     }
 
     fun hideList() {
+        words = emptyList()
+        pages = emptyList()
+        fadeOut()
+    }
+
+    private fun add(view: View) = addView(view, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight).apply {
+        marginStart = inset
+        marginEnd = inset
+    })
+
+    private fun fadeOut() {
         if (!listed) return
         listed = false
         animate().cancel()
@@ -87,11 +111,40 @@ class SuggestionList(context: Context, private val onPick: (String) -> Unit) : L
         }.start()
     }
 
-    private fun row(item: String): LinearLayout = LinearLayout(context).apply {
+    private fun line(words: String, size: Float, colour: Int) = TextView(context).apply {
+        text = words
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, size))
+        setTextColor(colour)
+        includeFontPadding = false
+        isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    // Logo, name over site, and where it comes from.
+    private fun pageRow(page: History.Match, bookmarks: List<String>): LinearLayout = shell(page.name.ifEmpty { page.url }, page.url).apply {
+        addView(ImageView(context).apply { setImageBitmap(HistoryIcons.best(context, page.url, bookmarks)) }, LayoutParams(Ui.sdp(context, 22), Ui.sdp(context, 22)))
+        addView(
+            LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(line(page.name.ifEmpty { History.site(page.url) }, 14.5f, Ui.INK))
+                addView(line(History.site(page.url), 11.5f, Ui.MUTED))
+            },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 10) },
+        )
+        addView(line(if (page.bookmark) "Bookmark" else "History", 11f, if (page.bookmark) Ui.EMBER else Ui.MUTED))
+    }
+
+    private fun row(item: String): LinearLayout = shell(item, item).apply {
+        addView(SuggestIcon(context), LayoutParams(Ui.sdp(context, 18), Ui.sdp(context, 18)))
+        addView(line(item, 15.5f, Ui.INK), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 10) })
+    }
+
+    // A tappable row; `pick` is what a tap hands back.
+    private fun shell(label: String, pick: String): LinearLayout = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(Ui.dp(context, 10), 0, Ui.dp(context, 10), 0)
-        contentDescription = item
+        contentDescription = label
         background = StateListDrawable().apply {
             addState(
                 intArrayOf(android.R.attr.state_pressed),
@@ -101,24 +154,16 @@ class SuggestionList(context: Context, private val onPick: (String) -> Unit) : L
                 },
             )
         }
-        addView(SuggestIcon(context), LayoutParams(Ui.sdp(context, 18), Ui.sdp(context, 18)))
-        addView(
-            TextView(context).apply {
-                text = item
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, 15.5f))
-                setTextColor(Ui.INK)
-                includeFontPadding = false
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
-            },
-            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 10) },
-        )
         isClickable = true
         isFocusable = false
         Ui.springPress(this)
         setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            onPick(item)
+            onPick(pick)
         }
+    }
+
+    private companion object {
+        const val MOST = 7
     }
 }

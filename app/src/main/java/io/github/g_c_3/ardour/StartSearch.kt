@@ -181,7 +181,12 @@ class StartSearch(private val activity: Activity, private val onSubmit: (String)
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 bar.refresh(!s.isNullOrEmpty(), Clipboard.hasText(activity))
-                if (box.input.hasFocus() && !heard) suggest.query(s?.toString().orEmpty()) else closeSuggestions()
+                if (box.input.hasFocus() && !heard) {
+                    suggestList.showPages(History.matches(activity, s?.toString().orEmpty()))
+                    suggest.query(s?.toString().orEmpty())
+                } else {
+                    closeSuggestions()
+                }
             }
         })
         val row = LinearLayout(activity).apply {

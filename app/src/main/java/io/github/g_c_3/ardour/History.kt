@@ -117,6 +117,21 @@ object History {
 
     private fun sweep(context: Context) = HistoryIcons.sweep(context, ready(context).mapTo(HashSet()) { site(it.url) })
 
+    class Match(val url: String, val name: String, val bookmark: Boolean)
+
+    private const val MATCHES = 3
+
+    // Pages for what is typed in an address field (DECISIONS.md 365): bookmarks first, then history, sites that start with it
+    // ahead. Read on the phone only; nothing from a Stealth tab's address field.
+    fun matches(context: Context, typed: String): List<Match> {
+        val words = typed.trim()
+        if (words.isEmpty() || EngineAdapter.activeTab()?.stealth == true) return emptyList()
+        val fits = { url: String, name: String -> url.substringAfter("://").contains(words, true) || name.contains(words, true) }
+        val saved = Bookmarks.all(context).filter { fits(it.url, it.name) }.map { Match(it.url, it.name, true) }
+        val seen = all(context).asSequence().filter { fits(it.url, it.name) }.map { Match(it.url, it.name, false) }.take(50)
+        return (saved.asSequence() + seen).distinctBy { it.url }.sortedBy { if (site(it.url).startsWith(words, true)) 0 else 1 }.take(MATCHES).toList()
+    }
+
     // Newest first.
     @Synchronized
     fun all(context: Context): List<Visit> {
@@ -194,8 +209,9 @@ object History {
     fun hasSite(context: Context, host: String): Boolean = ready(context).any { site(it.url) == host }
 
     @Synchronized
-    fun remove(context: Context, visit: Visit) {
-        if (ready(context).removeAll { it.url == visit.url && it.whenMs == visit.whenMs }) {
+    fun remove(context: Context, gone: List<Visit>) {
+        val keys = gone.mapTo(HashSet()) { it.url to it.whenMs }
+        if (ready(context).removeAll { (it.url to it.whenMs) in keys }) {
             save(context, true)
             sweep(context)
         }
@@ -250,6 +266,17 @@ object HistoryIcons {
     }
 
     fun wanted(context: Context, host: String): Boolean = !file(context, host).exists()
+
+    // A bookmark's own logo first, then the site's, then the site's letter. `bookmarks` are the bookmarked addresses.
+    fun best(context: Context, url: String, bookmarks: Collection<String>): Bitmap {
+        val site = History.site(url)
+        val own = (listOf(url) + bookmarks.filter { History.site(it) == site }).firstOrNull { BookmarkIcons.isLogo(context, it) }
+        return own?.let { BookmarkIcons.load(context, it) }
+            ?: logo(context, site)
+            ?: BookmarkIcons.load(context, url)
+            ?: load(context, site)
+            ?: tile(url, null)
+    }
 
     fun load(context: Context, host: String): Bitmap? {
         val f = file(context, host)

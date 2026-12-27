@@ -45,7 +45,8 @@ class HistoryActivity : Activity() {
     private lateinit var search: EditText
     private lateinit var pause: TextView
     private lateinit var undoBar: UndoBar
-    private var pending: History.Visit? = null // off the list, not yet deleted
+    private var pending: List<History.Visit> = emptyList() // off the list, not yet deleted
+    private val open = HashSet<String>() // the site lines that are unfolded, as "day|site"
     private var shown = PAGE
     private var bookmarked: Map<String, Bookmarks.Mark> = emptyMap()
     private val logos = HashMap<String, Bitmap>()
@@ -201,8 +202,8 @@ class HistoryActivity : Activity() {
     }
 
     private fun visits(): List<History.Visit> {
-        val gone = pending
-        return History.all(this).filter { gone == null || it.url != gone.url || it.whenMs != gone.whenMs }
+        val gone = pending.mapTo(HashSet()) { it.url to it.whenMs }
+        return History.all(this).filter { gone.isEmpty() || (it.url to it.whenMs) !in gone }
     }
 
     private fun dayName(whenMs: Long): String {
@@ -285,18 +286,25 @@ class HistoryActivity : Activity() {
             if (!off && !paused) holder.addView(note("No history yet. Pages you visit in normal tabs are listed here."))
             return
         }
-        var day = -1L
-        var card: LinearLayout? = null
-        all.take(shown).forEach { visit ->
-            val start = History.dayStart(visit.whenMs)
-            if (start != day) {
-                day = start
-                holder.addView(heading(dayName(start)))
-                card = newCard()
+        // By day, and in a day by site: a site with several pages takes one line that unfolds (DECISIONS.md 365).
+        var lines = 0
+        for ((day, visits) in all.groupBy { History.dayStart(it.whenMs) }) {
+            if (lines >= shown) break
+            holder.addView(heading(dayName(day)))
+            val card = newCard()
+            for ((site, pages) in visits.groupBy { History.site(it.url) }) {
+                if (lines >= shown) break
+                lines++
+                if (pages.size == 1) {
+                    addRow(card, row(pages[0].url, pages[0].name, pages[0], null))
+                    continue
+                }
+                val key = "$day|$site"
+                addRow(card, siteRow(key, site, pages))
+                if (key in open) pages.forEach { addRow(card, row(it.url, it.name, it, null, true)) }
             }
-            card?.let { addRow(it, row(visit.url, visit.name, visit, null)) }
         }
-        if (all.size > shown) more()
+        if (lines >= shown) more()
     }
 
     private fun more() {
@@ -311,50 +319,85 @@ class HistoryActivity : Activity() {
         })
     }
 
-    // A bookmark's own logo first, then the site's, then the site's letter.
-    private fun logo(url: String): Bitmap {
-        logos[url]?.let { return it }
-        val site = History.site(url)
-        val own = (listOf(url) + bookmarked.keys.filter { History.site(it) == site }).firstOrNull { BookmarkIcons.isLogo(this, it) }
-        val picture = own?.let { BookmarkIcons.load(this, it) }
-            ?: HistoryIcons.logo(this, site)
-            ?: BookmarkIcons.load(this, url)
-            ?: HistoryIcons.load(this, site)
-            ?: HistoryIcons.tile(url, null)
-        logos[url] = picture
-        return picture
+    private fun logo(url: String): Bitmap = logos.getOrPut(url) { HistoryIcons.best(this, url, bookmarked.keys) }
+
+    private fun picture(url: String) = ImageView(this).apply {
+        setImageBitmap(logo(url))
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, Ui.dp(context, 12f))
+        }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    // The shared look of a line in the list. Opaque, so a swipe's colour does not show through it.
+    private fun lineBox() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = GradientDrawable().apply {
+            setColor(Ui.CARD)
+            cornerRadius = Ui.dp(context, 14f)
+        }
+        setPadding(Ui.dp(context, 8), Ui.dp(context, 8), Ui.dp(context, 8), Ui.dp(context, 8))
+        isClickable = true
+        isFocusable = true
+    }
+
+    private fun small(words: String) = TextView(this).apply {
+        text = words
+        textSize = 12f
+        setTextColor(Ui.MUTED)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    // A site's line: how many pages and when; a tap unfolds them, a swipe deletes them all.
+    private fun siteRow(key: String, site: String, pages: List<History.Visit>): View {
+        val line = lineBox().apply {
+            setOnClickListener {
+                if (!open.remove(key)) open.add(key)
+                build()
+            }
+            addView(picture(pages[0].url), LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 40)))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(context).apply {
+                    text = site
+                    textSize = 15f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(Ui.INK)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                val from = clock(pages.last().whenMs)
+                val to = clock(pages.first().whenMs)
+                addView(small("${pages.size} pages  •  " + if (from == to) to else "$from – $to"))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 12) })
+            addView(TextView(context).apply {
+                text = "›"
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setTextColor(Ui.EMBER)
+                rotation = if (key in open) -90f else 90f
+            }, LinearLayout.LayoutParams(Ui.dp(context, 28), Ui.dp(context, 28)))
+        }
+        return SwipeRow(this, line, { delete(pages) }, null).apply { swipeOn = true }
     }
 
     // `visit` is null for a bookmark that the search found; `whenWords` is the line under the site in a search.
-    private fun row(url: String, name: String, visit: History.Visit?, whenWords: String?): View {
+    private fun row(url: String, name: String, visit: History.Visit?, whenWords: String?, inSite: Boolean = false): View {
         val ctx: Context = this
         val address = Uri.parse(url)
         val site = History.site(url) + address.path.orEmpty().trimEnd('/')
-        val line = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // Opaque, so a swipe's colour does not show through it.
-            background = GradientDrawable().apply {
-                setColor(Ui.CARD)
-                cornerRadius = Ui.dp(ctx, 14f)
-            }
-            setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 8), Ui.dp(ctx, 8), Ui.dp(ctx, 8))
-            isClickable = true
-            isFocusable = true
+        val line = lineBox().apply {
+            // A page inside an unfolded site sits to the right, with no logo of its own.
+            if (inSite) setPadding(Ui.dp(ctx, 60), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6))
             setOnClickListener {
                 setResult(RESULT_OK, Intent().putExtra(URL, url))
                 finish()
             }
-            addView(ImageView(ctx).apply {
-                setImageBitmap(logo(url))
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                clipToOutline = true
-                outlineProvider = object : ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: Outline) =
-                        outline.setRoundRect(0, 0, view.width, view.height, Ui.dp(ctx, 12f))
-                }
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(Ui.dp(ctx, 40), Ui.dp(ctx, 40)))
+            if (!inSite) addView(picture(url), LinearLayout.LayoutParams(Ui.dp(ctx, 40), Ui.dp(ctx, 40)))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(ctx).apply {
@@ -393,7 +436,7 @@ class HistoryActivity : Activity() {
                     setTextColor(Ui.MUTED)
                     setPadding(0, Ui.dp(ctx, 3), 0, 0)
                 })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(ctx, 12) })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = if (inSite) 0 else Ui.dp(ctx, 12) })
             if (visit != null && whenWords == null) addView(TextView(ctx).apply {
                 text = clock(visit.whenMs)
                 textSize = 12f
@@ -403,14 +446,16 @@ class HistoryActivity : Activity() {
             })
         }
         // A bookmark is deleted on its own screen, not from here.
-        return SwipeRow(ctx, line, { visit?.let { delete(it) } }, null).apply { swipeOn = visit != null }
+        return SwipeRow(ctx, line, { visit?.let { delete(listOf(it)) } }, null).apply { swipeOn = visit != null }
     }
 
-    private fun delete(visit: History.Visit) {
+    private fun delete(visits: List<History.Visit>) {
         commitDelete()
-        pending = visit
+        pending = visits
         handler.removeCallbacks(undoExpire)
-        undoBar.show(Glyph.TRASH, DELETE_RED, "Deleted", visit.name.ifEmpty { History.site(visit.url) }, UNDO_MS)
+        val first = visits[0]
+        val what = if (visits.size > 1) "${visits.size} pages of ${History.site(first.url)}" else first.name.ifEmpty { History.site(first.url) }
+        undoBar.show(Glyph.TRASH, DELETE_RED, "Deleted", what, UNDO_MS)
         handler.postDelayed(undoExpire, UNDO_MS)
         build()
     }
@@ -418,14 +463,15 @@ class HistoryActivity : Activity() {
     private fun undo() {
         handler.removeCallbacks(undoExpire)
         undoBar.dismiss()
-        pending = null
+        pending = emptyList()
         build()
     }
 
     private fun commitDelete() {
-        val visit = pending ?: return
-        pending = null
-        History.remove(this, visit)
+        if (pending.isEmpty()) return
+        val gone = pending
+        pending = emptyList()
+        History.remove(this, gone)
     }
 
     // Two steps: what to remove, then a card that says how many pages go (DECISIONS.md 362).
