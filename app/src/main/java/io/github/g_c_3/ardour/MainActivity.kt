@@ -369,6 +369,7 @@ class MainActivity : Activity() {
 
         override fun onLoading(loading: Boolean) {
             this@MainActivity.loading = loading
+            BackgroundService.loading = loading
             if (loading) {
                 loadId++
                 lastPercent = 0
@@ -554,6 +555,7 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_FILE) {
             val done = pendingFile
             pendingFile = null
+            if (resultCode == RESULT_OK) BackgroundService.filesChosen()
             done?.invoke(resultCode, data)
         }
     }
@@ -2930,7 +2932,14 @@ class MainActivity : Activity() {
         pipBarsHidden = small
     }
 
+    override fun onStart() {
+        super.onStart()
+        BackgroundService.back()
+    }
+
     override fun onStop() {
+        // Turning the phone rebuilds nothing here, but a finishing screen has no page to keep going (DECISIONS.md 366).
+        if (!isFinishing) BackgroundService.left(this)
         stoppedAfterPip = true
         leftTheScreen = true
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
@@ -2947,6 +2956,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        BackgroundService.back()
         if (::video.isInitialized) video.pipStop()
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
         saveTabState()
