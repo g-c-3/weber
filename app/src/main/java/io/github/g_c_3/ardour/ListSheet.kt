@@ -28,11 +28,8 @@ import kotlin.math.min
 
 class SheetEntry(val key: String, val label: String)
 
-// Bottom action of a sheet: its words and its enabled state are read again after every change.
-class SheetFooter(val label: () -> String, val enabled: () -> Boolean, val onTap: () -> Unit)
-
 // Centred card for choosing one entry (DECISIONS.md 118): optional search field, an optional group of recent entries
-// above a separator, then the scrolling list; the current choice sits in an amber box. A footer action can sit below.
+// above a separator, then the scrolling list; the current choice sits in an amber box.
 object ListSheet {
     private class CappedScroll(context: Context, private val cap: Int) : ScrollView(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -47,7 +44,6 @@ object ListSheet {
         recent: List<SheetEntry> = emptyList(),
         searchable: Boolean = false,
         closeOnPick: Boolean = true,
-        footer: SheetFooter? = null,
         scrollToSelected: Boolean = true,
         onPick: (SheetEntry) -> Unit,
     ) {
@@ -101,16 +97,6 @@ object ListSheet {
         val cap = (metrics.heightPixels * (if (searchable) 0.42f else 0.6f)).toInt()
         val scroll = CappedScroll(context, cap).apply { isVerticalScrollBarEnabled = false; addView(list) }
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val footerRow = TextView(context)
-        val footerDivider = View(context).apply { setBackgroundColor(Ui.LINE) }
-        if (footer != null) {
-            card.addView(footerDivider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 1)).apply {
-                marginStart = Ui.dp(context, 18)
-                marginEnd = Ui.dp(context, 18)
-                topMargin = Ui.dp(context, 4)
-            })
-            card.addView(footerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.sdp(context, 46)))
-        }
 
         fun rowBackground(selected: Boolean): Drawable {
             val radius = Ui.dp(context, 14).toFloat()
@@ -188,23 +174,6 @@ object ListSheet {
             }
             shown.forEach { row(it, true) }
             if (shown.isEmpty()) list.addView(header("No match"))
-            if (footer != null) {
-                val on = footer.enabled()
-                footerRow.apply {
-                    text = footer.label()
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, 15f))
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    gravity = Gravity.CENTER
-                    setTextColor(if (on) Ui.AMBER else Ui.INK)
-                    alpha = if (on) 1f else 0.35f
-                    isEnabled = on
-                    isClickable = on
-                    setOnClickListener {
-                        footer.onTap()
-                        render()
-                    }
-                }
-            }
         }
         render()
         if (searchable) {

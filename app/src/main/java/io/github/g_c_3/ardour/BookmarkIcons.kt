@@ -28,7 +28,7 @@ object BookmarkIcons {
     }
 
     // True when the picture kept is the site's own, not a letter waiting for another look.
-    fun isLogo(context: Context, url: String): Boolean = file(context, url, ".png").exists() && !file(context, url, ".retry").exists()
+    fun isLogo(context: Context, url: String): Boolean = file(context, url, ".png").exists() && file(context, url, ".logo").exists()
 
     fun wanted(context: Context, url: String): Boolean = !file(context, url, ".png").exists() || file(context, url, ".retry").exists()
 
@@ -44,6 +44,9 @@ object BookmarkIcons {
             file(context, url, ".png").outputStream().use { tile.compress(Bitmap.CompressFormat.PNG, 100, it) }
             val mark = file(context, url, ".retry")
             if (retry) mark.createNewFile() else mark.delete()
+            // Marks a picture that is the site's own, not a letter (DECISIONS.md 364).
+            val logo = file(context, url, ".logo")
+            if (art.letter) logo.delete() else logo.createNewFile()
             Trace.log("ICON", "bookmark icon kept letter=${art.letter} retry=$retry")
             onChange?.invoke()
         } catch (e: Exception) {
@@ -54,5 +57,6 @@ object BookmarkIcons {
     fun drop(context: Context, url: String) {
         file(context, url, ".png").delete()
         file(context, url, ".retry").delete()
+        file(context, url, ".logo").delete()
     }
 }

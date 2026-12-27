@@ -69,6 +69,9 @@ interface PageListener {
     fun onVisit(url: String) {}
     fun onVisitName(url: String, name: String) {}
 
+    // The open page's icon arrived, possibly after the load ended.
+    fun onPageIcon(url: String) {}
+
     // A tapped link that leaves the page: another app's address, or a Play Store page. True when it was handled.
     fun onExternal(url: String): Boolean = false
 
@@ -154,6 +157,9 @@ class Tab {
     // The page's small icon and the host it came from, memory only, for Pin to home (DECISIONS.md 267).
     var icon: Bitmap? = null
     var iconHost: String? = null
+
+    // The host of the page last started or shown: an icon is taken only for it (DECISIONS.md 364).
+    var startedHost: String? = null
 
     // Shield Mode for this tab, and the hosts it opened while shielded (DECISIONS.md 134, 163).
     var shield = false
@@ -1232,9 +1238,19 @@ object EngineAdapter {
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
                 val tab = tabOf(view) ?: return
                 if (tab.shield) return
-                tab.icon = icon
-                tab.iconHost = view.url?.let { Uri.parse(it).host?.lowercase() }
-                if (live(view)) Trace.log("ICON", "${icon?.width}x${icon?.height}")
+                val address = view.url ?: return
+                val host = Uri.parse(address).host?.lowercase()
+                // As a load starts the engine sends the old page's icon again, with the new address already in place (364).
+                if (host != tab.startedHost) return
+                // A page may send several sizes: the largest is kept.
+                if (host != tab.iconHost || (icon?.width ?: 0) >= (tab.icon?.width ?: 0)) {
+                    tab.icon = icon
+                    tab.iconHost = host
+                }
+                if (live(view)) {
+                    Trace.log("ICON", "${icon?.width}x${icon?.height}")
+                    listener.onPageIcon(address)
+                }
             }
 
             // An upload button: the system file picker opens (createIntent), and what it returns, which is untrusted, is cut down to
@@ -1476,6 +1492,7 @@ object EngineAdapter {
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                tabOf(view)?.startedHost = url?.let { Uri.parse(it).host?.lowercase() }
                 applySaver(view, url)
                 applyAutoplay(view, url)
                 releaseHold(view, "started")
@@ -1509,6 +1526,7 @@ object EngineAdapter {
             }
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
+                tabOf(view)?.startedHost = url?.let { Uri.parse(it).host?.lowercase() }
                 if (!live(view)) return
                 Trace.log("COMMIT", Trace.safe(url))
                 // A page with another address than the last one fades in; a reload of the same page does not.

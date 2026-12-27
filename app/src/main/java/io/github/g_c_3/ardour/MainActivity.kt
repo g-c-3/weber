@@ -173,6 +173,8 @@ class MainActivity : Activity() {
 
         override fun onVisitName(url: String, name: String) = History.rename(this@MainActivity, url, name)
 
+        override fun onPageIcon(url: String) = historyIconArrived(url)
+
         // The system file picker for a page's upload button (DECISIONS.md 187).
         @Suppress("DEPRECATION")
         override fun onChooseFile(picker: Intent, done: (Int, Intent?) -> Unit): Boolean {
@@ -1956,7 +1958,10 @@ class MainActivity : Activity() {
         val keep = { picture: Bitmap? ->
             historyLooking.remove(site)
             Trace.log("ICON", "history logo found=${picture?.width ?: 0}px")
-            HistoryIcons.keep(app, url, picture ?: small)
+            // The page's own icon may have arrived while the site was being asked.
+            val late = if (History.site(EngineAdapter.currentUrl().orEmpty()) == site) EngineAdapter.pageIcon() else null
+            val own = if ((late?.width ?: 0) > (small?.width ?: 0)) late else small
+            HistoryIcons.keep(app, url, picture ?: own)
         }
         val large = small != null && small.width >= HomeShortcut.MIN_ICON && small.height >= HomeShortcut.MIN_ICON
         if (large || !url.startsWith("https://")) {
@@ -1968,6 +1973,15 @@ class MainActivity : Activity() {
                 if (named != null) keep(named) else IconFetch.standard(url) { keep(it) }
             }
         }
+    }
+
+    // An icon that comes after the site was looked up replaces a letter or a smaller one (DECISIONS.md 364).
+    private fun historyIconArrived(address: String) {
+        val tab = EngineAdapter.activeTab() ?: return
+        if (tab.shield || tab.stealth || !History.recording(this)) return
+        val url = History.clean(address) ?: return
+        val icon = EngineAdapter.pageIcon() ?: return
+        HistoryIcons.upgrade(applicationContext, url, icon)
     }
 
     // A bookmark opens in the open tab, as a typed address does.

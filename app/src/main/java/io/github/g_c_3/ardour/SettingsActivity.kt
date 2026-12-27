@@ -333,18 +333,38 @@ class SettingsActivity : Activity() {
     }
 
     // Search engine (DECISIONS.md 241): the default for every search, typed or spoken. The start page picker sets the same value.
-    private fun clearDownloadsRow(): View = Ui.row(this, "Clear download list", "Forgets which files Ardour saved and which rows you hid in Downloads. The files themselves stay.").apply {
-        isClickable = true
-        setOnClickListener {
+    private fun clearDownloadsRow(): View = LinearLayout(this).apply {
+        val ctx = this@SettingsActivity
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6))
+        val button = TextView(ctx).apply {
+            text = "Clear"
+            textSize = 14f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            minWidth = PickerRow.width(ctx, listOf("Clear"))
+            isClickable = true
+            isFocusable = true
+        }
+        Ui.choiceLook(ctx, button, true)
+        button.setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 8), Ui.dp(ctx, 14), Ui.dp(ctx, 8))
+        Ui.springPress(button)
+        button.setOnClickListener {
             infoSheet.show("Clear the download list?", "Downloads then lists only what the phone's own downloader still holds. The files stay where they are.", "Clear", dangerConfirm = true) {
-                DownloadLog.clearAll(this@SettingsActivity)
+                DownloadLog.clearAll(ctx)
             }
         }
+        addView(
+            PickerRow.titleLine(ctx, "Clear download list", "Forgets which files Ardour saved and which rows you hid in Downloads. The files themselves stay.", ::showInfo),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     private fun searchEngineRow(): View = PickerRow.build(
         this, picker, "Search engine",
-        "The engine every search from the address bar and the start page goes to. Suggestions for Google, Brave Search and Ecosia come from DuckDuckGo. The start page's engine button can still switch the engine for the moment.",
+        "The engine every search from the address bar and the start page goes to. Suggestions for Google, Brave Search and Ecosia come from DuckDuckGo. The start page's engine button changes the same choice.",
         "Where your searches go.",
         SearchEngines.all.map { PickOption(it.id, it.name, "Searches open on " + it.base.removePrefix("https://").substringBefore("/") + ".", it.name.removeSuffix(" Search")) },
         SearchEngines.default(this).id,

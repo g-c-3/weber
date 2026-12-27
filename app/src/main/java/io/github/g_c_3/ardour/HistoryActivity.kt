@@ -184,6 +184,7 @@ class HistoryActivity : Activity() {
     // A smaller pill, so that two fit beside the title.
     private fun headerButton(words: String, tap: () -> Unit): TextView = Ui.secondaryButton(this, words).apply {
         textSize = 14f
+        minWidth = Ui.dp(context, 76) // room to spare, so bold system text is not clipped
         setPadding(Ui.dp(context, 14), Ui.dp(context, 8), Ui.dp(context, 14), Ui.dp(context, 8))
         setOnClickListener { tap() }
     }
@@ -316,8 +317,9 @@ class HistoryActivity : Activity() {
         val site = History.site(url)
         val own = (listOf(url) + bookmarked.keys.filter { History.site(it) == site }).firstOrNull { BookmarkIcons.isLogo(this, it) }
         val picture = own?.let { BookmarkIcons.load(this, it) }
-            ?: HistoryIcons.load(this, site)
+            ?: HistoryIcons.logo(this, site)
             ?: BookmarkIcons.load(this, url)
+            ?: HistoryIcons.load(this, site)
             ?: HistoryIcons.tile(url, null)
         logos[url] = picture
         return picture

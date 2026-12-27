@@ -3,6 +3,10 @@ package io.github.g_c_3.ardour
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
@@ -222,19 +226,28 @@ object History {
     }
 }
 
-// One logo per site in History (DECISIONS.md 362). No network here: the browser screen finds it and hands it over. A site's logo
-// goes with its last line in the list.
+// One logo per site in History (DECISIONS.md 362, 364). No network here: the browser screen finds it and hands it over. A site's
+// logo goes with its last line in the list. A ".px" file beside it holds the width it was made from, 0 for a letter.
 object HistoryIcons {
-    private const val DIR = "history_icons"
+    private const val DIR = "history_logos"
+    private const val OLD_DIR = "history_icons" // could hold another site's logo: removed
     private const val EDGE = 144
+    private const val INNER = 96
+    private const val MIN_SMALL = 16
 
     // Set by the History screen while it shows, so a logo that arrives late appears.
     var onChange: (() -> Unit)? = null
 
-    private fun name(host: String): String =
-        MessageDigest.getInstance("SHA-256").digest(host.toByteArray()).take(16).joinToString("") { "%02x".format(it) } + ".png"
+    private fun key(host: String): String =
+        MessageDigest.getInstance("SHA-256").digest(host.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 
-    private fun file(context: Context, host: String) = File(File(context.filesDir, DIR), name(host))
+    private fun file(context: Context, host: String, end: String = ".png") = File(File(context.filesDir, DIR), key(host) + end)
+
+    private fun width(context: Context, host: String): Int = try {
+        file(context, host, ".px").readText().toInt()
+    } catch (e: Exception) {
+        0
+    }
 
     fun wanted(context: Context, host: String): Boolean = !file(context, host).exists()
 
@@ -243,27 +256,63 @@ object HistoryIcons {
         return if (f.exists()) BitmapFactory.decodeFile(f.path) else null
     }
 
+    // The site's picture, not its letter.
+    fun logo(context: Context, host: String): Bitmap? = if (width(context, host) > 0) load(context, host) else null
+
     // The site's letter on a tile, coloured after its small icon when there is one.
     fun tile(url: String, picture: Bitmap?): Bitmap {
         val art = HomeShortcut.art(url, Blocker.site(History.site(url)), picture, false)
         return Bitmap.createScaledBitmap(HomeShortcut.preview(art), EDGE, EDGE, true)
     }
 
+    // A small icon, enlarged in the middle of a plain tile: dark under a pale icon, white under any other.
+    private fun enlarged(small: Bitmap): Bitmap {
+        var light = 0f
+        var seen = 0
+        for (x in 0 until small.width) for (y in 0 until small.height) {
+            val c = small.getPixel(x, y)
+            if (Color.alpha(c) > 128) {
+                light += Color.luminance(c)
+                seen++
+            }
+        }
+        val pale = seen > 0 && light / seen > 0.8f
+        val out = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(if (pale) Color.DKGRAY else Color.WHITE)
+        val edge = (EDGE - INNER) / 2
+        canvas.drawBitmap(small, null, Rect(edge, edge, edge + INNER, edge + INNER), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
     fun keep(context: Context, url: String, picture: Bitmap?) {
         val host = History.site(url)
         if (!History.hasSite(context, host)) return
         try {
-            val image = tile(url, picture)
+            val usable = picture?.takeIf { it.width >= MIN_SMALL && it.height >= MIN_SMALL }
+            val image = if (usable != null && usable.width < HomeShortcut.MIN_ICON) enlarged(usable) else tile(url, usable)
             File(context.filesDir, DIR).mkdirs()
             file(context, host).outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            file(context, host, ".px").writeText((usable?.width ?: 0).toString())
             onChange?.invoke()
         } catch (e: Exception) {
             Trace.log("ICON", "history logo not kept ${e.javaClass.simpleName}")
         }
     }
 
+    // Only after the site has been looked up, and only from a letter or a small icon to a larger one.
+    fun upgrade(context: Context, url: String, icon: Bitmap) {
+        val host = History.site(url)
+        if (wanted(context, host)) return
+        val now = width(context, host)
+        if (now >= HomeShortcut.MIN_ICON || icon.width <= now || icon.width < MIN_SMALL) return
+        Trace.log("ICON", "history logo upgraded to ${icon.width}px")
+        keep(context, url, icon)
+    }
+
     fun sweep(context: Context, hosts: Set<String>) {
-        val keep = hosts.mapTo(HashSet()) { name(it) }
+        val keep = hosts.flatMapTo(HashSet()) { listOf(key(it) + ".png", key(it) + ".px") }
         File(context.filesDir, DIR).listFiles()?.forEach { if (it.name !in keep) it.delete() }
+        File(context.filesDir, OLD_DIR).deleteRecursively()
     }
 }

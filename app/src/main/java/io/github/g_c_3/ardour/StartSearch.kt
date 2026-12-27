@@ -316,14 +316,10 @@ class StartSearch(private val activity: Activity, private val onSubmit: (String)
             activity,
             entries = SearchEngines.all.map { SheetEntry(it.id, it.name) },
             selectedKey = { SearchEngines.active.id },
-            closeOnPick = false,
-            footer = SheetFooter(
-                label = { if (SearchEngines.default(activity).id == SearchEngines.active.id) "Default" else "Make default" },
-                enabled = { SearchEngines.default(activity).id != SearchEngines.active.id },
-                onTap = { SearchEngines.makeDefault(activity, SearchEngines.active) },
-            ),
         ) { picked ->
             SearchEngines.all.firstOrNull { it.id == picked.key }?.let {
+                // The pick closes the list and stays until changed (DECISIONS.md 364).
+                SearchEngines.makeDefault(activity, it)
                 SearchEngines.use(it)
                 box.refreshHint()
                 onEngineChanged?.invoke()
