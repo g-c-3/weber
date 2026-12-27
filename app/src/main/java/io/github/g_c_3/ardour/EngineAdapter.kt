@@ -1262,9 +1262,19 @@ object EngineAdapter {
                 } catch (e: Exception) {
                     return false
                 }
+                val many = fileChooserParams.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+                if (many) picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 val started = listener.onChooseFile(picker) { code, data ->
-                    val chosen = WebChromeClient.FileChooserParams.parseResult(code, data)?.filter { it.scheme == "content" }
-                    filePathCallback.onReceiveValue(chosen?.takeIf { it.isNotEmpty() }?.toTypedArray())
+                    // Several files come back as clip data, which the engine's own parser does not read (DECISIONS.md 365).
+                    val clip = if (many && code == android.app.Activity.RESULT_OK) data?.clipData else null
+                    val picked = if (clip != null) {
+                        (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                    } else {
+                        WebChromeClient.FileChooserParams.parseResult(code, data)?.toList().orEmpty()
+                    }
+                    val chosen = picked.filter { it.scheme == "content" }
+                    Trace.log("UPLOAD", "chosen=${chosen.size} clip=${clip?.itemCount ?: 0}")
+                    filePathCallback.onReceiveValue(chosen.takeIf { it.isNotEmpty() }?.toTypedArray())
                 }
                 Trace.log("UPLOAD", "chooser started=$started mode=${fileChooserParams.mode}")
                 return started
