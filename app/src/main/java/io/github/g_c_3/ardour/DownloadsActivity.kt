@@ -842,14 +842,15 @@ private class Badge(context: Context, name: String, private val faded: Boolean) 
         canvas.scale(progress, progress, w / 2f, height / 2f)
         fill.style = Paint.Style.FILL
         fill.color = Ui.EMBER
-        canvas.drawCircle(w / 2f, height / 2f, w / 2f, fill)
+        // The disc is smaller than the tile, so the tick sits lightly in the row.
+        canvas.drawCircle(w / 2f, height / 2f, w * 0.3f, fill)
         fill.color = Ui.ON_ACCENT
         fill.style = Paint.Style.STROKE
-        fill.strokeWidth = Ui.dp(context, 2.2f)
+        fill.strokeWidth = Ui.dp(context, 2f)
         fill.strokeCap = Paint.Cap.ROUND
         fill.strokeJoin = Paint.Join.ROUND
         path.reset()
-        path.moveTo(w * 0.3f, w * 0.52f); path.lineTo(w * 0.44f, w * 0.66f); path.lineTo(w * 0.7f, w * 0.36f)
+        path.moveTo(w * 0.38f, w * 0.51f); path.lineTo(w * 0.46f, w * 0.59f); path.lineTo(w * 0.62f, w * 0.42f)
         canvas.drawPath(path, fill)
         canvas.restore()
     }
