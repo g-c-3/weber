@@ -76,7 +76,7 @@ interface PageListener {
     fun onExternal(url: String): Boolean = false
 
     // A held text link (DECISIONS.md 356): true when a card was shown for it.
-    fun onLinkHold(url: String): Boolean = false
+    fun onHold(held: Held): Boolean = false
 
     // A tapped web link to another site: true when an app took it (DECISIONS.md 350).
     fun onWebLink(url: String): Boolean = false
@@ -1860,45 +1860,69 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         return Pair(agent, cookie)
     }
 
-    // A long press on a picture (DECISIONS.md 321): the hit test gives the picture's address (IMAGE_TYPE); for a picture inside a
-    // link the engine is asked for it (requestFocusNodeHref, answered later on the main thread). True only when the press is on a
-    // picture, so text selection and every other long press keep working.
+    // A long press on a link or a picture (DECISIONS.md 321, 374). The hit test says what was held; for a link the engine is
+    // asked for its words and, for a picture inside one, both addresses (requestFocusNodeHref: the keys url, title and src,
+    // answered later on the main thread). False leaves every other long press to the engine.
     private fun pictureHold(view: WebView, listener: PageListener, profileName: String): Boolean {
         if (!live(view)) return false
         val hit = try { view.hitTestResult } catch (e: Exception) { return false }
-        // A text link: the hit test gives its full address, which goes to Link check (DECISIONS.md 356). Other schemes keep
-        // the engine's own long press.
-        if (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE) {
-            val link = hit.extra ?: return false
-            if (!link.startsWith("http://") && !link.startsWith("https://")) return false
-            Trace.log("LINK", "held host=${Uri.parse(link).host}")
-            return listener.onLinkHold(link)
+        if (hit.type == WebView.HitTestResult.IMAGE_TYPE) return holdPicture(view, listener, profileName, null, "", hit.extra)
+        val textLink = hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE
+        if (!textLink && hit.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false
+        val held = if (textLink) webAddress(hit.extra) ?: return false else null
+        var done = false
+        fun answer(data: Bundle?) {
+            if (done || !live(view)) return
+            done = true
+            // The url key holds the link as written on the page, so a relative one is completed from the page's address.
+            val link = held ?: webAddress(absolute(view.url, data?.getString("url")))
+            val words = data?.getString("title").orEmpty().trim().replace(Regex("\\s+"), " ").take(200)
+            val src = if (textLink) null else data?.getString("src") ?: hit.extra
+            Trace.log("LINK", "held host=${link?.let { Uri.parse(it).host }} answered=${data != null} words=${words.isNotEmpty()} picture=${!textLink}")
+            if (textLink) listener.onHold(Held(link, words, null, saveLink(view, listener, profileName, link)))
+            else holdPicture(view, listener, profileName, link, words, src)
         }
-        if (hit.type == WebView.HitTestResult.IMAGE_TYPE) return offerPicture(view, listener, profileName, hit.extra)
-        if (hit.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false
         val reply = Handler(Looper.getMainLooper()) { msg ->
-            // The key names are from a secondary source, so the first build writes which keys came back.
-            Trace.log("PICTURE", "anchor keys=${msg.data.keySet().joinToString(",")} src=${msg.data.getString("src") != null}")
-            offerPicture(view, listener, profileName, msg.data.getString("src"))
+            answer(msg.data)
             true
         }
         view.requestFocusNodeHref(reply.obtainMessage())
+        // Without an answer the sheet still comes, with what the hit test gave.
+        reply.postDelayed({ answer(null) }, 500L)
         return true
     }
 
-    // Hands a picture's address to the save card as a download offer; the card, the switch and the saving are those of 302 to 304.
-    private fun offerPicture(view: WebView, listener: PageListener, profileName: String, address: String?): Boolean {
+    private fun webAddress(address: String?): String? = address?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+
+    private fun absolute(page: String?, address: String?): String? =
+        if (address.isNullOrBlank()) null else try { java.net.URL(java.net.URL(page), address).toString() } catch (e: java.net.MalformedURLException) { address }
+
+    private fun saveLink(view: WebView, listener: PageListener, profileName: String, link: String?): (() -> Unit)? =
+        link?.let { target -> { offerFor(view, profileName, target, false) { offer -> listener.onDownload(offer) } } }
+
+    // A web picture gets the sheet. A page-made or inline one goes straight to the save card, as before, because a page may
+    // drop its address moments later.
+    private fun holdPicture(view: WebView, listener: PageListener, profileName: String, link: String?, words: String, address: String?): Boolean {
+        val save = saveLink(view, listener, profileName, link)
         if (address.isNullOrBlank()) {
             Trace.log("PICTURE", "no address")
-            return false
+            if (link != null) listener.onHold(Held(link, words, null, save))
+            return link != null
         }
-        val offer = Downloads.Offer(address, view.settings.userAgentString, try { URLUtil.guessFileName(address, null, null) } catch (e: Exception) { null }, null, -1L, cookieFor(profileName, address), true)
-        Trace.log("PICTURE", "offered scheme=${offer.scheme} host=${offer.host}")
-        // With Save files on, the server is asked for the picture's type and size first (DECISIONS.md 322), so the card shows a real
-        // name; with it off nothing is asked and the card only says so.
-        if (!Prefs.get(view.context, Prefs.DOWNLOADS, true)) listener.onDownload(offer)
-        else Downloads.probe(offer) { if (live(view)) listener.onDownload(it) }
+        offerFor(view, profileName, address, true) { offer ->
+            if (offer.scheme != "https" && offer.scheme != "http") listener.onDownload(offer)
+            else listener.onHold(Held(link, words, offer, save))
+        }
         return true
+    }
+
+    // An address as a download offer. With Save files on, the server is first asked for its type and size (DECISIONS.md 322), so
+    // the card shows a real name; with it off nothing is asked.
+    private fun offerFor(view: WebView, profileName: String, address: String, image: Boolean, then: (Downloads.Offer) -> Unit) {
+        val offer = Downloads.Offer(address, view.settings.userAgentString, try { URLUtil.guessFileName(address, null, null) } catch (e: Exception) { null }, null, -1L, cookieFor(profileName, address), image)
+        Trace.log("PICTURE", "offered scheme=${offer.scheme} host=${offer.host} image=$image")
+        if (!Prefs.get(view.context, Prefs.DOWNLOADS, true)) then(offer)
+        else Downloads.probe(offer) { if (live(view)) then(it) }
     }
 
     fun blobHold(url: String) {

@@ -272,9 +272,9 @@ class MainActivity : Activity() {
 
         override fun onTabLimit() = showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
 
-        override fun onLinkHold(url: String): Boolean {
+        override fun onHold(held: Held): Boolean {
             if (sheet.showing || linkCard.showing) return true
-            checkLink(url)
+            showHeld(held) { onDownload(it) }
             return true
         }
 
@@ -1652,37 +1652,86 @@ class MainActivity : Activity() {
     private val cropScreen by lazy { CropScreen(this) }
     private val linkCard by lazy { LinkCard(this) }
 
-    // Link check (DECISIONS.md 356): the card shows and uses the address without the listed tracking parameters, when "clean
-    // links" is on. A new tab from it is of the same kind as this one.
-    private fun checkLink(url: String) {
-        val cleaned = if (Prefs.get(this, Prefs.CLEAN_LINKS, true)) LinkParams.clean(this, url) else null
-        val target = cleaned?.url ?: url
+    // The long-press sheet (DECISIONS.md 374): the link is shown and used without the listed tracking parameters, when "clean
+    // links" is on (250). Every tab it opens stays at least as private as this one; a picture's Save opens the save card.
+    private fun showHeld(held: Held, save: (Downloads.Offer) -> Unit) {
+        val cleaned = held.link?.let { if (Prefs.get(this, Prefs.CLEAN_LINKS, true)) LinkParams.clean(this, it) else null }
+        val target = cleaned?.url ?: held.link
+        val from = EngineAdapter.activeTab()
+        val shield = from?.shield == true
+        val stealth = from?.stealth == true
         linkCard.show(
-            target,
-            cleaned?.removed ?: 0,
-            onCopy = {
-                getSystemService(android.content.ClipboardManager::class.java)
-                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Link", target))
-                showNotice("Link copied")
-            },
-            onNewTab = {
-                val from = EngineAdapter.activeTab()
-                if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
-                    showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
-                } else {
-                    openNewTabBare(from?.shield == true, from?.stealth == true)
-                    goTo(target)
-                }
-            },
-            onOpen = {
-                // As a tapped link would (350): another site's app may take it, never from a Shield or Stealth tab.
-                val here = EngineAdapter.currentUrl()?.let { android.net.Uri.parse(it).host?.lowercase() }
-                val there = android.net.Uri.parse(target).host?.lowercase()
-                val toApp = EngineAdapter.activeTab()?.shield != true && here != null && there != null &&
-                    Blocker.site(here) != Blocker.site(there) &&
-                    Prefs.getString(this, Prefs.APP_LINKS, Prefs.APPS_ALWAYS) == Prefs.APPS_ALWAYS &&
-                    ExternalLinks.openClaimed(this, target)
-                if (!toApp) goTo(target)
+            held,
+            LinkCard.Actions(
+                link = target,
+                removed = cleaned?.removed ?: 0,
+                saved = target != null && Bookmarks.has(this, target),
+                stealthTab = stealth,
+                open = { target?.let { openHeld(it) } },
+                newTab = { openIn(it, shield, stealth) },
+                behind = { target?.let { openBehind(it) } },
+                shield = { target?.let { openIn(it, true, false) } },
+                stealth = { target?.let { openIn(it, true, true) } },
+                copy = { text, said -> copyText(text, said) },
+                share = { target?.let { shareText(it) } },
+                bookmark = { target?.let { bookmarkHeld(it, held.linkText) } },
+                savePicture = { held.picture?.let(save) },
+            ),
+        )
+    }
+
+    // As a tapped link would (350): another site's app may take it, never from a Shield or Stealth tab.
+    private fun openHeld(target: String) {
+        val here = EngineAdapter.currentUrl()?.let { android.net.Uri.parse(it).host?.lowercase() }
+        val there = android.net.Uri.parse(target).host?.lowercase()
+        val toApp = EngineAdapter.activeTab()?.shield != true && here != null && there != null &&
+            Blocker.site(here) != Blocker.site(there) &&
+            Prefs.getString(this, Prefs.APP_LINKS, Prefs.APPS_ALWAYS) == Prefs.APPS_ALWAYS &&
+            ExternalLinks.openClaimed(this, target)
+        if (!toApp) goTo(target)
+    }
+
+    private fun tabsFull(): Boolean {
+        val full = EngineAdapter.tabs.size >= EngineAdapter.maxTabs
+        if (full) showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
+        return full
+    }
+
+    private fun openIn(target: String, shield: Boolean, stealth: Boolean) {
+        if (tabsFull()) return
+        openNewTabBare(shield, stealth)
+        goTo(target)
+    }
+
+    // A tab behind this one, of the same kind: it has its address and no page view, so it loads when it is first opened.
+    private fun openBehind(target: String) {
+        if (tabsFull()) return
+        val from = EngineAdapter.activeTab()
+        val tab = EngineAdapter.tabs[EngineAdapter.newTab()]
+        tab.url = target
+        tab.blank = false
+        tab.shield = from?.shield == true
+        tab.stealth = from?.stealth == true
+        Trace.log("LINK", "opened behind shield=${tab.shield} stealth=${tab.stealth}")
+        refreshTabCount()
+        showNotice("Opened in the background")
+    }
+
+    // A link kept without opening it: nothing is fetched for it here (its icon is looked for when it is first opened, 360).
+    private fun bookmarkHeld(target: String, words: String) {
+        if (Bookmarks.has(this, target)) {
+            showNotice(if (Bookmarks.remove(this, target)) "Removed from bookmarks" else "Could not remove it")
+            return
+        }
+        val tab = EngineAdapter.activeTab()
+        val hidden = tab?.shield == true || tab?.stealth == true
+        val done = Bookmarks.add(this, target, words.ifEmpty { android.net.Uri.parse(target).host.orEmpty() })
+        if (done && hidden) BookmarkIcons.keep(this, target, null, null, false)
+        showNotice(
+            when {
+                !done -> "Could not save the bookmark"
+                hidden -> "Saved. The bookmark stays after this tab closes."
+                else -> "Bookmarked"
             },
         )
     }
