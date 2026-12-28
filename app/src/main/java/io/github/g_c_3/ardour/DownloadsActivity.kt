@@ -467,7 +467,7 @@ class DownloadsActivity : Activity() {
         }
         sheet.show(
             title = "Delete ${items.size} ${if (items.size == 1) "entry" else "entries"}?",
-            body = "Saved files are deleted from Downloads and running downloads are cancelled. Entries already moved or failed are only removed.",
+            body = "Saved files are deleted from the phone and running downloads are cancelled. Entries already moved or failed are only removed.",
             confirm = "Delete",
             dangerConfirm = true,
             onDismiss = { settleRows() },
@@ -599,7 +599,7 @@ class DownloadsActivity : Activity() {
             if (item.total > 0L) "Paused · ${Downloads.sizeText(item.bytes)} of ${Downloads.sizeText(item.total)}" else "Paused · ${Downloads.sizeText(item.bytes)}",
             item.note,
         ).joinToString(" · ")
-        Downloads.State.MOVED -> listOfNotNull("Moved from Downloads", item.host.ifEmpty { null }, ago(item.whenMs)).joinToString(" · ")
+        Downloads.State.MOVED -> listOfNotNull(item.note, item.host.ifEmpty { null }, ago(item.whenMs)).joinToString(" · ")
         else -> item.note ?: ""
     }
 

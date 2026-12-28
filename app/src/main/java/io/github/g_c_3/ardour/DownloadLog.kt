@@ -10,7 +10,9 @@ import java.io.File
 // and offer the download again. Shield and Stealth saves are never recorded (only a hidden mark can name them, by number).
 object DownloadLog {
     // `key` is "s" plus the system downloader's id, or "m" plus the media store id of a file Ardour wrote itself.
-    class Rec(val key: String, val name: String, val size: Long, val mime: String?, val url: String?, val whenMs: Long, val finished: Boolean)
+    class Rec(val key: String, val name: String, val size: Long, val mime: String?, val url: String?, val whenMs: Long, val finished: Boolean,
+        // The document of a file saved to another folder (DECISIONS.md 372); its `key` is "f" plus a number of Ardour's own.
+        val doc: String? = null)
 
     private const val FILE = "downloads.json"
     private const val MAX = 500
@@ -28,7 +30,7 @@ object DownloadLog {
                 val a = root.optJSONArray("recs") ?: JSONArray()
                 for (i in 0 until a.length()) {
                     val o = a.getJSONObject(i)
-                    list.add(Rec(o.getString("k"), o.getString("n"), o.optLong("s", -1L), o.optString("m").ifEmpty { null }, o.optString("u").ifEmpty { null }, o.optLong("t"), o.optBoolean("f")))
+                    list.add(Rec(o.getString("k"), o.getString("n"), o.optLong("s", -1L), o.optString("m").ifEmpty { null }, o.optString("u").ifEmpty { null }, o.optLong("t"), o.optBoolean("f"), o.optString("d").ifEmpty { null }))
                 }
                 val h = root.optJSONArray("hidden") ?: JSONArray()
                 for (i in 0 until h.length()) hidden.add(h.getString(i))
@@ -46,7 +48,7 @@ object DownloadLog {
         try {
             val a = JSONArray()
             for (r in recs ?: return) {
-                a.put(JSONObject().put("k", r.key).put("n", r.name).put("s", r.size).put("m", r.mime ?: "").put("u", r.url ?: "").put("t", r.whenMs).put("f", r.finished))
+                a.put(JSONObject().put("k", r.key).put("n", r.name).put("s", r.size).put("m", r.mime ?: "").put("u", r.url ?: "").put("t", r.whenMs).put("f", r.finished).put("d", r.doc ?: ""))
             }
             val text = JSONObject().put("recs", a).put("hidden", JSONArray(hidden.toList())).toString()
             val target = File(context.filesDir, FILE)

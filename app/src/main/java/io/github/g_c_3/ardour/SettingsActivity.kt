@@ -409,7 +409,7 @@ class SettingsActivity : Activity() {
             }
         }
         addView(
-            PickerRow.titleLine(ctx, "Clear download list", "Forgets which files Ardour saved and which rows you hid in Downloads. The files themselves stay.", ::showInfo),
+            PickerRow.titleLine(ctx, "Clear download list", "Forgets which files Ardour saved and which rows you hid in Downloads. The files themselves stay; those saved to another folder leave the list.", ::showInfo),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))

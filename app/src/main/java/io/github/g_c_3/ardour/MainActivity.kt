@@ -333,17 +333,21 @@ class MainActivity : Activity() {
             val tab = EngineAdapter.activeTab()
             val isPrivate = tab?.shield == true || tab?.stealth == true
             val offer = if (isPrivate) given.asPrivate() else given
-            val card = SaveCard(this@MainActivity, offer, isPrivate)
+            val card = SaveCard(this@MainActivity, offer, isPrivate) { pickSaveFolder() }
+            saveCard = card
             sheet.show(
                 title = "",
                 body = "",
                 confirm = "Save",
                 strongConfirm = true,
                 content = card.view,
+                onDismiss = { saveCard = null },
                 onConfirm = {
                     askNotifications()
                     val chosen = offer.named(card.name, null)
-                    Trace.log("DOWNLOAD", "card numbered=${card.name != offer.name}")
+                    chosen.folder = card.folder
+                    card.remember()
+                    Trace.log("DOWNLOAD", "card numbered=${card.name != offer.name} folder=${card.folder != null}")
                     val started = when (chosen.scheme) {
                         "blob" -> Downloads.startBlob(this@MainActivity, chosen)?.let { EngineAdapter.blobSend(it, chosen.url); true } ?: false
                         "data" -> Downloads.saveData(this@MainActivity, chosen)
@@ -556,6 +560,10 @@ class MainActivity : Activity() {
         }
         if (requestCode == REQUEST_PIN_PICTURE) {
             data?.data?.takeIf { resultCode == RESULT_OK }?.let { readPinPicture(it) }
+        }
+        if (requestCode == REQUEST_SAVE_FOLDER) {
+            val tree = data?.data
+            if (resultCode == RESULT_OK && tree != null && SaveFolder.keep(this, tree)) saveCard?.setFolder(tree)
         }
         if (requestCode == REQUEST_FILE) {
             val done = pendingFile
@@ -2063,6 +2071,16 @@ class MainActivity : Activity() {
     }
 
     private val sheet = ConfirmSheet(this) { refreshBack() }
+    private var saveCard: SaveCard? = null // the save card on screen, for the folder picker's answer
+
+    private fun pickSaveFolder() {
+        try {
+            startActivityForResult(SaveFolder.pickIntent(), REQUEST_SAVE_FOLDER)
+        } catch (e: Exception) {
+            Trace.log("DOWNLOAD", "folder picker failed ${e.javaClass.simpleName}")
+            showNotice("This phone offers no folder picker")
+        }
+    }
     private var askRestore = false
     private var askOpen = false
 
@@ -2970,6 +2988,7 @@ class MainActivity : Activity() {
         private const val REQUEST_BOOKMARKS = 43
         private const val REQUEST_HISTORY = 45
         private const val REQUEST_PIN_PICTURE = 47
+        private const val REQUEST_SAVE_FOLDER = 49
         private const val CROP_SOURCE = 1440 // the longest side an uploaded picture is read at, about
         private const val PIN_SHORTCUT = 0
         private const val PIN_APP = 1

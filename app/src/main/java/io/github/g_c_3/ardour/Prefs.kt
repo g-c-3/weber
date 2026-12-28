@@ -61,6 +61,7 @@ object Prefs {
     const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val DOWNLOADS = "downloads" // a page's file offer is saved after a tap on Save; on by default (DECISIONS.md 302)
     const val KEEP_WORKING = "keep_working" // the on/off switch of 4.5.7, read once as the default of the choice below
+    const val SAVE_FOLDER = "save_folder" // the folder "Always save here" keeps, as the picker gave it; empty for Downloads (372)
     const val KEEP_FOR = "keep_working_for" // minutes Ardour keeps working when minimised: "5" (default), "10", "15", "30" or "0" off (370)
     const val ICON_DARK = "icon_dark"
     const val TAB_MAX = "tab_max" // the most tabs open at once, 1 to 26 (DECISIONS.md 181)

@@ -39,6 +39,7 @@ object Transfers {
         @Volatile var want = RUN
         @Volatile var conn: HttpURLConnection? = null
         @Volatile var done = false
+        @Volatile var folder: Uri? = null // where the finished file is moved to, or null for Downloads (DECISIONS.md 372)
     }
 
     private const val RUN = 0
@@ -71,6 +72,7 @@ object Transfers {
         ready(app)
         val t = T(++nextId, o.url, o.name, o.mime?.takeIf { it.isNotBlank() }, o.agent, o.priv)
         t.cookie = o.cookie
+        t.folder = o.folder
         if (o.length > 0L) t.total = o.length
         all[t.id] = t
         Trace.log("DOWNLOAD", "transfer start priv=${o.priv} cookie=${!o.cookie.isNullOrBlank()}")
@@ -329,15 +331,14 @@ object Transfers {
             fail(app, t, "the file could not be finished")
             return
         }
-        val name = Downloads.storedName(app, uri, t.name)
-        t.done = true
         if (t.priv) orphan(app, t.mediaId, false)
-        else DownloadLog.put(app, DownloadLog.Rec("m${t.mediaId}", name, t.bytes, t.mime, t.url, System.currentTimeMillis(), true))
+        val (name, said) = Downloads.place(app, uri, t.name, t.bytes, t.mime, t.url, t.priv, t.folder)
+        t.done = true
         synchronized(this) { all.remove(t.id) }
         persist(app)
         Trace.log("DOWNLOAD", "transfer done bytes=${t.bytes}")
         DownloadService.finished(app, name, t.priv, true)
-        tell("Saved $name to Downloads")
+        tell(said)
     }
 
     private fun fail(app: Context, t: T, why: String) {
@@ -407,6 +408,7 @@ object Transfers {
                 if (size <= 0L) continue
                 val t = T(o.getLong("i"), o.getString("u"), o.getString("n"), o.optString("t").ifEmpty { null }, null, false)
                 t.mediaId = media
+                t.folder = o.optString("d").ifEmpty { null }?.let { Uri.parse(it) }
                 t.bytes = size
                 t.total = o.optLong("s", -1L)
                 t.validator = o.optString("v").ifEmpty { null }
@@ -429,7 +431,7 @@ object Transfers {
             val a = JSONArray()
             for (t in all.values) {
                 if (t.priv || t.done || t.phase == Phase.FAILED || !t.canPause || t.mediaId < 0L || t.bytes <= 0L) continue
-                a.put(JSONObject().put("i", t.id).put("u", t.url).put("n", t.name).put("t", t.mime ?: "").put("s", t.total).put("v", t.validator ?: "").put("m", t.mediaId))
+                a.put(JSONObject().put("i", t.id).put("u", t.url).put("n", t.name).put("t", t.mime ?: "").put("s", t.total).put("v", t.validator ?: "").put("m", t.mediaId).put("d", t.folder?.toString() ?: ""))
             }
             val target = File(app.filesDir, FILE)
             if (a.length() == 0) {

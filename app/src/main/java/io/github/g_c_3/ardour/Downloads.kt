@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import org.json.JSONObject
@@ -42,6 +43,9 @@ object Downloads {
         val host: String get() = try { Uri.parse(if (scheme == "blob") url.removePrefix("blob:") else url).host.orEmpty() } catch (e: Exception) { "" }
         val name: String get() = fileName(this)
 
+        // The folder chosen on the save card, or null for Downloads (DECISIONS.md 372); set on the offer that is saved.
+        var folder: Uri? = null
+
         // The same offer with the name and type the page told (a blob carries neither through the engine).
         fun named(newName: String?, newMime: String?): Offer = Offer(url, agent, newName ?: suggested, newMime ?: mime, length, cookie, image, priv)
 
@@ -49,12 +53,13 @@ object Downloads {
         fun asPrivate(): Offer = Offer(url, agent, suggested, mime, length, cookie, image, true)
     }
 
-    private class Sink(val uri: Uri, val out: OutputStream, val name: String, var bytes: Long = 0L, var next: Int = 0, var priv: Boolean = false)
+    private class Sink(val uri: Uri, val out: OutputStream, val name: String, var bytes: Long = 0L, var next: Int = 0, var priv: Boolean = false, var folder: Uri? = null)
 
     private val lock = Any()
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val probeIo = Executors.newSingleThreadExecutor()
+    private val mover = Executors.newSingleThreadExecutor()
     private var sink: Sink? = null
     private var token: String? = null
     private var expectHost: String? = null
@@ -91,10 +96,11 @@ object Downloads {
         val transfer: Boolean = false,
         val canPause: Boolean = false,
         val priv: Boolean = false,
+        val doc: String? = null, // a file saved to another folder (DECISIONS.md 372)
     ) {
-        val key: String get() = (if (transfer) "t" else if (system) "s" else "m") + id
+        val key: String get() = (if (doc != null) "f" else if (transfer) "t" else if (system) "s" else "m") + id
 
-        fun from(source: String) = Item(system, id, name, state, bytes, total, source, whenMs, mime, url, note, again, transfer, canPause, priv)
+        fun from(source: String) = Item(system, id, name, state, bytes, total, source, whenMs, mime, url, note, again, transfer, canPause, priv, doc)
 
         // Not finished: running, waiting for the system or paused.
         val live: Boolean get() = state == State.RUNNING || state == State.WAITING || state == State.PAUSED
@@ -196,6 +202,17 @@ object Downloads {
             }
             merged.add(item)
         }
+        // Files saved to another folder are in no system list: the private list is where they are known from (372).
+        for (rec in recs) {
+            val doc = rec.doc ?: continue
+            val item = Item(false, rec.key.substring(1).toLongOrNull() ?: continue, rec.name, State.DONE, rec.size, rec.size, sourceOf(rec.url), rec.whenMs, rec.mime, rec.url, null, doc = doc)
+            live.add(rec.key)
+            if (exists(context, item)) merged.add(item)
+            else {
+                merged.add(movedItem(rec.key, rec.name, rec.size, item.host, rec.whenMs, rec.mime, rec))
+                moved++
+            }
+        }
         for (rec in recs) {
             if (rec.finished && rec.key !in live) {
                 merged.add(movedItem(rec.key, rec.name, rec.size, sourceOf(rec.url), rec.whenMs, rec.mime, rec))
@@ -214,8 +231,8 @@ object Downloads {
 
     private fun movedItem(key: String, name: String, size: Long, host: String, whenMs: Long, mime: String?, rec: DownloadLog.Rec?): Item {
         val url = rec?.url
-        return Item(key.startsWith("s"), key.substring(1).toLongOrNull() ?: -1L, name, State.MOVED, size, size, host, whenMs, mime, url, "Moved from Downloads",
-            url != null && url.startsWith("https:"))
+        return Item(key.startsWith("s"), key.substring(1).toLongOrNull() ?: -1L, name, State.MOVED, size, size, host, whenMs, mime, url,
+            if (rec?.doc != null) "Moved or deleted" else "Moved from Downloads", url != null && url.startsWith("https:"), doc = rec?.doc)
     }
 
     // False only when the system says the file is not there; when it cannot say, the file counts as there.
@@ -250,7 +267,8 @@ object Downloads {
     }
 
     private fun uriOf(context: Context, item: Item): Uri? = try {
-        if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).getUriForDownloadedFile(item.id)
+        if (item.doc != null) Uri.parse(item.doc)
+        else if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).getUriForDownloadedFile(item.id)
         else ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, item.id)
     } catch (e: Exception) {
         null
@@ -313,7 +331,9 @@ object Downloads {
 
     private fun removeFile(context: Context, item: Item): Boolean = try {
         val moved = item.state == State.MOVED
-        val done = if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(item.id) > 0
+        val done = if (moved && item.doc != null) false
+        else if (item.doc != null) DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(item.doc))
+        else if (item.system) (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(item.id) > 0
         else if (moved) false
         else context.contentResolver.delete(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, item.id), null, null) > 0
         Trace.log("DOWNLOAD", "removed system=${item.system} moved=$moved done=$done")
@@ -443,14 +463,14 @@ object Downloads {
     // (DECISIONS.md 371). Asking whether a path exists needs no permission; whether it answers for another app's file is read from
     // published research, not tried. A download still running is counted too.
     @Suppress("DEPRECATION")
-    fun freeName(context: Context, name: String): String {
+    fun freeName(context: Context, name: String, inFolder: Set<String>? = null): String {
         val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val running = try {
             Transfers.snapshot(context).filter { it.phase != Transfers.Phase.FAILED }.mapTo(HashSet()) { it.name }
         } catch (e: Exception) {
             HashSet<String>()
         }
-        fun taken(candidate: String) = candidate in running || File(folder, candidate).exists()
+        fun taken(candidate: String) = candidate in running || (inFolder?.contains(candidate) ?: File(folder, candidate).exists())
         if (!taken(name)) return name
         val dot = name.lastIndexOf('.')
         val stem = if (dot > 0) name.substring(0, dot) else name
@@ -460,6 +480,24 @@ object Downloads {
             if (!taken(candidate)) return candidate
         }
         return name
+    }
+
+    // Where a finished file ends up, and its line in the private list: in the chosen folder, or else where it is, in Downloads.
+    // Gives the words for the notice. Runs off the main thread (DECISIONS.md 372).
+    fun place(context: Context, media: Uri, asked: String, size: Long, mime: String?, url: String?, priv: Boolean, folder: Uri?): Pair<String, String> {
+        val name = storedName(context, media, asked)
+        if (folder != null) {
+            val placed = SaveFolder.move(context, media, name, storeType(name, mime), folder)
+            if (placed != null) {
+                val now = System.currentTimeMillis()
+                if (!priv) DownloadLog.put(context, DownloadLog.Rec("f$now", placed.name, size, mime, url, now, true, placed.doc.toString()))
+                return placed.name to "Saved ${placed.name} to ${SaveFolder.label(context, folder) ?: "your folder"}"
+            }
+        }
+        if (!priv) {
+            try { DownloadLog.put(context, DownloadLog.Rec("m" + ContentUris.parseId(media), name, size, mime, url, System.currentTimeMillis(), true)) } catch (e: Exception) { Trace.log("DOWNLOAD", "log failed ${e.javaClass.simpleName}") }
+        }
+        return name to if (folder == null) "Saved $name to Downloads" else "Saved $name to Downloads: your folder could not be written"
     }
 
     // The name the media store really gave a finished file; `asked` when it cannot say.
@@ -507,6 +545,7 @@ object Downloads {
         closeAndDelete(context)
         val s = open(context, o.name, mimeOf(o)) ?: return@synchronized null
         s.priv = o.priv
+        s.folder = o.folder
         val t = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         sink = s
         token = t
@@ -569,6 +608,7 @@ object Downloads {
                     return@execute
                 }
                 s.priv = o.priv
+                s.folder = o.folder
                 sink = s
                 try {
                     val bytes = if (base64) Base64.decode(payload, Base64.DEFAULT) else Uri.decode(payload).toByteArray()
@@ -613,15 +653,15 @@ object Downloads {
         s.out.close()
         val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
         context.contentResolver.update(s.uri, values, null, null)
-        val name = storedName(context, s.uri, s.name)
         sink = null
         token = null
         expectHost = null
         Trace.log("DOWNLOAD", "done bytes=${s.bytes}")
-        if (!s.priv) {
-            try { DownloadLog.put(context, DownloadLog.Rec("m" + ContentUris.parseId(s.uri), name, s.bytes, null, null, System.currentTimeMillis(), true)) } catch (e: Exception) { Trace.log("DOWNLOAD", "log failed ${e.javaClass.simpleName}") }
+        // Off the writing thread's lock: a move to another folder copies the whole file.
+        mover.execute {
+            val said = place(context, s.uri, s.name, s.bytes, null, null, s.priv, s.folder).second
+            main.post { onResult?.invoke(said) }
         }
-        main.post { onResult?.invoke("Saved $name to Downloads") }
     }
 
     private fun fail(context: Context, why: String) {
