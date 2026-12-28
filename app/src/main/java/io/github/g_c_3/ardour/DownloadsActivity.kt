@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import android.transition.Fade
 import android.transition.TransitionManager
 import android.transition.TransitionSet
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -37,11 +39,17 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import kotlin.math.abs
 import kotlin.math.cos
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.sin
 
 // The files Ardour has saved (DECISIONS.md 323), opened from the menu. Everything is read from the system when the screen opens and
-// again every second while a download runs; Ardour keeps no list of its own. Tap a finished file to open it; the icons share, cancel,
-// retry or delete. A long press selects; sliding on from it, or down the file tiles, selects or deselects more (354).
+// again every second while a download runs; Ardour keeps no list of its own. A card shows what takes the room, by type, and filters
+// by it; files are grouped by day, searched and sorted (DECISIONS.md 380). Tap a finished file to open it; a row's icons cancel,
+// retry or delete. A long press selects, with Share, Hide and Delete at the bottom; sliding on from it, or down the file tiles,
+// selects or deselects more (354).
 class DownloadsActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val sheet = ConfirmSheet(this) {}
@@ -51,16 +59,24 @@ class DownloadsActivity : Activity() {
     private lateinit var selectCount: TextView
     private lateinit var undoBar: UndoBar
     private var pendingDelete: List<Downloads.Item> = emptyList() // off the list, not yet deleted (DECISIONS.md 358)
-    private var current: List<Downloads.Item> = emptyList()
+    private var current: List<Downloads.Item> = emptyList() // the rows shown, in their order
+    private var all: List<Downloads.Item> = emptyList()
+    private var kind: FileKind? = null // the type the list is narrowed to
+    private var order = Sort.NEWEST
+    private var sortOpen = false
+    private var query = ""
+    private lateinit var searchField: SearchField
+    private lateinit var column: LinearLayout
+    private lateinit var actionBar: LinearLayout
     private val selected = LinkedHashSet<String>()
     private var selecting = false
     private val rows = LinkedHashMap<String, RowRef>() // the rows on screen, in order
     private var headerSelecting = false
     private lateinit var scroll: DragScroll
     private lateinit var selectAllButton: GlyphButton
-    private lateinit var deleteButton: GlyphButton
-    private lateinit var hideButton: GlyphButton
-    private lateinit var shareButton: GlyphButton
+    private lateinit var deleteButton: ActionButton
+    private lateinit var hideButton: ActionButton
+    private lateinit var shareButton: ActionButton
     private var dragBase: Set<String> = emptySet()
     private var dragAnchor = 0
     private var dragValue = true
@@ -86,11 +102,20 @@ class DownloadsActivity : Activity() {
         window.setBackgroundDrawable(ColorDrawable(Ui.PAPER))
         val pad = Ui.dp(this, 20)
         holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val column = LinearLayout(this).apply {
+        kind = savedInstanceState?.getString("kind")?.let { saved -> FileKind.values().firstOrNull { it.name == saved } }
+        order = Sort.values().firstOrNull { it.name == savedInstanceState?.getString("order") } ?: Sort.NEWEST
+        column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad * 2)
         }
-        pageHeader = PageHeader(this, "Downloads") { finish() }
+        val header = PageHeader(this, "Downloads") { finish() }
+        searchField = SearchField(this, { words ->
+            query = words
+            shown = null
+            refresh()
+        }, { header.foldTitle(it) }, {}, "Search files")
+        header.attach(searchField)
+        pageHeader = header
         selectCount = TextView(this).apply {
             textSize = 18f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -103,13 +128,7 @@ class DownloadsActivity : Activity() {
             addView(icon(Glyph.CLOSE, "Leave selection") { exitSelection() })
             addView(selectCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(this@DownloadsActivity, 8) })
             selectAllButton = icon(Glyph.SELECT_ALL, "Select all") { toggleAll() }
-            deleteButton = icon(Glyph.TRASH, "Delete selected") { askRemoveSelected() }
-            hideButton = icon(Glyph.HIDE, "Hide selected") { hideSelected() }
-            shareButton = icon(Glyph.SHARE, "Share selected") { shareSelected() }
             addView(selectAllButton)
-            addView(deleteButton)
-            addView(hideButton)
-            addView(shareButton)
         }
         val headers = FrameLayout(this).apply {
             addView(pageHeader, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -129,6 +148,23 @@ class DownloadsActivity : Activity() {
             }
         }
         undoBar = UndoBar(this) { undo() }
+        // The actions on a selection, named, at the bottom where the thumb is.
+        shareButton = ActionButton(this, Glyph.SHARE, "Share", Ui.EMBER) { shareSelected() }
+        hideButton = ActionButton(this, Glyph.HIDE, "Hide", HIDE_BLUE) { hideSelected() }
+        deleteButton = ActionButton(this, Glyph.TRASH, "Delete", DELETE_RED) { askRemoveSelected() }
+        actionBar = LinearLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Ui.CARD)
+                cornerRadius = Ui.dp(this@DownloadsActivity, 28f)
+                setStroke(Ui.dp(this@DownloadsActivity, 1), Ui.LINE)
+            }
+            elevation = Ui.dp(this@DownloadsActivity, 12f)
+            isClickable = true
+            visibility = View.GONE
+            val edge = Ui.dp(this@DownloadsActivity, 8)
+            setPadding(edge, edge, edge, edge)
+            for (button in listOf(shareButton, hideButton, deleteButton)) addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
         scroll.selecting = { selecting }
         scroll.indexAt = { y, nearest -> rowAt(y, nearest) }
         scroll.onBegin = { index -> beginDrag(index, rows.keys.elementAt(index) !in selected) }
@@ -140,6 +176,14 @@ class DownloadsActivity : Activity() {
             addView(undoBar, FrameLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = Ui.dp(this@DownloadsActivity, 24)
             })
+            addView(actionBar, FrameLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = Ui.dp(this@DownloadsActivity, 16)
+            })
+            actionBar.setOnApplyWindowInsetsListener { v, insets ->
+                (v.layoutParams as FrameLayout.LayoutParams).bottomMargin = insets.systemWindowInsetBottom + Ui.dp(this@DownloadsActivity, 16)
+                v.requestLayout()
+                insets
+            }
         }
         setContentView(root)
         Ui.styleWindow(window)
@@ -150,6 +194,12 @@ class DownloadsActivity : Activity() {
         super.onResume()
         shown = null
         refresh()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("kind", kind?.name)
+        outState.putString("order", order.name)
     }
 
     override fun onPause() {
@@ -189,6 +239,10 @@ class DownloadsActivity : Activity() {
             exitSelection()
             return true
         }
+        if (searchField.isOpen) {
+            searchField.fold()
+            return true
+        }
         if (Build.VERSION.SDK_INT >= 33) finish()
         return Build.VERSION.SDK_INT >= 33
     }
@@ -210,26 +264,61 @@ class DownloadsActivity : Activity() {
     }
 
     private fun build(items: List<Downloads.Item>) {
-        current = items
-        selected.retainAll(items.map { it.key }.toSet())
-        if (items.isEmpty()) selecting = false
+        all = items
+        if (kind != null && items.none { FileKind.of(it.name) == kind }) kind = null
+        val words = query.trim()
+        val found = if (words.isEmpty()) items.filter { kind == null || FileKind.of(it.name) == kind }
+        else items.filter { it.name.contains(words, true) || it.host.contains(words, true) }
+        // Running and paused downloads stay on top; the rest follow the chosen order.
+        val running = found.filter { it.live }
+        val rest = found.filter { !it.live }.let { list ->
+            when (order) {
+                Sort.NEWEST -> list.sortedByDescending { it.whenMs }
+                Sort.OLDEST -> list.sortedBy { it.whenMs }
+                Sort.LARGEST -> list.sortedByDescending { size(it) }
+                Sort.NAME -> list.sortedBy { it.name.lowercase() }
+            }
+        }
+        current = running + rest
+        selected.retainAll(current.map { it.key }.toSet())
+        if (current.isEmpty()) selecting = false
         // Rows that come or go do so with a fade, and the rest slide into place (357).
-        if (holder.childCount > 0 && rows.keys != items.mapTo(LinkedHashSet()) { it.key }) {
+        if (holder.childCount > 0 && rows.keys != current.mapTo(LinkedHashSet()) { it.key }) {
             TransitionManager.beginDelayedTransition(holder, TransitionSet().addTransition(Fade()).addTransition(ChangeBounds()).setDuration(240L))
         }
         rows.clear()
         holder.removeAllViews()
         if (items.isEmpty()) {
-            holder.addView(Ui.body(this, "Nothing saved yet. A long press on a picture, or a file a page offers, saves here.").apply {
-                setPadding(Ui.dp(this@DownloadsActivity, 4), Ui.dp(this@DownloadsActivity, 24), Ui.dp(this@DownloadsActivity, 4), 0)
-            })
+            note("Nothing saved yet. A long press on a picture, or a file a page offers, saves here.")
             applySelection(false)
             return
         }
+        if (words.isEmpty()) holder.addView(summary())
+        if (current.isEmpty()) note("No file matches “$words”.")
+        if (running.isNotEmpty()) group("In progress", running)
+        if (order == Sort.NEWEST || order == Sort.OLDEST) {
+            for ((label, list) in rest.groupBy { day(it.whenMs) }) group(label, list)
+        } else if (rest.isNotEmpty()) {
+            group(if (order == Sort.LARGEST) "Largest first" else "By name", rest)
+        }
+        applySelection(false)
+    }
+
+    private fun note(words: String) {
+        holder.addView(Ui.body(this, words).apply {
+            setPadding(Ui.dp(this@DownloadsActivity, 4), Ui.dp(this@DownloadsActivity, 24), Ui.dp(this@DownloadsActivity, 4), 0)
+        })
+    }
+
+    private fun group(label: String, list: List<Downloads.Item>) {
+        holder.addView(text(label.uppercase(), 12f, Ui.MUTED, true).apply {
+            letterSpacing = 0.08f
+            setPadding(Ui.dp(this@DownloadsActivity, 8), Ui.dp(this@DownloadsActivity, 18), 0, Ui.dp(this@DownloadsActivity, 8))
+        })
         // The same small margin on all four sides, so a selected row's rounded fill sits evenly inside the card.
         val inset = Ui.dp(this, 6)
         val card = Ui.card(this).apply { setPadding(inset, inset, inset, inset) }
-        items.forEachIndexed { index, item ->
+        list.forEachIndexed { index, item ->
             if (index > 0) card.addView(Ui.divider(this).apply {
                 (layoutParams as LinearLayout.LayoutParams).apply {
                     marginStart = Ui.dp(this@DownloadsActivity, 8)
@@ -239,7 +328,152 @@ class DownloadsActivity : Activity() {
             card.addView(row(item))
         }
         holder.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        applySelection(false)
+    }
+
+    // The room the files take, a bar split by type, a chip for each type present and the sort order (DECISIONS.md 380).
+    private fun summary(): View {
+        val card = Ui.card(this).apply { setPadding(Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16)) }
+        val kinds = all.groupBy { FileKind.of(it.name) }.entries.sortedByDescending { entry -> entry.value.sumOf { size(it) } }
+        val picked = all.filter { kind == null || FileKind.of(it.name) == kind }
+        val count = picked.size
+        val named = kind?.let { if (count == 1) single(it) else single(it) + "s" } ?: if (count == 1) "file" else "files"
+        card.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val room = picked.sumOf { size(it) }
+            addView(text(if (room > 0L) Downloads.sizeText(room) else "0 KB", 26f, Ui.INK, true))
+            addView(text("in $count $named", 13f, Ui.MUTED, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = Ui.dp(this@DownloadsActivity, 8)
+            })
+            addView(pill(order.label + if (sortOpen) " ▴" else " ▾", sortOpen, Ui.INK, null) {
+                sortOpen = !sortOpen
+                redraw()
+            })
+        })
+        if (sortOpen) {
+            val sorts = Flow(this, Ui.dp(this, 8))
+            for (sort in Sort.values()) sorts.addView(pill(sort.label, sort == order, Ui.EMBER, null) {
+                order = sort
+                sortOpen = false
+                redraw()
+            })
+            card.addView(sorts, spaced(10))
+        }
+        val total = all.sumOf { size(it) }
+        if (total > 0L) {
+            val bar = LinearLayout(this)
+            for ((type, list) in kinds) {
+                val bytes = list.sumOf { size(it) }
+                if (bytes <= 0L) continue
+                val color = Ui.kindColor(type)
+                val part = View(this).apply {
+                    val fill = GradientDrawable().apply {
+                        setColor(if (kind == null || kind == type) color else (color and 0x00FFFFFF) or 0x40000000)
+                        cornerRadius = Ui.dp(context, 5f)
+                    }
+                    // Drawn slim, tapped on its full height.
+                    background = InsetDrawable(fill, Ui.dp(context, 1), Ui.dp(context, 7), Ui.dp(context, 1), Ui.dp(context, 7))
+                    contentDescription = plural(type)
+                    setOnClickListener { choose(type) }
+                }
+                // A small share keeps a width a finger can find.
+                bar.addView(part, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, maxOf(bytes.toFloat() / total, 0.06f)))
+            }
+            card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 26)).apply { topMargin = Ui.dp(this@DownloadsActivity, 4) })
+        }
+        val chips = Flow(this, Ui.dp(this, 8))
+        chips.addView(pill("All  ${all.size}", kind == null, Ui.INK, null) { choose(null) })
+        for ((type, list) in kinds) {
+            chips.addView(pill("${plural(type)}  ${list.size}", kind == type, Ui.kindColor(type), sample(type)) { choose(type) })
+        }
+        card.addView(chips, spaced(8))
+        return card
+    }
+
+    private fun choose(type: FileKind?) {
+        kind = if (kind == type) null else type
+        redraw()
+    }
+
+    private fun redraw() {
+        shown = null
+        refresh()
+    }
+
+    private fun pill(words: String, on: Boolean, color: Int, icon: String?, tap: () -> Unit) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = GradientDrawable().apply {
+            setColor(if (on) (color and 0x00FFFFFF) or 0x24000000 else 0)
+            cornerRadius = Ui.dp(context, 18f)
+            setStroke(Ui.dp(context, 1), if (on) color else Ui.LINE)
+        }
+        setPadding(Ui.dp(context, 12), Ui.dp(context, 7), Ui.dp(context, 12), Ui.dp(context, 7))
+        if (icon != null) addView(FileTile(context, icon), LinearLayout.LayoutParams(Ui.dp(context, 22), Ui.dp(context, 22)).apply { marginEnd = Ui.dp(context, 7) })
+        addView(text(words, 13f, Ui.INK, true))
+        isClickable = true
+        isFocusable = true
+        Ui.springPress(this)
+        setOnClickListener { tap() }
+    }
+
+    private fun text(words: String, size: Float, color: Int, strong: Boolean) = TextView(this).apply {
+        text = words
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, size))
+        setTextColor(color)
+        if (strong) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+
+    private fun spaced(top: Int) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        topMargin = Ui.dp(this@DownloadsActivity, top)
+    }
+
+    // Only finished files take room.
+    private fun size(item: Downloads.Item): Long =
+        if (item.state == Downloads.State.DONE) maxOf(item.total, item.bytes, 0L) else 0L
+
+    private fun plural(type: FileKind): String = when (type) {
+        FileKind.DOC -> "Documents"
+        FileKind.CODE -> "Code"
+        FileKind.PICTURE -> "Pictures"
+        FileKind.VIDEO -> "Videos"
+        FileKind.AUDIO -> "Audio"
+        FileKind.ARCHIVE -> "Archives"
+        FileKind.APP -> "Apps"
+        FileKind.OTHER -> "Other"
+    }
+
+    private fun single(type: FileKind): String = when (type) {
+        FileKind.DOC -> "document"
+        FileKind.CODE -> "code file"
+        FileKind.PICTURE -> "picture"
+        FileKind.VIDEO -> "video"
+        FileKind.AUDIO -> "audio file"
+        FileKind.ARCHIVE -> "archive"
+        FileKind.APP -> "app"
+        FileKind.OTHER -> "other file"
+    }
+
+    // A name whose tile stands for the whole type.
+    private fun sample(type: FileKind): String = when (type) {
+        FileKind.DOC -> "a.txt"
+        FileKind.CODE -> "a.xml"
+        FileKind.PICTURE -> "a.jpg"
+        FileKind.VIDEO -> "a.mp4"
+        FileKind.AUDIO -> "a.mp3"
+        FileKind.ARCHIVE -> "a.zip"
+        FileKind.APP -> "a.apk"
+        FileKind.OTHER -> "a"
+    }
+
+    private fun day(whenMs: Long): String {
+        val date = Calendar.getInstance().apply { timeInMillis = whenMs }
+        val mark = Calendar.getInstance()
+        fun same() = date.get(Calendar.YEAR) == mark.get(Calendar.YEAR) && date.get(Calendar.DAY_OF_YEAR) == mark.get(Calendar.DAY_OF_YEAR)
+        if (same()) return "Today"
+        mark.add(Calendar.DAY_OF_YEAR, -1)
+        if (same()) return "Yesterday"
+        mark.add(Calendar.DAY_OF_YEAR, 1)
+        val pattern = if (date.get(Calendar.YEAR) == mark.get(Calendar.YEAR)) "d MMMM" else "d MMMM yyyy"
+        return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(whenMs))
     }
 
     private fun swipeDelete(item: Downloads.Item) = askRemove(item)
@@ -378,6 +612,9 @@ class DownloadsActivity : Activity() {
     // Shows the selection on what is already drawn: header, buttons and rows, moving from one state to the other.
     private fun applySelection(animate: Boolean) {
         showHeader(selecting)
+        // Room under the list, so the last row can be scrolled clear of the action bar.
+        val pad = Ui.dp(this, 20)
+        column.setPadding(pad, pad, pad, if (selecting) pad * 2 + Ui.dp(this, 96) else pad * 2)
         selectCount.text = "${selected.size} selected"
         val chosen = current.filter { it.key in selected }
         selectAllButton.on = current.isNotEmpty() && chosen.size == current.size
@@ -435,6 +672,16 @@ class DownloadsActivity : Activity() {
         coming.animate().alpha(1f).translationY(0f).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator()).start()
         going.animate().alpha(0f).translationY(-shift).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator())
             .withEndAction { going.visibility = View.GONE }.start()
+        actionBar.animate().cancel()
+        if (selection) {
+            actionBar.visibility = View.VISIBLE
+            actionBar.alpha = 0f
+            actionBar.translationY = Ui.dp(this, 72f)
+            actionBar.animate().alpha(1f).translationY(0f).setDuration(420L).setInterpolator(SpringInterpolator()).withEndAction(null).start()
+        } else {
+            actionBar.animate().alpha(0f).translationY(Ui.dp(this, 48f)).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator())
+                .withEndAction { actionBar.visibility = View.GONE }.start()
+        }
     }
 
     private fun shareSelected() {
@@ -554,8 +801,8 @@ class DownloadsActivity : Activity() {
                     if (item.again) actions.addView(icon(Glyph.DOWNLOAD, "Download ${item.name} again") { retry(item) })
                     actions.addView(icon(Glyph.TRASH, "Remove ${item.name} from the list") { askRemove(item) })
                 }
-                // A saved file is deleted by selecting it or swiping it (354).
-                Downloads.State.DONE -> actions.addView(icon(Glyph.SHARE, "Share ${item.name}") { shareFile(item) })
+                // A saved file is shared or deleted by selecting it, and deleted by a swipe too (354, 380).
+                Downloads.State.DONE -> Unit
                 Downloads.State.FAILED -> {
                     if ((item.system || item.transfer) && item.url != null) actions.addView(icon(Glyph.RETRY, "Try ${item.name} again") { retry(item) })
                     actions.addView(icon(Glyph.TRASH, "Remove ${item.name}") { askRemove(item) })
@@ -619,10 +866,6 @@ class DownloadsActivity : Activity() {
         if (!Downloads.open(this, item)) sheet.showInfo("Cannot open", "No app on this phone could open ${item.name}, or the file is gone.")
     }
 
-    private fun shareFile(item: Downloads.Item) {
-        if (!Downloads.share(this, item)) sheet.showInfo("Cannot share", "${item.name} could not be shared. The file may be gone.")
-    }
-
     private fun askRemove(item: Downloads.Item) {
         if (!item.live) {
             deleteWithUndo(listOf(item))
@@ -661,6 +904,8 @@ class DownloadsActivity : Activity() {
         refresh()
     }
 
+    private enum class Sort(val label: String) { NEWEST("Newest"), OLDEST("Oldest"), LARGEST("Largest"), NAME("Name") }
+
     private companion object {
         val FAILED_COLOR = 0xFFE5736D.toInt()
         const val MOVE_MS = 200L
@@ -693,14 +938,12 @@ private class GlyphButton(context: Context, private val glyph: Glyph) : View(con
             invalidate()
         }
 
-    fun usable(value: Boolean) {
-        isEnabled = value
-        alpha = if (value) 1f else 0.35f
-    }
+    // A colour of its own, for the action bar.
+    var tint: Int? = null
 
     override fun onDraw(canvas: Canvas) {
         val size = Ui.dp(context, 20f)
-        paint.color = if (glyph == Glyph.RETRY || glyph == Glyph.DOWNLOAD || glyph == Glyph.PLAY) Ui.EMBER else Ui.MUTED
+        paint.color = tint ?: if (glyph == Glyph.RETRY || glyph == Glyph.DOWNLOAD || glyph == Glyph.PLAY) Ui.EMBER else Ui.MUTED
         if (on) {
             paint.style = Paint.Style.FILL
             paint.color = Ui.accentA(0x33)
@@ -796,6 +1039,74 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
             path.moveTo(x(0.28f), y(0.52f)); path.lineTo(x(0.44f), y(0.68f)); path.lineTo(x(0.72f), y(0.34f))
             canvas.drawPath(path, paint)
         }
+    }
+}
+
+// One named action of the bar: its drawing in a soft disc of its colour, the word under it.
+private class ActionButton(context: Context, glyph: Glyph, label: String, color: Int, onTap: () -> Unit) : LinearLayout(context) {
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 2))
+        contentDescription = "$label selected"
+        isClickable = true
+        isFocusable = true
+        addView(GlyphButton(context, glyph).apply {
+            tint = color
+            isClickable = false
+            isFocusable = false
+            isDuplicateParentStateEnabled = true
+            background = GradientDrawable().apply {
+                setColor((color and 0x00FFFFFF) or 0x2E000000)
+                cornerRadius = Ui.dp(context, 22f)
+            }
+        }, LayoutParams(Ui.dp(context, 64), Ui.dp(context, 44)))
+        addView(TextView(context).apply {
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, 13f))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Ui.INK)
+            setPadding(0, Ui.dp(context, 4), 0, 0)
+        })
+        Ui.springPress(this)
+        setOnClickListener { onTap() }
+    }
+
+    fun usable(value: Boolean) {
+        isEnabled = value
+        alpha = if (value) 1f else 0.35f
+    }
+}
+
+// Children side by side, going on to a new line when one does not fit.
+private class Flow(context: Context, private val gap: Int) : ViewGroup(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val wide = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(wide, place(wide, false))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        place(r - l, true)
+    }
+
+    // Walks the children once, returning the height they need; with `put` it also places them.
+    private fun place(wide: Int, put: Boolean): Int {
+        var x = 0
+        var y = 0
+        var tall = 0
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            if (x > 0 && x + child.measuredWidth > wide) {
+                x = 0
+                y += tall + gap
+                tall = 0
+            }
+            if (put) child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+            x += child.measuredWidth + gap
+            tall = maxOf(tall, child.measuredHeight)
+        }
+        return y + tall
     }
 }
 
