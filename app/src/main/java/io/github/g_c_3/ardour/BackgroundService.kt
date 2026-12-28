@@ -16,16 +16,17 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 
-// Keeps the app running while a page is still loading, or for a while after files were chosen for upload, when the owner leaves it
-// (DECISIONS.md 366, 368). A Settings switch, on by default. It does no work itself; it only asks the system not to pause the
+// Keeps the app running while a page is still loading, or while chosen files may still be uploading, when the owner leaves it, for
+// at most the time chosen in Settings (DECISIONS.md 366, 368, 370). 5 minutes by default. It does no work itself; it only asks the system not to pause the
 // app, with a notification that names no page. The page cannot say when its upload ends, so that hold simply times out.
 class BackgroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
             if (!needed()) {
-                leave(if (wanted) "done" else "back")
+                leave(if (!wanted) "back" else if (SystemClock.elapsedRealtime() >= deadline) "time up" else "done")
                 return
             }
             handler.postDelayed(this, 1000L)
@@ -44,7 +45,8 @@ class BackgroundService : Service() {
         }
         instance = this
         if (intent?.action == ACTION_STOP) {
-            uploadUntil = 0L
+            filesAt = 0L
+            upload = false
             leave("stop button")
             return START_NOT_STICKY
         }
@@ -70,8 +72,7 @@ class BackgroundService : Service() {
     }
 
     private fun build(): Notification {
-        getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Finishing in the background", NotificationManager.IMPORTANCE_LOW))
+        createChannel(this)
         val open = packageManager.getLaunchIntentForPackage(packageName)
         val stop = PendingIntent.getService(this, 6, Intent(this, BackgroundService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(this, CHANNEL)
@@ -88,11 +89,12 @@ class BackgroundService : Service() {
         private const val CHANNEL = "background"
         private const val ID = 4301
         private const val ACTION_STOP = "io.github.g_c_3.ardour.STOP_BACKGROUND"
-        private const val UPLOAD_HOLD_MS = 600_000L
 
         private var instance: BackgroundService? = null
         private var wanted = false // the app is off the screen
-        private var uploadUntil = 0L
+        private var filesAt = 0L // when files were last chosen for upload
+        private var upload = false // files were chosen shortly before Ardour was left
+        private var deadline = 0L // when the chosen time is over
         var loading = false // the browser screen says whether its page is loading
         private val loadingApps = HashSet<Any>() // app windows whose page is loading
         private val shown = HashSet<Activity>() // Ardour's screens that are on the display now
@@ -100,7 +102,7 @@ class BackgroundService : Service() {
 
         private fun busy() = loading || loadingApps.isNotEmpty()
 
-        private fun needed() = wanted && (busy() || SystemClock.elapsedRealtime() < uploadUntil)
+        private fun needed() = wanted && SystemClock.elapsedRealtime() < deadline && (busy() || upload)
 
         fun appLoading(window: Any, on: Boolean) {
             if (on) loadingApps.add(window) else loadingApps.remove(window)
@@ -132,16 +134,49 @@ class BackgroundService : Service() {
         }
 
         fun filesChosen() {
-            uploadUntil = SystemClock.elapsedRealtime() + UPLOAD_HOLD_MS
+            filesAt = SystemClock.elapsedRealtime()
+        }
+
+        // Android allows no foreground service without a notification, so hiding it is the owner's switch in the phone's settings
+        // (DECISIONS.md 370). This says what that switch reads now.
+        fun notificationShown(context: Context): Boolean {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            return manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+        // Android's page for this one category; downloads keep their own. The category is made first so that the page exists.
+        fun openNotificationSettings(activity: Activity) {
+            createChannel(activity)
+            val one = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+            try {
+                activity.startActivity(one)
+            } catch (e: Exception) {
+                Trace.log("BACKGROUND", "channel settings failed ${e.javaClass.simpleName}")
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
+                } catch (second: Exception) {
+                    Trace.log("BACKGROUND", "app settings failed ${second.javaClass.simpleName}")
+                }
+            }
+        }
+
+        private fun createChannel(context: Context) {
+            context.getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(CHANNEL, "Finishing in the background", NotificationManager.IMPORTANCE_LOW))
         }
 
         // Ardour left the screen. Android allows the start as the app leaves a visible screen.
         private fun left(context: Context) {
-            val on = Prefs.get(context, Prefs.KEEP_WORKING, true)
-            val upload = SystemClock.elapsedRealtime() < uploadUntil
-            Trace.log("BACKGROUND", "left loading=${busy()} upload=$upload switch=${if (on) "on" else "off"}")
+            val minutes = Prefs.keepMinutes(context)
+            val now = SystemClock.elapsedRealtime()
+            upload = filesAt != 0L && now - filesAt < minutes * 60_000L
+            deadline = now + minutes * 60_000L
             wanted = true
-            if (!on || !needed()) return
+            Trace.log("BACKGROUND", "left loading=${busy()} upload=$upload minutes=$minutes shown=${notificationShown(context)}")
+            if (!needed()) return
             try {
                 context.startForegroundService(Intent(context, BackgroundService::class.java))
             } catch (e: Exception) {

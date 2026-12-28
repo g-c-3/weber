@@ -102,7 +102,9 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(clearDownloadsRow())
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Keep working when minimised", "When you leave Ardour while a page is loading, or within 10 minutes of choosing files to upload, it keeps running so the load or upload can finish. A notification with Stop shows meanwhile, if Ardour is allowed to show notifications. A page cannot say when an upload ends, so after choosing files it can stay for the full 10 minutes. On by default.", Prefs.KEEP_WORKING, true))
+            addView(keepWorkingRow())
+            addView(Ui.divider(this@SettingsActivity))
+            addView(backgroundNoteRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Darker pages", "Darkens pages that have no dark look of their own, whatever Ardour's theme is. Open pages reload when you change it. Some pages may look odd.", Prefs.DARK_PAGES))
             addView(Ui.divider(this@SettingsActivity))
@@ -322,6 +324,7 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         SiteSettingsUi.refreshReport(this)
+        backgroundNoteButton?.text = backgroundNoteLabel()
         if (awaitingDefaults) {
             awaitingDefaults = false
             recreate()
@@ -332,6 +335,54 @@ class SettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_DEFAULT_BROWSER) recreate()
+    }
+
+    // Keep working when minimised (DECISIONS.md 370): how long after leaving.
+    private fun keepWorkingRow(): View = PickerRow.build(
+        this, picker, "Keep working when minimised",
+        "When you leave Ardour while a page is loading, or soon after choosing files to upload, it keeps running so the load or upload can finish, for at most this long. A load that ends sooner stops it sooner. A page cannot say when an upload ends, so after choosing files it runs for the whole time.",
+        "After you leave Ardour.",
+        listOf(
+            PickOption("5", "5 min", "Enough for most loads and small uploads."),
+            PickOption("10", "10 min", "For larger uploads."),
+            PickOption("15", "15 min", "For large uploads."),
+            PickOption("30", "30 min", "For very large uploads."),
+            PickOption("0", "Off", "Android may pause Ardour soon after you leave."),
+        ),
+        Prefs.keepFor(this),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("5 min", "10 min", "15 min", "30 min", "Off")),
+    ) { Prefs.setString(this, Prefs.KEEP_FOR, it) }
+
+    private var backgroundNoteButton: TextView? = null
+
+    private fun backgroundNoteLabel() = if (BackgroundService.notificationShown(this)) "Shown" else "Hidden"
+
+    // The notification of the row above: only the phone's own settings can hide it (DECISIONS.md 370).
+    private fun backgroundNoteRow(): View = LinearLayout(this).apply {
+        val ctx = this@SettingsActivity
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6))
+        val button = TextView(ctx).apply {
+            text = backgroundNoteLabel()
+            textSize = 14f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            minWidth = PickerRow.width(ctx, listOf("Shown", "Hidden"))
+            isClickable = true
+            isFocusable = true
+        }
+        Ui.choiceLook(ctx, button, true)
+        button.setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 8), Ui.dp(ctx, 14), Ui.dp(ctx, 8))
+        Ui.springPress(button)
+        button.setOnClickListener { BackgroundService.openNotificationSettings(ctx) }
+        backgroundNoteButton = button
+        addView(
+            PickerRow.titleLine(ctx, "Background notification", "Android shows a notification whenever an app keeps working in the background, and an app cannot remove it. You can: tap the button and turn off Finishing in the background. Ardour keeps working, and download notifications stay. The phone may still list Ardour among its running apps.", ::showInfo),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     // Search engine (DECISIONS.md 241): the default for every search, typed or spoken. The start page picker sets the same value.

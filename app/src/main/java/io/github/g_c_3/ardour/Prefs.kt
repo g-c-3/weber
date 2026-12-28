@@ -60,7 +60,8 @@ object Prefs {
     const val ASKED_NOTIFY = "asked_notify" // the notification permission was asked once at a first save (DECISIONS.md 332)
     const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val DOWNLOADS = "downloads" // a page's file offer is saved after a tap on Save; on by default (DECISIONS.md 302)
-    const val KEEP_WORKING = "keep_working" // keep running while loading or uploading when minimised; on by default (DECISIONS.md 368)
+    const val KEEP_WORKING = "keep_working" // the on/off switch of 4.5.7, read once as the default of the choice below
+    const val KEEP_FOR = "keep_working_for" // minutes Ardour keeps working when minimised: "5" (default), "10", "15", "30" or "0" off (370)
     const val ICON_DARK = "icon_dark"
     const val TAB_MAX = "tab_max" // the most tabs open at once, 1 to 26 (DECISIONS.md 181)
     const val TAB_WIDTH = "tab_width" // 0 XS, 1 S, 2 M, 3 L: the tabs of the top bar tab strip
@@ -149,6 +150,9 @@ object Prefs {
     fun stealthMode(context: Context): String =
         // The first design (208) was a switch kept under "stealth": left on, it counts as New Tab until a choice is made.
         store(context).getString(STEALTH_MODE, null) ?: if (store(context).getBoolean("stealth", false)) STEALTH_NEW else STEALTH_OFF
+
+    fun keepFor(context: Context): String = getString(context, KEEP_FOR, if (get(context, KEEP_WORKING, true)) "5" else "0")
+    fun keepMinutes(context: Context): Int = keepFor(context).toIntOrNull() ?: 5
 
     fun getString(context: Context, key: String, default: String): String = store(context).getString(key, default) ?: default
 

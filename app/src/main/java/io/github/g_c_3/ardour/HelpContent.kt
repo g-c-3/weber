@@ -80,7 +80,7 @@ object HelpContent {
                 "Downloads, in the menu, lists the files you saved. A private list on your phone, kept only for saves from normal tabs, lets it tell when a file has moved and offer the download again; Clear download list in Settings forgets it.",
                 "A running download shows a pause button in Downloads and in its notification; the play button carries on from where it stopped. A file whose server cannot carry on cannot be paused. Downloads from Shield and Stealth tabs can be paused too, but are lost if Ardour is closed and show no name in notifications.",
                 "Sleep unused tabs (Settings > Browsing) frees memory by ending the page of tabs you are not using; they stay in the list with a moon and load again when opened. Auto is the default. The open tab and Shield and Stealth tabs never sleep.",
-                "Keep working when minimised (Settings > Browsing) lets a page finish loading, or an upload finish, after you leave Ardour. It acts while a page loads or for 10 minutes after you choose files, shows a notification with Stop if notifications are allowed, and is on by default.",
+                "Keep working when minimised (Settings > Browsing) lets a page finish loading, or an upload finish, after you leave Ardour, for 5, 10, 15 or 30 minutes at most, or not at all. Android shows a notification meanwhile; Background notification, just below, takes you to the phone's switch that hides it.",
                 "Diagnostics holds a page load trace and a crash log. They stay on your phone and are written to Downloads only when you tap Save.",
             ),
         ),
