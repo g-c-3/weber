@@ -333,22 +333,26 @@ class MainActivity : Activity() {
             val tab = EngineAdapter.activeTab()
             val isPrivate = tab?.shield == true || tab?.stealth == true
             val offer = if (isPrivate) given.asPrivate() else given
+            val card = SaveCard(this@MainActivity, offer, isPrivate)
             sheet.show(
-                title = if (offer.image) "Save image?" else "Save file?",
-                body = "${offer.name}\n" + (if (offer.length > 0) "${Downloads.sizeText(offer.length)} from ${offer.host}" else "From ${offer.host}") +
-                    if (isPrivate) "\nA saved file stays in Downloads: Shield and Stealth do not delete it." else "",
+                title = "",
+                body = "",
                 confirm = "Save",
                 strongConfirm = true,
+                content = card.view,
                 onConfirm = {
                     askNotifications()
-                    val started = when (offer.scheme) {
-                        "blob" -> Downloads.startBlob(this@MainActivity, offer)?.let { EngineAdapter.blobSend(it, offer.url); true } ?: false
-                        "data" -> Downloads.saveData(this@MainActivity, offer)
-                        else -> Downloads.start(this@MainActivity, offer)
+                    val chosen = offer.named(card.name, null)
+                    Trace.log("DOWNLOAD", "card numbered=${card.name != offer.name}")
+                    val started = when (chosen.scheme) {
+                        "blob" -> Downloads.startBlob(this@MainActivity, chosen)?.let { EngineAdapter.blobSend(it, chosen.url); true } ?: false
+                        "data" -> Downloads.saveData(this@MainActivity, chosen)
+                        else -> Downloads.start(this@MainActivity, chosen)
                     }
-                    showNotice(if (started) "Saving ${offer.name}" else "Could not start the download")
+                    showNotice(if (started) "Saving ${chosen.name}" else "Could not start the download")
                 },
             )
+            card.onReady = { sheet.setReady(it) }
         }
 
         // Android 13 and newer: the notification of a running download needs this permission, asked once at the first save. A no

@@ -198,6 +198,18 @@ object Ui {
 
     private fun medium(): Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
+    // The colour of each kind of file (DECISIONS.md 371): fixed hues that tell kinds apart, deeper on a light theme; an app file
+    // takes the accent.
+    fun kindColor(kind: FileKind): Int = when (kind) {
+        FileKind.DOC -> if (dark) 0xFFFF7A6B.toInt() else 0xFFC8432F.toInt()
+        FileKind.PICTURE -> if (dark) 0xFF4FD8B4.toInt() else 0xFF14866B.toInt()
+        FileKind.VIDEO -> if (dark) 0xFFB18CFF.toInt() else 0xFF6D45C9.toInt()
+        FileKind.AUDIO -> if (dark) 0xFFFF8FD0.toInt() else 0xFFC0418A.toInt()
+        FileKind.ARCHIVE -> if (dark) 0xFFFFB454.toInt() else 0xFFA86A00.toInt()
+        FileKind.APP -> EMBER
+        FileKind.OTHER -> MUTED
+    }
+
     fun title(context: Context, text: String) = TextView(context).apply {
         this.text = text
         textSize = 32f

@@ -34,6 +34,12 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
     var fieldText: String = ""
         private set
     private var fieldView: android.widget.EditText? = null
+    private var goView: TextView? = null
+
+    // Dims the confirm button and stops its tap while the card's content has nothing to confirm.
+    fun setReady(ready: Boolean) {
+        goView?.let { Ui.setBusy(it, !ready) }
+    }
 
     // Builds the card and opens it in the middle of the screen (DECISIONS.md 357). Cancel, a tap outside and Back dismiss it; confirm hands back the ticked states.
     fun show(
@@ -51,6 +57,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldNumeric: Boolean = false,
         fieldPlain: Boolean = false,
         choicesOptional: Boolean = false,
+        content: View? = null, // drawn in place of the title and body (the save card, DECISIONS.md 371)
         onPickPicture: (() -> Unit)? = null, // the icon choice row under the choices (DECISIONS.md 347, 352)
         onDismiss: (() -> Unit)? = null, // runs when the card closes by any way, before a button's own action (DECISIONS.md 308)
         onConfirm: (List<Boolean>) -> Unit,
@@ -78,8 +85,9 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             setPadding(Ui.dp(activity, 24), Ui.dp(activity, 24), Ui.dp(activity, 24), Ui.dp(activity, 16))
             isClickable = true
         }
-        box.addView(Ui.title(activity, title).apply { textSize = 20f })
-        box.addView(
+        if (content != null) box.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (content == null) box.addView(Ui.title(activity, title).apply { textSize = 20f })
+        if (content == null) box.addView(
             Ui.body(activity, body).apply {
                 if (infoOnly) justificationMode = android.text.Layout.JUSTIFICATION_MODE_INTER_WORD
                 textSize = 15f
@@ -194,6 +202,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             }
         }
         confirmButton = go
+        goView = go
         fieldView?.setOnEditorActionListener { _, _, _ ->
             go.performClick()
             true
@@ -393,6 +402,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         card = null
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(dim.windowToken, 0)
         fieldView = null
+        goView = null
         pictureWait?.cancel()
         pictureWait = null
         proposedTile = null

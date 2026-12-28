@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import org.json.JSONObject
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -438,6 +439,42 @@ object Downloads {
 
     private fun mimeOf(o: Offer): String = o.mime?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
 
+    // The name itself when Downloads holds no file of it, else the first free numbered one, as the media store numbers: "a (1).zip"
+    // (DECISIONS.md 371). Asking whether a path exists needs no permission; whether it answers for another app's file is read from
+    // published research, not tried. A download still running is counted too.
+    @Suppress("DEPRECATION")
+    fun freeName(context: Context, name: String): String {
+        val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val running = try {
+            Transfers.snapshot(context).filter { it.phase != Transfers.Phase.FAILED }.mapTo(HashSet()) { it.name }
+        } catch (e: Exception) {
+            HashSet<String>()
+        }
+        fun taken(candidate: String) = candidate in running || File(folder, candidate).exists()
+        if (!taken(name)) return name
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ending = if (dot > 0) name.substring(dot) else ""
+        for (n in 1..999) {
+            val candidate = "$stem ($n)$ending"
+            if (!taken(candidate)) return candidate
+        }
+        return name
+    }
+
+    // The name the media store really gave a finished file; `asked` when it cannot say.
+    fun storedName(context: Context, uri: Uri, asked: String): String {
+        val name = try {
+            context.contentResolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (e: Exception) {
+            null
+        }
+        Trace.log("DOWNLOAD", "stored name read=${name != null} changed=${name != null && name != asked}")
+        return name?.takeIf { it.isNotBlank() } ?: asked
+    }
+
     // An https file goes to Ardour's own downloader (332), which can pause; if that cannot take it, to the system's downloader.
     fun start(context: Context, o: Offer): Boolean = try {
         Transfers.start(context, o) || startSystem(context, o)
@@ -576,14 +613,15 @@ object Downloads {
         s.out.close()
         val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
         context.contentResolver.update(s.uri, values, null, null)
+        val name = storedName(context, s.uri, s.name)
         sink = null
         token = null
         expectHost = null
         Trace.log("DOWNLOAD", "done bytes=${s.bytes}")
         if (!s.priv) {
-            try { DownloadLog.put(context, DownloadLog.Rec("m" + ContentUris.parseId(s.uri), s.name, s.bytes, null, null, System.currentTimeMillis(), true)) } catch (e: Exception) { Trace.log("DOWNLOAD", "log failed ${e.javaClass.simpleName}") }
+            try { DownloadLog.put(context, DownloadLog.Rec("m" + ContentUris.parseId(s.uri), name, s.bytes, null, null, System.currentTimeMillis(), true)) } catch (e: Exception) { Trace.log("DOWNLOAD", "log failed ${e.javaClass.simpleName}") }
         }
-        main.post { onResult?.invoke("Saved ${s.name} to Downloads") }
+        main.post { onResult?.invoke("Saved $name to Downloads") }
     }
 
     private fun fail(context: Context, why: String) {

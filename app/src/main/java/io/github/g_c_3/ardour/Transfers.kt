@@ -329,14 +329,15 @@ object Transfers {
             fail(app, t, "the file could not be finished")
             return
         }
+        val name = Downloads.storedName(app, uri, t.name)
         t.done = true
         if (t.priv) orphan(app, t.mediaId, false)
-        else DownloadLog.put(app, DownloadLog.Rec("m${t.mediaId}", t.name, t.bytes, t.mime, t.url, System.currentTimeMillis(), true))
+        else DownloadLog.put(app, DownloadLog.Rec("m${t.mediaId}", name, t.bytes, t.mime, t.url, System.currentTimeMillis(), true))
         synchronized(this) { all.remove(t.id) }
         persist(app)
         Trace.log("DOWNLOAD", "transfer done bytes=${t.bytes}")
-        DownloadService.finished(app, t.name, t.priv, true)
-        tell("Saved ${t.name} to Downloads")
+        DownloadService.finished(app, name, t.priv, true)
+        tell("Saved $name to Downloads")
     }
 
     private fun fail(app: Context, t: T, why: String) {
