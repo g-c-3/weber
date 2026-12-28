@@ -1900,8 +1900,8 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     private fun saveLink(view: WebView, listener: PageListener, profileName: String, link: String?): (() -> Unit)? =
         link?.let { target -> { offerFor(view, profileName, target, false) { offer -> listener.onDownload(offer) } } }
 
-    // A web picture gets the sheet. A page-made or inline one goes straight to the save card, as before, because a page may
-    // drop its address moments later.
+    // A picture gets the sheet when it has a web address or sits in a link (DECISIONS.md 375). A page-made or inline one with no
+    // link goes straight to the save card, because a page may drop its address moments later.
     private fun holdPicture(view: WebView, listener: PageListener, profileName: String, link: String?, words: String, address: String?): Boolean {
         val save = saveLink(view, listener, profileName, link)
         if (address.isNullOrBlank()) {
@@ -1910,7 +1910,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
             return link != null
         }
         offerFor(view, profileName, address, true) { offer ->
-            if (offer.scheme != "https" && offer.scheme != "http") listener.onDownload(offer)
+            if (link == null && offer.scheme != "https" && offer.scheme != "http") listener.onDownload(offer)
             else listener.onHold(Held(link, words, offer, save))
         }
         return true
@@ -1919,10 +1919,31 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     // An address as a download offer. With Save files on, the server is first asked for its type and size (DECISIONS.md 322), so
     // the card shows a real name; with it off nothing is asked.
     private fun offerFor(view: WebView, profileName: String, address: String, image: Boolean, then: (Downloads.Offer) -> Unit) {
-        val offer = Downloads.Offer(address, view.settings.userAgentString, try { URLUtil.guessFileName(address, null, null) } catch (e: Exception) { null }, null, -1L, cookieFor(profileName, address), image)
+        val agent = view.settings.userAgentString
+        val offer = if (address.startsWith("data:")) inlinePicture(address, agent) else {
+            val guess = try { URLUtil.guessFileName(address, null, null) } catch (e: Exception) { null }
+            Downloads.Offer(address, agent, guess, null, -1L, cookieFor(profileName, address), image)
+        }
         Trace.log("PICTURE", "offered scheme=${offer.scheme} host=${offer.host} image=$image")
         if (!Prefs.get(view.context, Prefs.DOWNLOADS, true)) then(offer)
         else Downloads.probe(offer) { if (live(view)) then(it) }
+    }
+
+    // An inline picture's address is its own content, so a name guessed from it is noise: the name comes from the type, and the
+    // size from the length of the content (DECISIONS.md 375).
+    private fun inlinePicture(address: String, agent: String?): Downloads.Offer {
+        val meta = address.substring(5).substringBefore(',')
+        val type = meta.substringBefore(';').lowercase()
+        val ending = when (type) {
+            "image/jpeg" -> "jpg"
+            "image/svg+xml" -> "svg"
+            "image/x-icon", "image/vnd.microsoft.icon" -> "ico"
+            "image/png", "image/gif", "image/webp", "image/avif", "image/bmp" -> type.substringAfter('/')
+            else -> "bin"
+        }
+        val content = (address.length - address.indexOf(',') - 1).toLong()
+        val length = if (meta.endsWith(";base64")) content * 3 / 4 else content
+        return Downloads.Offer(address, agent, "picture.$ending", type.ifEmpty { null }, length, null, true)
     }
 
     fun blobHold(url: String) {

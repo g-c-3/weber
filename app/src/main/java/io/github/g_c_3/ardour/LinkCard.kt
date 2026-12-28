@@ -68,7 +68,9 @@ class LinkCard(private val activity: Activity) {
             setPadding(pad, pad, pad, pad)
             isClickable = true
         }
-        fill(box, held, actions, held.picture != null)
+        // An inline picture inside a link is mostly a small mark beside its words, so the link side comes first (375).
+        val web = held.picture?.scheme == "https" || held.picture?.scheme == "http"
+        fill(box, held, actions, held.picture != null && (web || actions.link == null))
         CardMotion.centre(activity, dim, box) { dismiss() }
         activity.addContentView(dim, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         cover = dim
