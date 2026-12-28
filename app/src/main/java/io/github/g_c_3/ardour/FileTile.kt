@@ -82,20 +82,22 @@ class FileTile(context: Context, name: String) : View(context) {
     private val path = Path()
     private val box = RectF()
 
-    override fun onDraw(canvas: Canvas) {
+    override fun onDraw(canvas: Canvas) = paintTile(canvas, width.toFloat(), height.toFloat())
+
+    // The tile in a given size, so the Downloads list can draw it under its selection tick.
+    fun paintTile(canvas: Canvas, w: Float, h: Float) {
         val color = Ui.kindColor(format.kind)
-        val w = width.toFloat()
         val round = w * 0.3f
         val sharp = w * 0.08f
         fill.color = (color and 0x00FFFFFF) or 0x26000000
         path.reset()
-        box.set(0f, 0f, w, height.toFloat())
+        box.set(0f, 0f, w, h)
         path.addRoundRect(box, floatArrayOf(round, round, round, round, round, round, sharp, sharp), Path.Direction.CW)
         canvas.drawPath(path, fill)
         // The drawing sits in the middle of the tile.
         val side = w * 0.58f
         canvas.save()
-        canvas.translate((w - side) / 2f, (height - side) / 2f)
+        canvas.translate((w - side) / 2f, (h - side) / 2f)
         canvas.scale(side / 24f, side / 24f)
         line.color = color
         for (part in format.drawing.split(';')) {

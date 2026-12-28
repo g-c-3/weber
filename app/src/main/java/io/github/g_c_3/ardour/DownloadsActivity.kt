@@ -496,7 +496,7 @@ class DownloadsActivity : Activity() {
             setColor(Ui.CARD)
             cornerRadius = Ui.dp(ctx, 14f)
         }
-        val badge = Badge(ctx, item.extension, moved)
+        val badge = Badge(ctx, item.name, moved)
         val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val line = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -800,12 +800,9 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
 }
 
 // The file type in a small rounded tile, in the accent; it turns into a tick in a filled circle when selected; faded when moved.
-private class Badge(context: Context, private val label: String, private val faded: Boolean) : View(context) {
+private class Badge(context: Context, name: String, private val faded: Boolean) : View(context) {
+    private val tile = FileTile(context, name)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
     private val path = Path()
     private var checked = false
     private var progress = 0f // 0 the tile, 1 the tick
@@ -834,14 +831,11 @@ private class Badge(context: Context, private val label: String, private val fad
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         if (progress < 1f) {
-            fill.style = Paint.Style.FILL
-            fill.color = Ui.accentA(((if (faded) 0x14 else 0x2E) * (1f - progress)).toInt())
-            val radius = Ui.dp(context, 10f)
-            canvas.drawRoundRect(0f, 0f, w, height.toFloat(), radius, radius, fill)
-            text.color = if (faded) Ui.MUTED else Ui.EMBER
-            text.alpha = (255 * (1f - progress)).toInt()
-            text.textSize = Ui.dp(context, if (label.length > 3) 10f else 12f)
-            canvas.drawText(label, w / 2f, height / 2f - (text.descent() + text.ascent()) / 2f, text)
+            // A file that has moved away is drawn faint.
+            val alpha = ((if (faded) 110 else 255) * (1f - progress)).toInt()
+            val layer = canvas.saveLayerAlpha(0f, 0f, w, height.toFloat(), alpha)
+            tile.paintTile(canvas, w, height.toFloat())
+            canvas.restoreToCount(layer)
         }
         if (progress <= 0f) return
         canvas.save()
