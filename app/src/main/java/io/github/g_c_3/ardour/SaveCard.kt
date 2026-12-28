@@ -119,7 +119,7 @@ class SaveCard(private val activity: Activity, private val offer: Downloads.Offe
         val head = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(FileTile(activity, FileKind.of(offer.name)), LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(14) })
+            addView(FileTile(activity, offer.name), LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(14) })
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(Ui.title(activity, if (offer.image) "Save this image?" else "Save this file?").apply { textSize = 20f })

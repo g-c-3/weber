@@ -121,7 +121,9 @@ class LinkCard(private val activity: Activity) {
         val from = if (picture.host.isEmpty()) "made by the page" else "from ${picture.host}"
         val size = if (picture.length > 0) Downloads.sizeText(picture.length) + " · " else ""
         lines.addView(line(size + from, 13f, Ui.MUTED, 2, TextUtils.TruncateAt.END, false))
-        header(box, FileTile(activity, FileKind.PICTURE), lines)
+        // A held picture whose name has no picture ending still gets a picture's tile.
+        val tile = if (FileKind.of(picture.name) == FileKind.PICTURE) picture.name else "picture.jpg"
+        header(box, FileTile(activity, tile), lines)
     }
 
     private fun header(box: LinearLayout, tile: View, lines: View) {
