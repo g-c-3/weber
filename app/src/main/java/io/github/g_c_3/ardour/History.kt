@@ -80,8 +80,28 @@ object History {
             return list
         }
         visits = list
+        if (onePerPage(list)) save(context)
         return list
     }
+
+    // A page is listed once, at its last visit (DECISIONS.md 385): older lines for it are folded into that one.
+    private fun onePerPage(list: MutableList<Visit>): Boolean {
+        val pages = LinkedHashMap<String, Visit>()
+        for (line in list.sortedBy { it.whenMs }) {
+            val old = pages.remove(line.url)
+            pages[line.url] = if (old == null) line else {
+                val marks = LinkedHashMap(marksOf(old))
+                for ((tab, at) in marksOf(line)) marks[tab] = maxOf(at, marks[tab] ?: at)
+                Visit(line.url, line.name.ifEmpty { old.name }, line.whenMs, marks)
+            }
+        }
+        if (pages.size == list.size) return false
+        list.clear()
+        list.addAll(pages.values)
+        return true
+    }
+
+    private fun marksOf(line: Visit): Map<String, Long> = line.by.ifEmpty { mapOf("" to line.whenMs) }
 
     private fun write(context: Context, list: List<Visit>, number: Int) {
         synchronized(fileLock) {
@@ -158,12 +178,11 @@ object History {
         val list = ready(context)
         if (unreadable) return
         val now = System.currentTimeMillis()
-        val today = dayStart(now)
         // A search page that adds to or trims its own address just after loading is one visit: the later address replaces it.
         // Another tab's line is never taken for this one's rewrite.
-        val last = list.lastOrNull()?.takeIf { now - it.whenMs < REWRITE_MS && rewritten(it.url, url) && it.by.keys.all { key -> key == tab } }
+        val last = list.lastOrNull()?.takeIf { now - it.whenMs < REWRITE_MS && rewritten(it.url, url) && it.url == fresh && it.by.keys.all { key -> key == tab } }
         if (last != null) list.removeAt(list.lastIndex)
-        val old = list.indexOfLast { it.url == url && it.whenMs >= today }
+        val old = list.indexOfLast { it.url == url }
         val name = list.lastOrNull { it.url == url }?.name ?: last?.name.orEmpty()
         val marks = LinkedHashMap<String, Long>()
         if (old >= 0) {
