@@ -63,7 +63,7 @@ object TabStore {
                     .put("blank", tab.blank)
                     .put("home", tab.home)
                     .put("startBack", tab.startBack)
-                    .put("seen", JSONArray(tab.seen.toList()))
+                    .put("key", tab.key)
                     .put("used", tab.lastUsed),
             )
         }
@@ -103,7 +103,7 @@ object TabStore {
                     blank = o.optBoolean("blank", true)
                     home = o.optBoolean("home", false)
                     startBack = o.optBoolean("startBack", false)
-                    o.optJSONArray("seen")?.let { list -> for (i in 0 until list.length()) seen.add(list.getString(i)) }
+                    o.optString("key").ifEmpty { null }?.let { key = it }
                     lastUsed = o.optLong("used", now)
                 }
             }

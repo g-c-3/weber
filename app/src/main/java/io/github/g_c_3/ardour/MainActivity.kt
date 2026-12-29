@@ -169,7 +169,7 @@ class MainActivity : Activity() {
             showError(url, kind)
         }
 
-        override fun onVisit(url: String) = History.add(this@MainActivity, url)
+        override fun onVisit(url: String, tab: String) = History.add(this@MainActivity, url, tab)
 
         override fun onVisitName(url: String, name: String) = History.rename(this@MainActivity, url, name)
 
@@ -2594,8 +2594,8 @@ class MainActivity : Activity() {
             // The tab's start-screen state is held by the screen until copied; New Tab asks whether the tab is still blank (DECISIONS.md 279).
             saveTabState()
             EngineAdapter.activeTab()?.let { tab ->
-                // Turning Shield on erases what this tab has been through: from History, and from Back and Forward (382).
-                if (!tab.blank) History.forget(this, EngineAdapter.takeTrail(tab))
+                // Turning Shield on erases what this tab has been through: its own visits in History (384), and Back and Forward (382).
+                History.forget(this, tab.key)
                 if (EngineAdapter.startShield(tab)) activate(EngineAdapter.activeIndex()) else if (!tab.blank) forgetBack(tab)
                 Unit
             }
@@ -2680,9 +2680,8 @@ class MainActivity : Activity() {
         forgetBack(tab)
         val url = EngineAdapter.currentUrl() ?: return
         if (!url.startsWith("http://") && !url.startsWith("https://") || !History.recording(this)) return
-        History.add(this, url)
+        History.add(this, url, tab.key)
         tab.title?.let { History.rename(this, url, it) }
-        tab.seen.add(url)
     }
 
     private fun leavePrivate(button: IconButton, delete: Boolean) {

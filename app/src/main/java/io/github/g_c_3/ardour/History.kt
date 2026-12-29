@@ -17,9 +17,11 @@ import java.util.concurrent.Executors
 // The pages visited in normal tabs (DECISIONS.md 362): address, name and time in one file in the app's private storage. It never
 // leaves the phone. Shield tabs, Stealth tabs and app windows are never recorded.
 object History {
-    class Visit(val url: String, val name: String, val whenMs: Long)
+    // `by` holds, for each tab that visited, its last time (DECISIONS.md 384); "" stands for a visit whose tab is not known.
+    class Visit(val url: String, val name: String, val whenMs: Long, val by: Map<String, Long> = emptyMap())
 
     const val MAX = 5000
+    private const val MARKS = 50
     private const val FILE = "history.json"
     private const val DAY_MS = 86_400_000L
     private const val REWRITE_MS = 10_000L
@@ -66,7 +68,9 @@ object History {
                 val a = JSONArray(file.readText())
                 for (i in 0 until a.length()) {
                     val o = a.getJSONObject(i)
-                    list.add(Visit(o.getString("u"), o.optString("n"), o.getLong("t")))
+                    val by = LinkedHashMap<String, Long>()
+                    o.optJSONObject("b")?.let { marks -> for (tab in marks.keys()) by[tab] = marks.getLong(tab) }
+                    list.add(Visit(o.getString("u"), o.optString("n"), o.getLong("t"), by))
                 }
             }
         } catch (e: Exception) {
@@ -84,7 +88,11 @@ object History {
             if (number != serial) return // a newer list is on its way
             try {
                 val a = JSONArray()
-                for (v in list) a.put(JSONObject().put("u", v.url).put("n", v.name).put("t", v.whenMs))
+                for (v in list) {
+                    val o = JSONObject().put("u", v.url).put("n", v.name).put("t", v.whenMs)
+                    if (v.by.isNotEmpty()) o.put("b", JSONObject().also { marks -> for ((tab, at) in v.by) marks.put(tab, at) })
+                    a.put(o)
+                }
                 val target = File(context.filesDir, FILE)
                 val temp = File(context.filesDir, "$FILE.tmp")
                 temp.writeText(a.toString())
@@ -144,7 +152,7 @@ object History {
     }
 
     @Synchronized
-    fun add(context: Context, address: String) {
+    fun add(context: Context, address: String, tab: String) {
         if (!recording(context)) return
         val url = clean(address) ?: return
         val list = ready(context)
@@ -152,13 +160,26 @@ object History {
         val now = System.currentTimeMillis()
         val today = dayStart(now)
         // A search page that adds to or trims its own address just after loading is one visit: the later address replaces it.
-        val last = list.lastOrNull()?.takeIf { now - it.whenMs < REWRITE_MS && rewritten(it.url, url) }
+        // Another tab's line is never taken for this one's rewrite.
+        val last = list.lastOrNull()?.takeIf { now - it.whenMs < REWRITE_MS && rewritten(it.url, url) && it.by.keys.all { key -> key == tab } }
         if (last != null) list.removeAt(list.lastIndex)
         val old = list.indexOfLast { it.url == url && it.whenMs >= today }
         val name = list.lastOrNull { it.url == url }?.name ?: last?.name.orEmpty()
-        if (old >= 0) list.removeAt(old)
+        val marks = LinkedHashMap<String, Long>()
+        if (old >= 0) {
+            val line = list.removeAt(old)
+            // A line from before tabs were noted keeps its time as an unknown tab's.
+            if (line.by.isEmpty()) marks[""] = line.whenMs else marks.putAll(line.by)
+        }
+        marks[tab] = now
+        if (marks.size > MARKS) {
+            // The oldest tab's mark turns unknown, so that the line is never lost to another tab's Shield Mode.
+            val first = marks.keys.first { it.isNotEmpty() && it != tab }
+            val at = marks.remove(first) ?: now
+            marks[""] = maxOf(at, marks[""] ?: at)
+        }
         fresh = if (old < 0) url else null
-        list.add(Visit(url, name, now))
+        list.add(Visit(url, name, now, marks))
         val expired = expire(context, list)
         while (list.size > MAX) list.removeAt(0)
         save(context)
@@ -187,7 +208,7 @@ object History {
         val list = ready(context)
         val i = list.indexOfLast { it.url == url }
         if (i < 0 || list[i].name == words) return
-        list[i] = Visit(url, words, list[i].whenMs)
+        list[i] = Visit(url, words, list[i].whenMs, list[i].by)
         save(context)
     }
 
@@ -208,18 +229,25 @@ object History {
     @Synchronized
     fun hasSite(context: Context, host: String): Boolean = ready(context).any { site(it.url) == host }
 
-    // Every line for these addresses, on any day (DECISIONS.md 382).
+    // Takes one tab's visits out (DECISIONS.md 384). A line another tab also visited stays, with that tab's time.
     @Synchronized
-    fun forget(context: Context, addresses: Collection<String>) {
-        val gone = addresses.mapNotNullTo(HashSet()) { clean(it) }
-        if (gone.isEmpty()) return
+    fun forget(context: Context, tab: String) {
         val list = ready(context)
         if (unreadable) return
-        if (list.removeAll { it.url in gone }) {
-            fresh = null
-            save(context, true)
-            sweep(context)
+        var changed = false
+        val lines = list.listIterator()
+        while (lines.hasNext()) {
+            val line = lines.next()
+            if (tab !in line.by) continue
+            changed = true
+            val rest = line.by - tab
+            if (rest.isEmpty()) lines.remove() else lines.set(Visit(line.url, line.name, rest.values.maxOf { it }, rest))
         }
+        if (!changed) return
+        list.sortBy { it.whenMs }
+        fresh = null
+        save(context, true)
+        sweep(context)
     }
 
     @Synchronized
@@ -238,13 +266,15 @@ object History {
         if (limit == null) {
             // Everything goes, also a file that could not be read.
             list.clear()
-            // The tabs' own lists of where they have been go with it.
-            EngineAdapter.tabs.forEach { it.seen.clear() }
             visits = list
             unreadable = false
         } else {
             if (unreadable) return false
             list.removeAll { it.whenMs < limit }
+            // A cleared time must not come back when a later tab's visit is taken out.
+            list.replaceAll { line ->
+                if (line.by.values.none { it < limit }) line else Visit(line.url, line.name, line.whenMs, line.by.filterValues { it >= limit })
+            }
         }
         fresh = null
         save(context, true)
