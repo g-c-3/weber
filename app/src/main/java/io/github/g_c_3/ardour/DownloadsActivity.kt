@@ -12,7 +12,12 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.Bundle
@@ -248,7 +253,8 @@ class DownloadsActivity : Activity() {
 
     private fun build(items: List<Downloads.Item>) {
         all = items
-        if (kind != null && items.none { FileKind.of(it.name) == kind }) kind = null
+        // With one type there is nothing to filter.
+        if (kind != null && (items.none { FileKind.of(it.name) == kind } || items.map { FileKind.of(it.name) }.distinct().size < 2)) kind = null
         val words = query.trim()
         val found = if (words.isEmpty()) items.filter { kind == null || FileKind.of(it.name) == kind }
         else items.filter { it.name.contains(words, true) || it.host.contains(words, true) }
@@ -322,39 +328,35 @@ class DownloadsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             val room = picked.sumOf { size(it) }
             addView(text(if (room > 0L) Downloads.sizeText(room) else "0 KB", 22f, Ui.INK, true).apply { maxLines = 1 })
-            addView(pill("All ${all.size} ${if (all.size == 1) "file" else "files"}", kind == null, Ui.INK, null) { choose(null) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            val every = pill("All ${all.size} ${if (all.size == 1) "file" else "files"}", false, Ui.INK, null) { choose(null) }
+            // Its border wears the colours of the types that are there.
+            every.background = Rim(kinds.map { Ui.kindColor(it.key) }.toIntArray(), Ui.dp(context, if (kind == null) 2f else 1f), Ui.dp(context, 18f), if (kind == null) (Ui.INK and 0x00FFFFFF) or 0x1F000000 else 0)
+            addView(every, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = Ui.dp(this@DownloadsActivity, 10)
             })
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             addView(pill(order.label + " \u25be", false, Ui.INK, null) {}.apply { setOnClickListener { showSorts(this) } })
         })
+        val sized = kinds.filter { entry -> entry.value.sumOf { size(it) } > 0L }
         val total = all.sumOf { size(it) }
         if (total > 0L) {
-            val bar = LinearLayout(this)
-            for ((type, list) in kinds) {
-                val bytes = list.sumOf { size(it) }
-                if (bytes <= 0L) continue
-                val color = Ui.kindColor(type)
-                val part = View(this).apply {
-                    val fill = GradientDrawable().apply {
-                        setColor(if (kind == null || kind == type) color else (color and 0x00FFFFFF) or 0x40000000)
-                        cornerRadius = Ui.dp(context, 5f)
-                    }
-                    // Drawn slim, tapped on its full height.
-                    background = InsetDrawable(fill, Ui.dp(context, 1), Ui.dp(context, 7), Ui.dp(context, 1), Ui.dp(context, 7))
-                    contentDescription = plural(type)
-                    setOnClickListener { choose(type) }
-                }
+            // One thin strip, each type's share in a darker shade of its colour; a tap on a share filters.
+            val shares = sized.map { (type, list) ->
+                val strength = if (kind == null || kind == type) 0.62f else 0.25f
                 // A small share keeps a width a finger can find.
-                bar.addView(part, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, maxOf(bytes.toFloat() / total, 0.06f)))
+                maxOf(list.sumOf { size(it) }.toFloat() / total, 0.06f) to blend(Ui.kindColor(type), Ui.CARD, strength)
             }
-            card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 26)).apply { topMargin = Ui.dp(this@DownloadsActivity, 4) })
+            val strip = Strip(this, shares) { index -> if (kinds.size > 1) choose(sized[index].key) }
+            strip.contentDescription = "Room taken by type"
+            card.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 26)).apply { topMargin = Ui.dp(this@DownloadsActivity, 6) })
         }
-        val chips = Flow(this, Ui.dp(this, 8))
-        for ((type, list) in kinds) {
-            chips.addView(pill("${plural(type)}  ${list.size}", kind == type, Ui.kindColor(type), sample(type)) { choose(type) })
+        if (kinds.size > 1) {
+            val chips = Flow(this, Ui.dp(this, 8))
+            for ((type, list) in kinds) {
+                chips.addView(pill("${plural(type)}  ${list.size}", kind == type, Ui.kindColor(type), sample(type)) { choose(type) })
+            }
+            card.addView(chips, spaced(8))
         }
-        card.addView(chips, spaced(8))
         return card
     }
 
@@ -413,11 +415,11 @@ class DownloadsActivity : Activity() {
     private fun pill(words: String, on: Boolean, color: Int, icon: String?, tap: () -> Unit) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = GradientDrawable().apply {
-            // A type's button carries its colour even when not chosen, so it reads with the bar and the icons.
+            // A type's button has a soft tint of its colour, and a border only while it is chosen.
             val typed = icon != null
             setColor(if (on) (color and 0x00FFFFFF) or 0x33000000 else if (typed) (color and 0x00FFFFFF) or 0x14000000 else 0)
             cornerRadius = Ui.dp(context, 18f)
-            setStroke(Ui.dp(context, if (on) 2 else 1), if (on || typed) color else Ui.LINE)
+            if (on || !typed) setStroke(Ui.dp(context, if (on) 2 else 1), if (on) color else Ui.LINE)
         }
         setPadding(Ui.dp(context, 12), Ui.dp(context, 7), Ui.dp(context, 12), Ui.dp(context, 7))
         if (icon != null) addView(FileTile(context, icon), LinearLayout.LayoutParams(Ui.dp(context, 22), Ui.dp(context, 22)).apply { marginEnd = Ui.dp(context, 7) })
@@ -433,6 +435,11 @@ class DownloadsActivity : Activity() {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, size))
         setTextColor(color)
         if (strong) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+
+    private fun blend(color: Int, under: Int, strength: Float): Int {
+        fun mix(shift: Int) = ((color shr shift and 0xFF) * strength + (under shr shift and 0xFF) * (1f - strength)).toInt()
+        return (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
     }
 
     private fun spaced(top: Int) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1036,6 +1043,81 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
             canvas.drawPath(path, paint)
         }
     }
+}
+
+// A thin bar with rounded ends, split in shares that touch; drawn slim, tapped on its full height.
+private class Strip(context: Context, private val shares: List<Pair<Float, Int>>, private val onPick: (Int) -> Unit) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val box = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val thick = Ui.dp(context, 6f)
+        box.set(0f, (height - thick) / 2f, width.toFloat(), (height + thick) / 2f)
+        path.reset()
+        path.addRoundRect(box, thick / 2f, thick / 2f, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(path)
+        val whole = shares.sumOf { it.first.toDouble() }.toFloat()
+        var from = 0f
+        for ((share, color) in shares) {
+            val to = from + width * share / whole
+            paint.color = color
+            canvas.drawRect(from, box.top, to, box.bottom, paint)
+            from = to
+        }
+        canvas.restore()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val whole = shares.sumOf { it.first.toDouble() }.toFloat()
+            var to = 0f
+            for ((index, share) in shares.withIndex()) {
+                to += width * share.first / whole
+                if (event.x <= to) {
+                    onPick(index)
+                    break
+                }
+            }
+        }
+        return true
+    }
+}
+
+// A rounded button's border in a run of colours, over an optional fill.
+private class Rim(colors: IntArray, private val line: Float, private val radius: Float, private val under: Int) : Drawable() {
+    // A run needs two colours; one type gives the same one twice.
+    private val run = if (colors.size > 1) colors else IntArray(2) { colors.firstOrNull() ?: Ui.LINE }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val box = RectF()
+
+    private var wash: Shader? = null
+
+    override fun onBoundsChange(bounds: Rect) {
+        box.set(bounds)
+        box.inset(line / 2f, line / 2f)
+        wash = LinearGradient(box.left, 0f, box.right, 0f, run, null, Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(canvas: Canvas) {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = under
+        canvas.drawRoundRect(box, radius, radius, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = line
+        paint.color = 0xFF000000.toInt()
+        paint.shader = wash
+        canvas.drawRoundRect(box, radius, radius, paint)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+
+    override fun setColorFilter(filter: ColorFilter?) {}
+
+    @Deprecated("Unused since API 29; the class must still give it.")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
 // Children side by side, going on to a new line when one does not fit.

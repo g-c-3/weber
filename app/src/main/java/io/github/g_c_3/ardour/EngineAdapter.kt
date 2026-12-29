@@ -151,6 +151,12 @@ class Tab {
     var home = false
     var startBack = false
 
+    // The addresses this tab has put into History in its life, so that Shield Mode can take them out (DECISIONS.md 382).
+    val seen = LinkedHashSet<String>()
+
+    // Set when the back list was cleared while a page was still loading: it is cleared once more when that page is done.
+    var forgetBack = false
+
     // A small picture of the tab for the tab list (DECISIONS.md 162); memory only, gone with the app.
     var preview: Bitmap? = null
 
@@ -1549,6 +1555,12 @@ object EngineAdapter {
             override fun onPageFinished(view: WebView, url: String?) {
                 record(view)
                 PrivacyReport.flush(view.context)
+                tabOf(view)?.let {
+                    if (it.forgetBack) {
+                        it.forgetBack = false
+                        view.clearHistory()
+                    }
+                }
                 if (!live(view)) return
                 Trace.log("FINISHED", "${Trace.safe(url)} progress=${view.progress} bypassCache=$bypassCache")
                 pageRules[view]?.let { if (it.adsStopped.get() + it.trackersStopped.get() > 0) Trace.log("BLOCK", "ads=${it.adsStopped.get()} trackers=${it.trackersStopped.get()}") }
@@ -1624,6 +1636,10 @@ object EngineAdapter {
                 val visitor = tabOf(view)
                 if (!isReload && url != null && visitor != null && !visitor.shield && !visitor.stealth) {
                     listener.onVisit(url)
+                    if (History.recording(view.context)) {
+                        visitor.seen.add(url)
+                        if (visitor.seen.size > SEEN_MAX) visitor.seen.remove(visitor.seen.first())
+                    }
                     // A page that changes its address without loading reports no new title of its own.
                     view.postDelayed({
                         if (tabOf(view) != null && view.url == url) listener.onVisitName(url, visitName(url, view.title))
@@ -2360,6 +2376,29 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         tab.stealth = true
         Trace.log("ACTION", "stealth on")
     }
+
+    // Every address the tab has been at: what it put into History, and what its Back and Forward list still holds.
+    fun takeTrail(tab: Tab): Set<String> {
+        val trail = LinkedHashSet(tab.seen)
+        tab.url?.let { trail.add(it) }
+        tab.engineView?.copyBackForwardList()?.let { list ->
+            for (i in 0 until list.size) list.getItemAtIndex(i)?.url?.let { trail.add(it) }
+        }
+        tab.seen.clear()
+        return trail
+    }
+
+    // Back and Forward start again from the page that is open (WebView.clearHistory).
+    fun clearBack(tab: Tab) {
+        tab.startBack = false
+        tab.savedState = null
+        tab.engineView?.let {
+            it.clearHistory()
+            tab.forgetBack = it.progress < 100
+        }
+    }
+
+    private const val SEEN_MAX = 1000
 
     fun startShield(tab: Tab): Boolean {
         tab.shield = true

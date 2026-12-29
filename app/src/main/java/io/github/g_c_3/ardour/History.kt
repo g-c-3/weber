@@ -208,6 +208,20 @@ object History {
     @Synchronized
     fun hasSite(context: Context, host: String): Boolean = ready(context).any { site(it.url) == host }
 
+    // Every line for these addresses, on any day (DECISIONS.md 382).
+    @Synchronized
+    fun forget(context: Context, addresses: Collection<String>) {
+        val gone = addresses.mapNotNullTo(HashSet()) { clean(it) }
+        if (gone.isEmpty()) return
+        val list = ready(context)
+        if (unreadable) return
+        if (list.removeAll { it.url in gone }) {
+            fresh = null
+            save(context, true)
+            sweep(context)
+        }
+    }
+
     @Synchronized
     fun remove(context: Context, gone: List<Visit>) {
         val keys = gone.mapTo(HashSet()) { it.url to it.whenMs }
@@ -224,6 +238,8 @@ object History {
         if (limit == null) {
             // Everything goes, also a file that could not be read.
             list.clear()
+            // The tabs' own lists of where they have been go with it.
+            EngineAdapter.tabs.forEach { it.seen.clear() }
             visits = list
             unreadable = false
         } else {

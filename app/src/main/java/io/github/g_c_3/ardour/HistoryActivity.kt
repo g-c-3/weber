@@ -43,6 +43,7 @@ class HistoryActivity : Activity() {
     private val picker = PickerSheet(this)
     private lateinit var holder: LinearLayout
     private lateinit var search: EditText
+    private lateinit var rest: View
     private lateinit var pause: TextView
     private lateinit var undoBar: UndoBar
     private var pending: List<History.Visit> = emptyList() // off the list, not yet deleted
@@ -109,7 +110,6 @@ class HistoryActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad * 5) // room under the last row for the Undo bar
-            isFocusableInTouchMode = true // keeps the keyboard down until the search field is tapped
             addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 44)))
             addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Ui.dp(context, 14)
@@ -135,9 +135,13 @@ class HistoryActivity : Activity() {
                 bottomMargin = Ui.dp(context, 24)
             })
         }
+        // The screen itself takes the focus, which keeps the keyboard down. On the column, taller than the screen, the focus
+        // scrolled the list a little as it opened.
+        root.isFocusableInTouchMode = true
+        rest = root
         setContentView(root)
         Ui.styleWindow(window)
-        column.requestFocus()
+        rest.requestFocus()
         if (Build.VERSION.SDK_INT >= 33) registerBack()
     }
 

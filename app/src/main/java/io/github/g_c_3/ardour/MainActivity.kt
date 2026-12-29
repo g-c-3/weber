@@ -2593,11 +2593,16 @@ class MainActivity : Activity() {
         if (!privateOn) {
             // The tab's start-screen state is held by the screen until copied; New Tab asks whether the tab is still blank (DECISIONS.md 279).
             saveTabState()
-            EngineAdapter.activeTab()?.let { tab -> if (EngineAdapter.startShield(tab)) activate(EngineAdapter.activeIndex()) }
+            EngineAdapter.activeTab()?.let { tab ->
+                // Turning Shield on erases what this tab has been through: from History, and from Back and Forward (382).
+                if (!tab.blank) History.forget(this, EngineAdapter.takeTrail(tab))
+                if (EngineAdapter.startShield(tab)) activate(EngineAdapter.activeIndex()) else if (!tab.blank) forgetBack(tab)
+                Unit
+            }
             applySecure()
             button.setOn(true)
             button.contentDescription = "Shield Mode, on"
-            showNotice(if (EngineAdapter.activeTab()?.stealth == true) "Stealth mode activated. A separate session with no sign-ins." else "Shield Mode on. Your sign-ins stay.")
+            showNotice(if (EngineAdapter.activeTab()?.stealth == true) "Stealth mode activated. A separate session with no sign-ins." else "Shield Mode on. This tab's history is erased; sign-ins stay.")
             return
         }
         when (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)) {
@@ -2661,9 +2666,28 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun forgetBack(tab: Tab) {
+        EngineAdapter.clearBack(tab)
+        startBack = false
+        backButton.isEnabled = if (homeOver) true else hasPage
+        forwardButton.isEnabled = false
+        refreshBack()
+    }
+
+    // Leaving Shield Mode: recording starts at the open page, which is the first one in History and in Back (382).
+    private fun recordFromHere(tab: Tab) {
+        if (tab.blank) return
+        forgetBack(tab)
+        val url = EngineAdapter.currentUrl() ?: return
+        if (!url.startsWith("http://") && !url.startsWith("https://") || !History.recording(this)) return
+        History.add(this, url)
+        tab.title?.let { History.rename(this, url, it) }
+        tab.seen.add(url)
+    }
+
     private fun leavePrivate(button: IconButton, delete: Boolean) {
         val rebuilt = EngineAdapter.activeTab()?.let { EngineAdapter.endShield(it, delete) } == true
-        if (rebuilt) activate(EngineAdapter.activeIndex())
+        if (rebuilt) activate(EngineAdapter.activeIndex()) else EngineAdapter.activeTab()?.let { recordFromHere(it) }
         applySecure()
         button.setOn(false)
         button.contentDescription = "Shield Mode, off"
