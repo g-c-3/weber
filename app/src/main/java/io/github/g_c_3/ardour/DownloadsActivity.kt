@@ -33,6 +33,7 @@ import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
@@ -48,7 +49,7 @@ import kotlin.math.sin
 // The files Ardour has saved (DECISIONS.md 323), opened from the menu. Everything is read from the system when the screen opens and
 // again every second while a download runs; Ardour keeps no list of its own. A card shows what takes the room, by type, and filters
 // by it; files are grouped by day, searched and sorted (DECISIONS.md 380). Tap a finished file to open it; a row's icons cancel,
-// retry or delete. A long press selects, with Share, Hide and Delete at the bottom; sliding on from it, or down the file tiles,
+// retry or delete. A long press selects, with Delete, Hide and Share at the top; sliding on from it, or down the file tiles,
 // selects or deselects more (354).
 class DownloadsActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -63,20 +64,18 @@ class DownloadsActivity : Activity() {
     private var all: List<Downloads.Item> = emptyList()
     private var kind: FileKind? = null // the type the list is narrowed to
     private var order = Sort.NEWEST
-    private var sortOpen = false
+    private var sortMenu: PopupWindow? = null
     private var query = ""
     private lateinit var searchField: SearchField
-    private lateinit var column: LinearLayout
-    private lateinit var actionBar: LinearLayout
     private val selected = LinkedHashSet<String>()
     private var selecting = false
     private val rows = LinkedHashMap<String, RowRef>() // the rows on screen, in order
     private var headerSelecting = false
     private lateinit var scroll: DragScroll
     private lateinit var selectAllButton: GlyphButton
-    private lateinit var deleteButton: ActionButton
-    private lateinit var hideButton: ActionButton
-    private lateinit var shareButton: ActionButton
+    private lateinit var deleteButton: GlyphButton
+    private lateinit var hideButton: GlyphButton
+    private lateinit var shareButton: GlyphButton
     private var dragBase: Set<String> = emptySet()
     private var dragAnchor = 0
     private var dragValue = true
@@ -104,7 +103,7 @@ class DownloadsActivity : Activity() {
         holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         kind = savedInstanceState?.getString("kind")?.let { saved -> FileKind.values().firstOrNull { it.name == saved } }
         order = Sort.values().firstOrNull { it.name == savedInstanceState?.getString("order") } ?: Sort.NEWEST
-        column = LinearLayout(this).apply {
+        val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad * 2)
         }
@@ -128,7 +127,13 @@ class DownloadsActivity : Activity() {
             addView(icon(Glyph.CLOSE, "Leave selection") { exitSelection() })
             addView(selectCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(this@DownloadsActivity, 8) })
             selectAllButton = icon(Glyph.SELECT_ALL, "Select all") { toggleAll() }
+            deleteButton = icon(Glyph.TRASH, "Delete selected") { askRemoveSelected() }.apply { tint = DELETE_RED }
+            hideButton = icon(Glyph.HIDE, "Hide selected") { hideSelected() }.apply { tint = HIDE_BLUE }
+            shareButton = icon(Glyph.SHARE, "Share selected") { shareSelected() }.apply { tint = Ui.EMBER }
             addView(selectAllButton)
+            addView(deleteButton)
+            addView(hideButton)
+            addView(shareButton)
         }
         val headers = FrameLayout(this).apply {
             addView(pageHeader, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -148,23 +153,6 @@ class DownloadsActivity : Activity() {
             }
         }
         undoBar = UndoBar(this) { undo() }
-        // The actions on a selection, named, at the bottom where the thumb is.
-        shareButton = ActionButton(this, Glyph.SHARE, "Share", Ui.EMBER) { shareSelected() }
-        hideButton = ActionButton(this, Glyph.HIDE, "Hide", HIDE_BLUE) { hideSelected() }
-        deleteButton = ActionButton(this, Glyph.TRASH, "Delete", DELETE_RED) { askRemoveSelected() }
-        actionBar = LinearLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Ui.CARD)
-                cornerRadius = Ui.dp(this@DownloadsActivity, 28f)
-                setStroke(Ui.dp(this@DownloadsActivity, 1), Ui.LINE)
-            }
-            elevation = Ui.dp(this@DownloadsActivity, 12f)
-            isClickable = true
-            visibility = View.GONE
-            val edge = Ui.dp(this@DownloadsActivity, 8)
-            setPadding(edge, edge, edge, edge)
-            for (button in listOf(shareButton, hideButton, deleteButton)) addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
         scroll.selecting = { selecting }
         scroll.indexAt = { y, nearest -> rowAt(y, nearest) }
         scroll.onBegin = { index -> beginDrag(index, rows.keys.elementAt(index) !in selected) }
@@ -176,14 +164,6 @@ class DownloadsActivity : Activity() {
             addView(undoBar, FrameLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = Ui.dp(this@DownloadsActivity, 24)
             })
-            addView(actionBar, FrameLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = Ui.dp(this@DownloadsActivity, 16)
-            })
-            actionBar.setOnApplyWindowInsetsListener { v, insets ->
-                (v.layoutParams as FrameLayout.LayoutParams).bottomMargin = insets.systemWindowInsetBottom + Ui.dp(this@DownloadsActivity, 16)
-                v.requestLayout()
-                insets
-            }
         }
         setContentView(root)
         Ui.styleWindow(window)
@@ -209,6 +189,8 @@ class DownloadsActivity : Activity() {
 
     // Leaving the screen ends the chance to undo.
     override fun onStop() {
+        sortMenu?.dismiss()
+        handler.removeCallbacks(tick)
         handler.removeCallbacks(undoExpire)
         undoBar.dismiss()
         commitDelete()
@@ -250,7 +232,8 @@ class DownloadsActivity : Activity() {
     private fun refresh() {
         handler.removeCallbacks(tick)
         // A redraw would pull the rows from under a sliding finger.
-        if (::scroll.isInitialized && scroll.busy) {
+        // Nor from under the open sort menu.
+        if (::scroll.isInitialized && scroll.busy || sortMenu != null) {
             handler.postDelayed(tick, 300L)
             return
         }
@@ -335,29 +318,16 @@ class DownloadsActivity : Activity() {
         val card = Ui.card(this).apply { setPadding(Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16)) }
         val kinds = all.groupBy { FileKind.of(it.name) }.entries.sortedByDescending { entry -> entry.value.sumOf { size(it) } }
         val picked = all.filter { kind == null || FileKind.of(it.name) == kind }
-        val count = picked.size
-        val named = kind?.let { if (count == 1) single(it) else single(it) + "s" } ?: if (count == 1) "file" else "files"
         card.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             val room = picked.sumOf { size(it) }
-            addView(text(if (room > 0L) Downloads.sizeText(room) else "0 KB", 26f, Ui.INK, true))
-            addView(text("in $count $named", 13f, Ui.MUTED, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = Ui.dp(this@DownloadsActivity, 8)
+            addView(text(if (room > 0L) Downloads.sizeText(room) else "0 KB", 22f, Ui.INK, true).apply { maxLines = 1 })
+            addView(pill("All ${all.size} ${if (all.size == 1) "file" else "files"}", kind == null, Ui.INK, null) { choose(null) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = Ui.dp(this@DownloadsActivity, 10)
             })
-            addView(pill(order.label + if (sortOpen) " ▴" else " ▾", sortOpen, Ui.INK, null) {
-                sortOpen = !sortOpen
-                redraw()
-            })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(pill(order.label + " \u25be", false, Ui.INK, null) {}.apply { setOnClickListener { showSorts(this) } })
         })
-        if (sortOpen) {
-            val sorts = Flow(this, Ui.dp(this, 8))
-            for (sort in Sort.values()) sorts.addView(pill(sort.label, sort == order, Ui.EMBER, null) {
-                order = sort
-                sortOpen = false
-                redraw()
-            })
-            card.addView(sorts, spaced(10))
-        }
         val total = all.sumOf { size(it) }
         if (total > 0L) {
             val bar = LinearLayout(this)
@@ -381,12 +351,53 @@ class DownloadsActivity : Activity() {
             card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 26)).apply { topMargin = Ui.dp(this@DownloadsActivity, 4) })
         }
         val chips = Flow(this, Ui.dp(this, 8))
-        chips.addView(pill("All  ${all.size}", kind == null, Ui.INK, null) { choose(null) })
         for ((type, list) in kinds) {
             chips.addView(pill("${plural(type)}  ${list.size}", kind == type, Ui.kindColor(type), sample(type)) { choose(type) })
         }
         card.addView(chips, spaced(8))
         return card
+    }
+
+    // The sort orders drop down under their button; a tap picks one and closes (DECISIONS.md 381).
+    private fun showSorts(anchor: View) {
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Ui.CARD)
+                cornerRadius = Ui.dp(context, 18f)
+                setStroke(Ui.dp(context, 1), Ui.LINE)
+            }
+            val edge = Ui.dp(context, 6)
+            setPadding(edge, edge, edge, edge)
+        }
+        val menu = PopupWindow(list, Ui.dp(this, 172), ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        for (sort in Sort.values()) {
+            val on = sort == order
+            list.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = Ui.dp(context, 44)
+                setPadding(Ui.dp(context, 14), 0, Ui.dp(context, 14), 0)
+                if (on) background = GradientDrawable().apply {
+                    setColor(Ui.accentA(0x26))
+                    cornerRadius = Ui.dp(context, 12f)
+                }
+                addView(text(sort.label, 15f, if (on) Ui.EMBER else Ui.INK, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (on) addView(text("\u2713", 15f, Ui.EMBER, true))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    order = sort
+                    menu.dismiss()
+                }
+            })
+        }
+        menu.elevation = Ui.dp(this, 12f)
+        menu.setOnDismissListener {
+            sortMenu = null
+            redraw()
+        }
+        sortMenu = menu
+        menu.showAsDropDown(anchor, 0, Ui.dp(this, 6), Gravity.END)
     }
 
     private fun choose(type: FileKind?) {
@@ -402,9 +413,11 @@ class DownloadsActivity : Activity() {
     private fun pill(words: String, on: Boolean, color: Int, icon: String?, tap: () -> Unit) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = GradientDrawable().apply {
-            setColor(if (on) (color and 0x00FFFFFF) or 0x24000000 else 0)
+            // A type's button carries its colour even when not chosen, so it reads with the bar and the icons.
+            val typed = icon != null
+            setColor(if (on) (color and 0x00FFFFFF) or 0x33000000 else if (typed) (color and 0x00FFFFFF) or 0x14000000 else 0)
             cornerRadius = Ui.dp(context, 18f)
-            setStroke(Ui.dp(context, 1), if (on) color else Ui.LINE)
+            setStroke(Ui.dp(context, if (on) 2 else 1), if (on || typed) color else Ui.LINE)
         }
         setPadding(Ui.dp(context, 12), Ui.dp(context, 7), Ui.dp(context, 12), Ui.dp(context, 7))
         if (icon != null) addView(FileTile(context, icon), LinearLayout.LayoutParams(Ui.dp(context, 22), Ui.dp(context, 22)).apply { marginEnd = Ui.dp(context, 7) })
@@ -439,17 +452,6 @@ class DownloadsActivity : Activity() {
         FileKind.ARCHIVE -> "Archives"
         FileKind.APP -> "Apps"
         FileKind.OTHER -> "Other"
-    }
-
-    private fun single(type: FileKind): String = when (type) {
-        FileKind.DOC -> "document"
-        FileKind.CODE -> "code file"
-        FileKind.PICTURE -> "picture"
-        FileKind.VIDEO -> "video"
-        FileKind.AUDIO -> "audio file"
-        FileKind.ARCHIVE -> "archive"
-        FileKind.APP -> "app"
-        FileKind.OTHER -> "other file"
     }
 
     // A name whose tile stands for the whole type.
@@ -612,9 +614,6 @@ class DownloadsActivity : Activity() {
     // Shows the selection on what is already drawn: header, buttons and rows, moving from one state to the other.
     private fun applySelection(animate: Boolean) {
         showHeader(selecting)
-        // Room under the list, so the last row can be scrolled clear of the action bar.
-        val pad = Ui.dp(this, 20)
-        column.setPadding(pad, pad, pad, if (selecting) pad * 2 + Ui.dp(this, 96) else pad * 2)
         selectCount.text = "${selected.size} selected"
         val chosen = current.filter { it.key in selected }
         selectAllButton.on = current.isNotEmpty() && chosen.size == current.size
@@ -672,16 +671,6 @@ class DownloadsActivity : Activity() {
         coming.animate().alpha(1f).translationY(0f).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator()).start()
         going.animate().alpha(0f).translationY(-shift).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator())
             .withEndAction { going.visibility = View.GONE }.start()
-        actionBar.animate().cancel()
-        if (selection) {
-            actionBar.visibility = View.VISIBLE
-            actionBar.alpha = 0f
-            actionBar.translationY = Ui.dp(this, 72f)
-            actionBar.animate().alpha(1f).translationY(0f).setDuration(420L).setInterpolator(SpringInterpolator()).withEndAction(null).start()
-        } else {
-            actionBar.animate().alpha(0f).translationY(Ui.dp(this, 48f)).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator())
-                .withEndAction { actionBar.visibility = View.GONE }.start()
-        }
     }
 
     private fun shareSelected() {
@@ -941,6 +930,11 @@ private class GlyphButton(context: Context, private val glyph: Glyph) : View(con
     // A colour of its own, for the action bar.
     var tint: Int? = null
 
+    fun usable(value: Boolean) {
+        isEnabled = value
+        alpha = if (value) 1f else 0.35f
+    }
+
     override fun onDraw(canvas: Canvas) {
         val size = Ui.dp(context, 20f)
         paint.color = tint ?: if (glyph == Glyph.RETRY || glyph == Glyph.DOWNLOAD || glyph == Glyph.PLAY) Ui.EMBER else Ui.MUTED
@@ -977,16 +971,17 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
             canvas.drawPath(path, paint)
         }
         Glyph.SHARE -> {
-            val r = size * 0.11f
-            val ax = x(0.78f); val ay = y(0.2f)
-            val bx = x(0.22f); val by = y(0.5f)
-            val cx = x(0.78f); val cy = y(0.8f)
-            canvas.drawLine(bx, by, ax, ay, paint)
-            canvas.drawLine(bx, by, cx, cy, paint)
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(ax, ay, r, paint)
-            canvas.drawCircle(bx, by, r, paint)
-            canvas.drawCircle(cx, cy, r, paint)
+            // An arrow rising out of an open tray.
+            path.reset()
+            path.moveTo(x(0.32f), y(0.4f)); path.lineTo(x(0.27f), y(0.4f)); path.quadTo(x(0.16f), y(0.4f), x(0.16f), y(0.51f))
+            path.lineTo(x(0.16f), y(0.8f)); path.quadTo(x(0.16f), y(0.92f), x(0.28f), y(0.92f))
+            path.lineTo(x(0.72f), y(0.92f)); path.quadTo(x(0.84f), y(0.92f), x(0.84f), y(0.8f))
+            path.lineTo(x(0.84f), y(0.51f)); path.quadTo(x(0.84f), y(0.4f), x(0.73f), y(0.4f)); path.lineTo(x(0.68f), y(0.4f))
+            canvas.drawPath(path, paint)
+            canvas.drawLine(x(0.5f), y(0.64f), x(0.5f), y(0.08f), paint)
+            path.reset()
+            path.moveTo(x(0.31f), y(0.26f)); path.lineTo(x(0.5f), y(0.07f)); path.lineTo(x(0.69f), y(0.26f))
+            canvas.drawPath(path, paint)
         }
         Glyph.RETRY -> {
             box.set(x(0.15f), y(0.15f), x(0.85f), y(0.85f))
@@ -1016,12 +1011,13 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
             canvas.drawPath(path, paint)
         }
         Glyph.HIDE -> {
+            // A closed eye: the lid and three lashes.
             path.reset()
-            path.moveTo(x(0.06f), y(0.5f)); path.quadTo(x(0.5f), y(0.12f), x(0.94f), y(0.5f)); path.quadTo(x(0.5f), y(0.88f), x(0.06f), y(0.5f))
+            path.moveTo(x(0.08f), y(0.38f)); path.quadTo(x(0.5f), y(0.84f), x(0.92f), y(0.38f))
             canvas.drawPath(path, paint)
-            canvas.drawLine(x(0.2f), y(0.88f), x(0.8f), y(0.12f), paint)
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(x(0.5f), y(0.5f), size * 0.1f, paint)
+            canvas.drawLine(x(0.5f), y(0.61f), x(0.5f), y(0.8f), paint)
+            canvas.drawLine(x(0.27f), y(0.54f), x(0.16f), y(0.7f), paint)
+            canvas.drawLine(x(0.73f), y(0.54f), x(0.84f), y(0.7f), paint)
         }
         Glyph.PAUSE -> {
             canvas.drawLine(x(0.34f), y(0.2f), x(0.34f), y(0.8f), paint)
@@ -1039,42 +1035,6 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
             path.moveTo(x(0.28f), y(0.52f)); path.lineTo(x(0.44f), y(0.68f)); path.lineTo(x(0.72f), y(0.34f))
             canvas.drawPath(path, paint)
         }
-    }
-}
-
-// One named action of the bar: its drawing in a soft disc of its colour, the word under it.
-private class ActionButton(context: Context, glyph: Glyph, label: String, color: Int, onTap: () -> Unit) : LinearLayout(context) {
-    init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 2))
-        contentDescription = "$label selected"
-        isClickable = true
-        isFocusable = true
-        addView(GlyphButton(context, glyph).apply {
-            tint = color
-            isClickable = false
-            isFocusable = false
-            isDuplicateParentStateEnabled = true
-            background = GradientDrawable().apply {
-                setColor((color and 0x00FFFFFF) or 0x2E000000)
-                cornerRadius = Ui.dp(context, 22f)
-            }
-        }, LayoutParams(Ui.dp(context, 64), Ui.dp(context, 44)))
-        addView(TextView(context).apply {
-            text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textPx(context, 13f))
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Ui.INK)
-            setPadding(0, Ui.dp(context, 4), 0, 0)
-        })
-        Ui.springPress(this)
-        setOnClickListener { onTap() }
-    }
-
-    fun usable(value: Boolean) {
-        isEnabled = value
-        alpha = if (value) 1f else 0.35f
     }
 }
 
