@@ -18,7 +18,12 @@ import java.util.concurrent.Executors
 // leaves the phone. Shield tabs, Stealth tabs and app windows are never recorded.
 object History {
     // `by` holds, for each tab that visited, its last time (DECISIONS.md 384); "" stands for a visit whose tab is not known.
-    class Visit(val url: String, val name: String, val whenMs: Long, val by: Map<String, Long> = emptyMap())
+    // `time` says how much of the time is kept and `siteOnly` that only the site's front address is (DECISIONS.md 386).
+    data class Visit(val url: String, val name: String, val whenMs: Long, val by: Map<String, Long> = emptyMap(), val time: Int = TIMED, val siteOnly: Boolean = false)
+
+    const val TIMED = 0
+    const val DATE = 1 // the day only: the time is its midnight
+    const val NONE = 2 // no date: the time is 0, and the line's place in the list is all that is left
 
     const val MAX = 5000
     private const val MARKS = 50
@@ -28,6 +33,7 @@ object History {
     private var visits: MutableList<Visit>? = null // oldest first
     private var unreadable = false // nothing is written over a file that could not be read
     private var fresh: String? = null // the address the last visit added to the list, not one it moved
+    private var freshAt = 0L
     private val writer = Executors.newSingleThreadExecutor()
     private val fileLock = Any()
 
@@ -38,6 +44,21 @@ object History {
     fun days(context: Context): Int = Prefs.getString(context, Prefs.HISTORY_KEEP, "90").toIntOrNull() ?: 90
 
     fun recording(context: Context): Boolean = !Prefs.get(context, Prefs.HISTORY_PAUSED) && days(context) > 0
+
+    // What new visits keep (DECISIONS.md 386).
+    private fun savesSite(context: Context): Boolean = Prefs.getString(context, Prefs.HISTORY_SAVES, "full") == "site"
+
+    private fun timeMode(context: Context): Int = Prefs.getString(context, Prefs.HISTORY_TIMES, "0").toIntOrNull() ?: TIMED
+
+    // The address as the list keeps it.
+    private fun stored(context: Context, url: String): String =
+        if (savesSite(context)) Uri.parse(url).run { "$scheme://$encodedAuthority/" } else url
+
+    private fun kept(mode: Int, now: Long): Long = when (mode) {
+        DATE -> dayStart(now)
+        NONE -> 0L
+        else -> now
+    }
 
     // A web address without any user name or password in it, else null.
     fun clean(url: String?): String? {
@@ -70,7 +91,7 @@ object History {
                     val o = a.getJSONObject(i)
                     val by = LinkedHashMap<String, Long>()
                     o.optJSONObject("b")?.let { marks -> for (tab in marks.keys()) by[tab] = marks.getLong(tab) }
-                    list.add(Visit(o.getString("u"), o.optString("n"), o.getLong("t"), by))
+                    list.add(Visit(o.getString("u"), o.optString("n"), o.getLong("t"), by, o.optInt("d", TIMED), o.optBoolean("s")))
                 }
             }
         } catch (e: Exception) {
@@ -92,7 +113,7 @@ object History {
             pages[line.url] = if (old == null) line else {
                 val marks = LinkedHashMap(marksOf(old))
                 for ((tab, at) in marksOf(line)) marks[tab] = maxOf(at, marks[tab] ?: at)
-                Visit(line.url, line.name.ifEmpty { old.name }, line.whenMs, marks)
+                line.copy(name = line.name.ifEmpty { old.name }, by = marks)
             }
         }
         if (pages.size == list.size) return false
@@ -110,6 +131,8 @@ object History {
                 val a = JSONArray()
                 for (v in list) {
                     val o = JSONObject().put("u", v.url).put("n", v.name).put("t", v.whenMs)
+                    if (v.time != TIMED) o.put("d", v.time)
+                    if (v.siteOnly) o.put("s", true)
                     if (v.by.isNotEmpty()) o.put("b", JSONObject().also { marks -> for ((tab, at) in v.by) marks.put(tab, at) })
                     a.put(o)
                 }
@@ -135,12 +158,23 @@ object History {
         if (now) write(app, copy, number) else writer.execute { write(app, copy, number) }
     }
 
-    // Drops what is older than the keep time. True when something went.
+    // Drops what is older than the keep time. A line with no date goes with the next dated line saved after it. True when
+    // something went.
     private fun expire(context: Context, list: MutableList<Visit>): Boolean {
         val days = days(context)
         if (days <= 0) return false
         val limit = System.currentTimeMillis() - days * DAY_MS
-        return list.removeAll { it.whenMs < limit }
+        var later: Long? = null
+        var gone = false
+        for (i in list.indices.reversed()) {
+            val line = list[i]
+            if (line.time != NONE) later = if (line.time == DATE) line.whenMs + DAY_MS - 1 else line.whenMs
+            if (later != null && later < limit) {
+                list.removeAt(i)
+                gone = true
+            }
+        }
+        return gone
     }
 
     private fun sweep(context: Context) = HistoryIcons.sweep(context, ready(context).mapTo(HashSet()) { site(it.url) })
@@ -174,13 +208,15 @@ object History {
     @Synchronized
     fun add(context: Context, address: String, tab: String) {
         if (!recording(context)) return
-        val url = clean(address) ?: return
+        val url = stored(context, clean(address) ?: return)
         val list = ready(context)
         if (unreadable) return
         val now = System.currentTimeMillis()
+        val mode = timeMode(context)
+        val stamp = kept(mode, now)
         // A search page that adds to or trims its own address just after loading is one visit: the later address replaces it.
         // Another tab's line is never taken for this one's rewrite.
-        val last = list.lastOrNull()?.takeIf { now - it.whenMs < REWRITE_MS && rewritten(it.url, url) && it.url == fresh && it.by.keys.all { key -> key == tab } }
+        val last = list.lastOrNull()?.takeIf { now - freshAt < REWRITE_MS && rewritten(it.url, url) && it.url == fresh && it.by.keys.all { key -> key == tab } }
         if (last != null) list.removeAt(list.lastIndex)
         val old = list.indexOfLast { it.url == url }
         val name = list.lastOrNull { it.url == url }?.name ?: last?.name.orEmpty()
@@ -190,15 +226,18 @@ object History {
             // A line from before tabs were noted keeps its time as an unknown tab's.
             if (line.by.isEmpty()) marks[""] = line.whenMs else marks.putAll(line.by)
         }
-        marks[tab] = now
+        // A page saved again without its time or date keeps no earlier one, of any tab.
+        if (mode != TIMED) for (key in marks.keys.toList()) marks[key] = stamp
+        marks[tab] = stamp
         if (marks.size > MARKS) {
             // The oldest tab's mark turns unknown, so that the line is never lost to another tab's Shield Mode.
             val first = marks.keys.first { it.isNotEmpty() && it != tab }
-            val at = marks.remove(first) ?: now
+            val at = marks.remove(first) ?: stamp
             marks[""] = maxOf(at, marks[""] ?: at)
         }
         fresh = if (old < 0) url else null
-        list.add(Visit(url, name, now, marks))
+        freshAt = now
+        list.add(Visit(url, name, stamp, marks, mode, savesSite(context)))
         val expired = expire(context, list)
         while (list.size > MAX) list.removeAt(0)
         save(context)
@@ -220,21 +259,21 @@ object History {
     // The page's title, once it is known; it never adds a line.
     @Synchronized
     fun rename(context: Context, address: String, name: String) {
-        if (!recording(context)) return
+        if (!recording(context) || savesSite(context)) return
         val url = clean(address) ?: return
         val words = name.trim().take(200)
         if (words.isEmpty()) return
         val list = ready(context)
         val i = list.indexOfLast { it.url == url }
         if (i < 0 || list[i].name == words) return
-        list[i] = Visit(url, words, list[i].whenMs, list[i].by)
+        list[i] = list[i].copy(name = words)
         save(context)
     }
 
     // A page that only showed an error is not a visit.
     @Synchronized
     fun undoFresh(context: Context, address: String) {
-        val url = clean(address) ?: return
+        val url = stored(context, clean(address) ?: return)
         if (url != fresh) return
         fresh = null
         val list = ready(context)
@@ -254,16 +293,30 @@ object History {
         val list = ready(context)
         if (unreadable) return
         var changed = false
+        val moved = ArrayList<Visit>()
         val lines = list.listIterator()
         while (lines.hasNext()) {
             val line = lines.next()
             if (tab !in line.by) continue
             changed = true
             val rest = line.by - tab
-            if (rest.isEmpty()) lines.remove() else lines.set(Visit(line.url, line.name, rest.values.maxOf { it }, rest))
+            if (rest.isEmpty()) {
+                lines.remove()
+                continue
+            }
+            val top = rest.values.maxOf { it }
+            when {
+                line.time == NONE || top == line.whenMs -> lines.set(line.copy(by = rest))
+                top == 0L -> lines.set(line.copy(whenMs = 0L, by = rest, time = NONE))
+                else -> {
+                    lines.remove()
+                    moved.add(line.copy(whenMs = top, by = rest, time = if (top == dayStart(top)) DATE else TIMED))
+                }
+            }
         }
         if (!changed) return
-        list.sortBy { it.whenMs }
+        // A line that went back to an earlier time goes back to its place; lines with no date stay where they are.
+        for (line in moved.sortedBy { it.whenMs }) list.add(list.indexOfLast { it.time != NONE && it.whenMs <= line.whenMs } + 1, line)
         fresh = null
         save(context, true)
         sweep(context)
@@ -278,9 +331,10 @@ object History {
         }
     }
 
-    // Removes what was visited before `limit`, or everything when it is null. False when the file could not be read.
+    // Removes what was visited before `limit`, or everything when it is null. Lines with no date go only when `undated` is set.
+    // False when the file could not be read.
     @Synchronized
-    fun clear(context: Context, limit: Long? = null): Boolean {
+    fun clear(context: Context, limit: Long? = null, undated: Boolean = false): Boolean {
         val list = ready(context)
         if (limit == null) {
             // Everything goes, also a file that could not be read.
@@ -289,10 +343,10 @@ object History {
             unreadable = false
         } else {
             if (unreadable) return false
-            list.removeAll { it.whenMs < limit }
+            list.removeAll { if (it.time == NONE) undated else it.whenMs < limit }
             // A cleared time must not come back when a later tab's visit is taken out.
             list.replaceAll { line ->
-                if (line.by.values.none { it < limit }) line else Visit(line.url, line.name, line.whenMs, line.by.filterValues { it >= limit })
+                if (line.by.values.none { it != 0L && it < limit }) line else line.copy(by = line.by.filterValues { it == 0L || it >= limit })
             }
         }
         fresh = null

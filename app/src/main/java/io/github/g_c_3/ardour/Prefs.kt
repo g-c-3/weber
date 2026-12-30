@@ -129,6 +129,9 @@ object Prefs {
     // History (DECISIONS.md 362): paused keeps the list and saves nothing new; the keep time is in days, "0" is off.
     const val HISTORY_PAUSED = "history_paused"
     const val HISTORY_KEEP = "history_keep"
+    // What new visits keep (DECISIONS.md 386): "full" or "site", and "0" date and time, "1" date only, "2" neither.
+    const val HISTORY_SAVES = "history_saves"
+    const val HISTORY_TIMES = "history_times"
 
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
 

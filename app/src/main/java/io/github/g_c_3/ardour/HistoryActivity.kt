@@ -227,6 +227,13 @@ class HistoryActivity : Activity() {
 
     private fun clock(whenMs: Long): String = DateFormat.getTimeFormat(this).format(Date(whenMs))
 
+    // The line under a search result: as much of the time as was kept.
+    private fun whenOf(visit: History.Visit): String = when (visit.time) {
+        History.NONE -> "No date"
+        History.DATE -> dayName(visit.whenMs)
+        else -> "${dayName(visit.whenMs)}, ${clock(visit.whenMs)}"
+    }
+
     private fun heading(words: String) = TextView(this).apply {
         text = words
         textSize = 14f
@@ -281,7 +288,7 @@ class HistoryActivity : Activity() {
             holder.addView(View(this), LinearLayout.LayoutParams(1, Ui.dp(this, 10)))
             val card = newCard()
             saved.take(shown).forEach { addRow(card, row(it.url, it.name, null, null)) }
-            found.take(shown).forEach { addRow(card, row(it.url, it.name, it, "${dayName(it.whenMs)}, ${clock(it.whenMs)}")) }
+            found.take(shown).forEach { addRow(card, row(it.url, it.name, it, whenOf(it))) }
             if (found.size > shown) more()
             return
         }
@@ -291,10 +298,19 @@ class HistoryActivity : Activity() {
             return
         }
         // By day, and in a day by site: a site with several pages takes one line that unfolds (DECISIONS.md 365).
+        // A line with no date is in a group of its own, under the day of the next dated line saved after it (DECISIONS.md 386).
+        val groups = LinkedHashMap<Pair<Boolean, Long?>, ArrayList<History.Visit>>()
+        var day: Long? = null
+        for (visit in all) {
+            val undated = visit.time == History.NONE
+            if (!undated) day = History.dayStart(visit.whenMs)
+            groups.getOrPut(undated to day) { ArrayList() }.add(visit)
+        }
         var lines = 0
-        for ((day, visits) in all.groupBy { History.dayStart(it.whenMs) }) {
+        for ((group, visits) in groups) {
             if (lines >= shown) break
-            holder.addView(heading(dayName(day)))
+            val (undated, at) = group
+            holder.addView(heading(if (undated || at == null) "No date" else dayName(at)))
             val card = newCard()
             for ((site, pages) in visits.groupBy { History.site(it.url) }) {
                 if (lines >= shown) break
@@ -303,7 +319,7 @@ class HistoryActivity : Activity() {
                     addRow(card, row(pages[0].url, pages[0].name, pages[0], null))
                     continue
                 }
-                val key = "$day|$site"
+                val key = "$undated|$at|$site"
                 addRow(card, siteRow(key, site, pages))
                 if (key in open) pages.forEach { addRow(card, row(it.url, it.name, it, null, true)) }
             }
@@ -374,9 +390,13 @@ class HistoryActivity : Activity() {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 })
-                val from = clock(pages.last().whenMs)
-                val to = clock(pages.first().whenMs)
-                addView(small("${pages.size} pages  •  " + if (from == to) to else "$from – $to"))
+                val timed = pages.filter { it.time == History.TIMED }
+                val span = if (timed.isEmpty()) "" else {
+                    val from = clock(timed.last().whenMs)
+                    val to = clock(timed.first().whenMs)
+                    "  •  " + if (from == to) to else "$from – $to"
+                }
+                addView(small("${pages.size} pages$span"))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 12) })
             addView(TextView(context).apply {
                 text = "›"
@@ -413,7 +433,7 @@ class HistoryActivity : Activity() {
                     ellipsize = TextUtils.TruncateAt.END
                 })
                 addView(TextView(ctx).apply {
-                    text = site
+                    text = if (visit?.siteOnly == true && name.isEmpty()) "Tap opens the front page" else site
                     textSize = 12f
                     setTextColor(Ui.MUTED)
                     maxLines = 1
@@ -441,7 +461,7 @@ class HistoryActivity : Activity() {
                     setPadding(0, Ui.dp(ctx, 3), 0, 0)
                 })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = if (inSite) 0 else Ui.dp(ctx, 12) })
-            if (visit != null && whenWords == null) addView(TextView(ctx).apply {
+            if (visit != null && visit.time == History.TIMED && whenWords == null) addView(TextView(ctx).apply {
                 text = clock(visit.whenMs)
                 textSize = 12f
                 setTextColor(Ui.MUTED)
@@ -485,11 +505,12 @@ class HistoryActivity : Activity() {
         undoBar.dismiss()
         commitDelete()
         val all = History.all(this)
-        val days = all.map { History.dayStart(it.whenMs) }.distinct() // newest first
+        val dated = all.filter { it.time != History.NONE }
+        val days = dated.map { History.dayStart(it.whenMs) }.distinct().sortedDescending()
         val options = listOf(PickOption(ALL, "All history", "Every page in the list.")) +
             days.dropLast(1).map { day ->
                 val label = dayName(day).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
-                PickOption(day.toString(), "Older than $label", "${pages(all.count { it.whenMs < day })} from before that day.")
+                PickOption(day.toString(), "Older than $label", "${pages(dated.count { it.whenMs < day })} from before that day.")
             }
         picker.show("Clear history", "Choose what to remove. Bookmarks stay.", options, "") { confirmClear(it) }
     }
@@ -498,16 +519,24 @@ class HistoryActivity : Activity() {
 
     private fun confirmClear(value: String) {
         val limit = value.toLongOrNull()
-        val count = History.all(this).count { limit == null || it.whenMs < limit }
+        val all = History.all(this)
+        val count = all.count { limit == null || (it.time != History.NONE && it.whenMs < limit) }
+        val undated = all.count { it.time == History.NONE }
+        // Clearing by age leaves the pages with no date, unless the box is ticked (DECISIONS.md 386).
+        val choices = if (limit == null || undated == 0) emptyList()
+        else listOf(Choice("Also remove pages with no date", "${pages(undated)}, whenever visited.", false))
         val what = if (limit == null) "All history: ${pages(count)}." else "${pages(count)} from before ${dayName(limit)}."
         sheet.show(
             title = "Clear history?",
             body = "$what Bookmarks are not removed. This cannot be undone.",
             confirm = "Clear",
             dangerConfirm = true,
-        ) {
-            val done = History.clear(this, limit)
-            Trace.log("ACTION", "history cleared all=${limit == null} ok=$done")
+            choices = choices,
+            choicesOptional = true,
+        ) { ticked ->
+            val also = ticked.firstOrNull() == true
+            val done = History.clear(this, limit, also)
+            Trace.log("ACTION", "history cleared all=${limit == null} undated=$also ok=$done")
             logos.clear()
             shown = PAGE
             build()

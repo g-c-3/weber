@@ -132,6 +132,10 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(historyKeepRow())
             addView(Ui.divider(this@SettingsActivity))
+            addView(historySavesRow())
+            addView(Ui.divider(this@SettingsActivity))
+            addView(historyTimesRow())
+            addView(Ui.divider(this@SettingsActivity))
             addView(exitDeleteRow())
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Hide phone details", "Sites see a plain Android 10 with the letter K and a Chrome-style agent, not your phone's model, its firmware build or the WebView marker. Some sites that ask for your exact model may look different. Open pages change when they load again. On by default.", Prefs.HIDE_DEVICE, true))
@@ -549,6 +553,40 @@ class SettingsActivity : Activity() {
     ) {
         Prefs.setString(this, Prefs.HISTORY_KEEP, it)
         History.expireNow(applicationContext)
+    }
+
+    // What a new line of History holds (DECISIONS.md 386).
+    private fun historySavesRow(): View = PickerRow.build(
+        this, picker, "What History saves",
+        "Full address keeps the page's address and title. Site only keeps just the site, so a tap on the line opens its front page. It changes new visits only; lines already listed stay as they are. The site's logo is kept either way.",
+        "What a new line of History holds.",
+        listOf(
+            PickOption("full", "Full address", "The page and its title."),
+            PickOption("site", "Site only", "Only the site name. No page, no title."),
+        ),
+        Prefs.getString(this, Prefs.HISTORY_SAVES, "full"),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("Full address", "Site only")),
+    ) {
+        Prefs.setString(this, Prefs.HISTORY_SAVES, it)
+        Trace.log("ACTION", "history saves=$it")
+    }
+
+    private fun historyTimesRow(): View = PickerRow.build(
+        this, picker, "Times in History",
+        "Date only keeps the day of a visit and no clock time. No date or time keeps neither: such pages sit in a No date group, between the days they were visited. Keep history for deletes them with the next dated day after them; until there is one, they stay until you clear them. It changes new visits only, but a page you visit again loses its earlier time or date for good.",
+        "How much of the time of a visit is saved.",
+        listOf(
+            PickOption("0", "Date and time", "The day and the clock time."),
+            PickOption("1", "Date only", "Under its day, no clock time."),
+            PickOption("2", "No date or time", "Nothing about when is saved."),
+        ),
+        Prefs.getString(this, Prefs.HISTORY_TIMES, "0"),
+        ::showInfo,
+        buttonWidth = PickerRow.width(this, listOf("Date and time", "Date only", "No date or time")),
+    ) {
+        Prefs.setString(this, Prefs.HISTORY_TIMES, it)
+        Trace.log("ACTION", "history times=$it")
     }
 
     // Delete on exit (DECISIONS.md 252): what the app deletes for every site when it closes, normal tabs only.
