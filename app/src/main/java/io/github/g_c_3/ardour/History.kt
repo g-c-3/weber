@@ -331,10 +331,10 @@ object History {
         }
     }
 
-    // Removes what was visited before `limit`, or everything when it is null. Lines with no date go only when `undated` is set.
-    // False when the file could not be read.
+    // Removes what was visited before `limit`, or everything when it is null. Of the lines with no date, only those named in
+    // `undated` go. False when the file could not be read.
     @Synchronized
-    fun clear(context: Context, limit: Long? = null, undated: Boolean = false): Boolean {
+    fun clear(context: Context, limit: Long? = null, undated: Set<String> = emptySet()): Boolean {
         val list = ready(context)
         if (limit == null) {
             // Everything goes, also a file that could not be read.
@@ -343,11 +343,29 @@ object History {
             unreadable = false
         } else {
             if (unreadable) return false
-            list.removeAll { if (it.time == NONE) undated else it.whenMs < limit }
+            list.removeAll { if (it.time == NONE) it.url in undated else it.whenMs < limit }
             // A cleared time must not come back when a later tab's visit is taken out.
             list.replaceAll { line ->
                 if (line.by.values.none { it != 0L && it < limit }) line else line.copy(by = line.by.filterValues { it == 0L || it >= limit })
             }
+        }
+        fresh = null
+        save(context, true)
+        sweep(context)
+        return true
+    }
+
+    // Removes the lines the person ticked: whole days, and groups with no date (DECISIONS.md 387). `days` are the ticked days,
+    // whose times must not come back from a line that stays. False when the file could not be read.
+    @Synchronized
+    fun clearChosen(context: Context, gone: List<Visit>, days: Set<Long>): Boolean {
+        val list = ready(context)
+        if (unreadable) return false
+        val urls = gone.mapTo(HashSet()) { it.url }
+        list.removeAll { it.url in urls }
+        val cleared = { at: Long -> at != 0L && dayStart(at) in days }
+        list.replaceAll { line ->
+            if (line.by.values.none(cleared)) line else line.copy(by = line.by.filterValues { !cleared(it) })
         }
         fresh = null
         save(context, true)

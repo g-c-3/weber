@@ -227,6 +227,19 @@ class HistoryActivity : Activity() {
 
     private fun clock(whenMs: Long): String = DateFormat.getTimeFormat(this).format(Date(whenMs))
 
+    // The list's groups, newest first: a day, or lines with no date under the day of the next dated line saved after them
+    // (DECISIONS.md 386). The key says whether the group has no date, and the day.
+    private fun groups(all: List<History.Visit>): Map<Pair<Boolean, Long?>, List<History.Visit>> {
+        val groups = LinkedHashMap<Pair<Boolean, Long?>, ArrayList<History.Visit>>()
+        var day: Long? = null
+        for (visit in all) {
+            val undated = visit.time == History.NONE
+            if (!undated) day = History.dayStart(visit.whenMs)
+            groups.getOrPut(undated to day) { ArrayList() }.add(visit)
+        }
+        return groups
+    }
+
     // The line under a search result: as much of the time as was kept.
     private fun whenOf(visit: History.Visit): String = when (visit.time) {
         History.NONE -> "No date"
@@ -298,16 +311,8 @@ class HistoryActivity : Activity() {
             return
         }
         // By day, and in a day by site: a site with several pages takes one line that unfolds (DECISIONS.md 365).
-        // A line with no date is in a group of its own, under the day of the next dated line saved after it (DECISIONS.md 386).
-        val groups = LinkedHashMap<Pair<Boolean, Long?>, ArrayList<History.Visit>>()
-        var day: Long? = null
-        for (visit in all) {
-            val undated = visit.time == History.NONE
-            if (!undated) day = History.dayStart(visit.whenMs)
-            groups.getOrPut(undated to day) { ArrayList() }.add(visit)
-        }
         var lines = 0
-        for ((group, visits) in groups) {
+        for ((group, visits) in groups(all)) {
             if (lines >= shown) break
             val (undated, at) = group
             holder.addView(heading(if (undated || at == null) "No date" else dayName(at)))
@@ -507,13 +512,63 @@ class HistoryActivity : Activity() {
         val all = History.all(this)
         val dated = all.filter { it.time != History.NONE }
         val days = dated.map { History.dayStart(it.whenMs) }.distinct().sortedDescending()
-        val options = listOf(PickOption(ALL, "All history", "Every page in the list.")) +
+        val options = listOf(
+            PickOption(ALL, "All history", "Every page in the list."),
+            PickOption(CHOOSE, "Choose days", "Tick exactly what goes."),
+        ) +
             days.dropLast(1).map { day ->
                 val label = dayName(day).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
                 PickOption(day.toString(), "Older than $label", "${pages(dated.count { it.whenMs < day })} from before that day.")
             }
-        picker.show("Clear history", "Choose what to remove. Bookmarks stay.", options, "") { confirmClear(it) }
+        picker.show("Clear history", "Choose what to remove. Bookmarks stay.", options, "") {
+            if (it == CHOOSE) chooseDays() else confirmClear(it)
+        }
     }
+
+    // Ticks for each day and each group with no date; only what is ticked goes (DECISIONS.md 387).
+    private fun chooseDays() {
+        val listed = groups(History.all(this)).entries.toList()
+        if (listed.isEmpty()) return
+        val choices = listed.mapIndexed { i, (key, visits) ->
+            val (undated, at) = key
+            if (!undated && at != null) {
+                Choice(dayName(at), pages(visits.size), false)
+            } else {
+                // Between the day it is listed under and the next older day with pages.
+                val older = listed.drop(i + 1).firstOrNull { !it.key.first }?.key?.second
+                val where = when {
+                    at != null && older != null -> "Between ${plainDay(at)} and ${plainDay(older)}"
+                    at != null -> "Older than ${plainDay(at)}"
+                    older != null -> "Newer than ${plainDay(older)}"
+                    else -> "No dated pages"
+                }
+                Choice("No date", "$where  •  ${pages(visits.size)}", false, accent = true)
+            }
+        }
+        val chosen = { ticked: List<Boolean> -> listed.filterIndexed { i, _ -> ticked.getOrNull(i) == true } }
+        sheet.show(
+            title = "Choose days",
+            body = "Tick what to clear. Bookmarks are not removed. This cannot be undone.",
+            confirm = "Clear",
+            dangerConfirm = true,
+            choices = choices,
+            confirmFor = { ticked ->
+                val n = chosen(ticked).sumOf { it.value.size }
+                if (n == 0) "Clear" else "Clear ${pages(n)}"
+            },
+        ) { ticked ->
+            val picked = chosen(ticked)
+            val days = picked.filter { !it.key.first }.mapNotNullTo(HashSet()) { it.key.second }
+            val done = History.clearChosen(this, picked.flatMap { it.value }, days)
+            Trace.log("ACTION", "history cleared chosen days=${days.size} groups=${picked.size} ok=$done")
+            logos.clear()
+            shown = PAGE
+            build()
+        }
+    }
+
+    // A day's name inside a sentence.
+    private fun plainDay(day: Long): String = dayName(day).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
 
     private fun pages(n: Int) = if (n == 1) "1 page" else "$n pages"
 
@@ -521,10 +576,11 @@ class HistoryActivity : Activity() {
         val limit = value.toLongOrNull()
         val all = History.all(this)
         val count = all.count { limit == null || (it.time != History.NONE && it.whenMs < limit) }
-        val undated = all.count { it.time == History.NONE }
-        // Clearing by age leaves the pages with no date, unless the box is ticked (DECISIONS.md 386).
-        val choices = if (limit == null || undated == 0) emptyList()
-        else listOf(Choice("Also remove pages with no date", "${pages(undated)}, whenever visited.", false))
+        // Clearing by age leaves the pages with no date, unless the box is ticked, and then takes only the groups listed below
+        // that day (DECISIONS.md 387).
+        val below = if (limit == null) emptyList() else groups(all).filterKeys { (none, at) -> none && at != null && at <= limit }.values.flatten()
+        val choices = if (limit == null || below.isEmpty()) emptyList()
+        else listOf(Choice("Also remove pages with no date", "${pages(below.size)}, only those below ${plainDay(limit)}.", false))
         val what = if (limit == null) "All history: ${pages(count)}." else "${pages(count)} from before ${dayName(limit)}."
         sheet.show(
             title = "Clear history?",
@@ -535,7 +591,7 @@ class HistoryActivity : Activity() {
             choicesOptional = true,
         ) { ticked ->
             val also = ticked.firstOrNull() == true
-            val done = History.clear(this, limit, also)
+            val done = History.clear(this, limit, if (also) below.mapTo(HashSet()) { it.url } else emptySet())
             Trace.log("ACTION", "history cleared all=${limit == null} undated=$also ok=$done")
             logos.clear()
             shown = PAGE
@@ -547,6 +603,7 @@ class HistoryActivity : Activity() {
         const val URL = "url"
         private const val SEARCH = "search"
         private const val ALL = "all"
+        private const val CHOOSE = "choose"
         private const val PAGE = 150
         private const val UNDO_MS = 5000L
     }

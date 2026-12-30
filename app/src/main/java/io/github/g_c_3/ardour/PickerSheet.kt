@@ -153,7 +153,13 @@ class PickerSheet(private val activity: Activity) {
 }
 
 // A scroll view that grows with its content up to `cap` pixels, so a long list never pushes the card off the screen.
-private class CappedScroll(context: Context, private val cap: Int) : ScrollView(context) {
+internal class CappedScroll(context: Context, private val cap: Int) : ScrollView(context) {
+    // Inside a card that can scroll as a whole, a drag on a list that has more to show stays with the list.
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (canScrollVertically(1) || canScrollVertically(-1)) parent?.requestDisallowInterceptTouchEvent(true)
+        return super.onInterceptTouchEvent(ev)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
     }

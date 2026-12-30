@@ -18,12 +18,16 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 // One tickable choice on a confirmation card: a title, one line under it and its starting state.
-class Choice(val label: String, val detail: String, val checked: Boolean)
+class Choice(val label: String, val detail: String, val checked: Boolean, val accent: Boolean = false)
 
 // A confirmation card over the page, drawn by Ardour (DECISIONS.md 38): a dimmed backdrop, a card that rises in with a
 // spring, optional tickable choices, a quiet Cancel (own label and action on request) and a glowing confirm button. A
 // tap outside the card, or Back, cancels without running the quiet button's action. With choices, the confirm button dims while none is ticked and hands back the ticked states in order.
 class ConfirmSheet(private val activity: Activity, private val onChange: () -> Unit) {
+    private companion object {
+        const val LONG_LIST = 5
+    }
+
     private var backdrop: FrameLayout? = null
     private var card: LinearLayout? = null
     private var dismissHook: (() -> Unit)? = null
@@ -58,6 +62,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldNumeric: Boolean = false,
         fieldPlain: Boolean = false,
         choicesOptional: Boolean = false,
+        confirmFor: ((List<Boolean>) -> String)? = null, // the confirm button's words, from what is ticked
         content: View? = null, // drawn in place of the title and body (the save card, DECISIONS.md 371)
         onPickPicture: (() -> Unit)? = null, // the icon choice row under the choices (DECISIONS.md 347, 352)
         onDismiss: (() -> Unit)? = null, // runs when the card closes by any way, before a button's own action (DECISIONS.md 308)
@@ -131,13 +136,27 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         }
         val states = choices.map { it.checked }.toMutableList()
         var confirmButton: TextView? = null
-        val refreshConfirm = { confirmButton?.let { Ui.setBusy(it, choices.isNotEmpty() && !choicesOptional && states.none { on -> on }) } }
+        val refreshConfirm = {
+            confirmButton?.let {
+                if (confirmFor != null) it.text = confirmFor(states)
+                Ui.setBusy(it, choices.isNotEmpty() && !choicesOptional && states.none { on -> on })
+            }
+        }
+        // A long list of choices scrolls by itself, so the buttons stay in view.
+        val ticks = if (choices.size <= LONG_LIST) box else LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         choices.forEachIndexed { i, choice ->
-            box.addView(
+            ticks.addView(
                 ChoiceRow(activity, choice) { on ->
                     states[i] = on
                     refreshConfirm()
                 },
+            )
+        }
+        if (ticks !== box) {
+            val cap = activity.resources.displayMetrics.heightPixels * 9 / 20
+            box.addView(
+                CappedScroll(activity, cap).apply { addView(ticks) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
         }
         if (onPickPicture != null) {
@@ -385,7 +404,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             view.outlineSpotShadowColor = neon
         }
         paint(false)
-        Ui.springPress(view) { down -> if (down) paint(true) else if (!fired) paint(false) }
+        Ui.springPress(view) { down -> if (down && view.isEnabled) paint(true) else if (!fired) paint(false) }
         view.setOnClickListener {
             if (fired) return@setOnClickListener
             fired = true
@@ -442,7 +461,7 @@ private class ChoiceRow(context: Context, choice: Choice, private val onToggle: 
             text = choice.label
             textSize = 16f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setTextColor(Ui.INK)
+            setTextColor(if (choice.accent) Ui.EMBER else Ui.INK)
         })
         texts.addView(TextView(context).apply {
             text = choice.detail
