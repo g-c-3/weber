@@ -132,6 +132,10 @@ object Prefs {
     // What new visits keep (DECISIONS.md 386): "full" or "site", and "0" date and time, "1" date only, "2" neither.
     const val HISTORY_SAVES = "history_saves"
     const val HISTORY_TIMES = "history_times"
+    // The History screen's view and order (DECISIONS.md 389).
+    const val HISTORY_BY_SITE = "history_by_site"
+    const val HISTORY_DAYS_OLDEST = "history_days_oldest"
+    const val HISTORY_SITE_ORDER = "history_site_order"
 
     private fun store(context: Context) = context.getSharedPreferences("ardour_options", Context.MODE_PRIVATE)
 

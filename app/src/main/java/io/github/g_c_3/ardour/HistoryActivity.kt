@@ -27,8 +27,10 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
@@ -40,7 +42,8 @@ import java.util.Locale
 
 // The visited pages by day (DECISIONS.md 362), opened from the menu. The search also finds bookmarks, listed first and marked. A tap
 // hands the address back to the browser; a swipe to the right deletes, with a few seconds to undo; Clear asks before it removes.
-// Holding a row picks pages, to delete them or remove their time (DECISIONS.md 389).
+// Holding a row picks pages, to delete them or remove their time. Three buttons under the search choose the view, by day or by
+// site, which pages show, and their order (DECISIONS.md 389).
 class HistoryActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val sheet = ConfirmSheet(this) {}
@@ -57,6 +60,12 @@ class HistoryActivity : Activity() {
     private var listed: List<History.Visit> = emptyList() // the history lines the list or the search holds
     private lateinit var selectBar: LinearLayout
     private lateinit var selectCount: TextView
+    private var only = Only.ALL // which pages show; not remembered, so that a short list is not taken for lost history
+    private lateinit var chips: View
+    private lateinit var viewChip: HistoryChip
+    private lateinit var onlyChip: HistoryChip
+    private lateinit var sortChip: HistoryChip
+    private var menu: PopupWindow? = null
     private var bookmarked: Map<String, Bookmarks.Mark> = emptyMap()
     private val logos = HashMap<String, Bitmap>()
     private val undoExpire = Runnable {
@@ -116,12 +125,16 @@ class HistoryActivity : Activity() {
             addView(header, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(buttons, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
         }
+        chips = makeChips()
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad * 5) // room under the last row for the Undo bar
             addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 44)))
             addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Ui.dp(context, 14)
+            })
+            addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(context, 10)
             })
             addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Ui.dp(context, 6)
@@ -173,6 +186,7 @@ class HistoryActivity : Activity() {
     // Leaving the screen ends the chance to undo.
     override fun onStop() {
         HistoryIcons.onChange = null
+        menu?.dismiss()
         handler.removeCallbacks(undoExpire)
         undoBar.dismiss()
         commitDelete()
@@ -208,6 +222,119 @@ class HistoryActivity : Activity() {
         minWidth = Ui.dp(context, 76) // room to spare, so bold system text is not clipped
         setPadding(Ui.dp(context, 14), Ui.dp(context, 8), Ui.dp(context, 14), Ui.dp(context, 8))
         setOnClickListener { tap() }
+    }
+
+    // The three buttons; they scroll sideways where large text makes them wider than the screen.
+    private fun makeChips(): View {
+        viewChip = HistoryChip(this) { chooseView() }
+        onlyChip = HistoryChip(this) { chooseOnly() }
+        sortChip = HistoryChip(this) { chooseSort() }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            for (chip in listOf(viewChip, onlyChip, sortChip)) {
+                addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = Ui.dp(this@HistoryActivity, 8)
+                })
+            }
+        }
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+    }
+
+    private fun bySite(): Boolean = Prefs.get(this, Prefs.HISTORY_BY_SITE)
+
+    private fun oldestDayFirst(): Boolean = Prefs.get(this, Prefs.HISTORY_DAYS_OLDEST)
+
+    private fun siteOrder(): SiteOrder {
+        val stored = Prefs.getString(this, Prefs.HISTORY_SITE_ORDER, SiteOrder.LATEST.name)
+        return SiteOrder.values().firstOrNull { it.name == stored } ?: SiteOrder.LATEST
+    }
+
+    private fun showChips() {
+        viewChip.show(if (bySite()) "By site" else "By day", false)
+        onlyChip.show(only.label, only != Only.ALL)
+        sortChip.show(if (bySite()) siteOrder().label else if (oldestDayFirst()) "Oldest" else "Newest", false)
+    }
+
+    private fun chooseView() = dropDown(viewChip, listOf("By day", "By site"), if (bySite()) 1 else 0) {
+        Prefs.set(this, Prefs.HISTORY_BY_SITE, it == 1)
+        changed()
+    }
+
+    private fun chooseOnly() = dropDown(onlyChip, Only.values().map { it.label }, only.ordinal) {
+        only = Only.values()[it]
+        changed()
+    }
+
+    private fun chooseSort() {
+        if (bySite()) {
+            dropDown(sortChip, SiteOrder.values().map { it.label }, siteOrder().ordinal) {
+                Prefs.setString(this, Prefs.HISTORY_SITE_ORDER, SiteOrder.values()[it].name)
+                changed()
+            }
+        } else {
+            dropDown(sortChip, listOf("Newest", "Oldest"), if (oldestDayFirst()) 1 else 0) {
+                Prefs.set(this, Prefs.HISTORY_DAYS_OLDEST, it == 1)
+                changed()
+            }
+        }
+    }
+
+    private fun changed() {
+        shown = PAGE
+        build()
+    }
+
+    private fun dropDown(anchor: HistoryChip, words: List<String>, chosen: Int, pick: (Int) -> Unit) {
+        hideKeyboard()
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Ui.CARD)
+                cornerRadius = Ui.dp(context, 18f)
+                setStroke(Ui.dp(context, 1), Ui.LINE)
+            }
+            val edge = Ui.dp(context, 6)
+            setPadding(edge, edge, edge, edge)
+        }
+        val popup = PopupWindow(list, Ui.dp(this, 200), ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        words.forEachIndexed { i, word ->
+            val on = i == chosen
+            list.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = Ui.dp(context, 44)
+                setPadding(Ui.dp(context, 14), 0, Ui.dp(context, 14), 0)
+                if (on) background = GradientDrawable().apply {
+                    setColor(Ui.accentA(0x26))
+                    cornerRadius = Ui.dp(context, 12f)
+                }
+                addView(menuText(word, if (on) Ui.EMBER else Ui.INK), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (on) addView(menuText("\u2713", Ui.EMBER))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    popup.dismiss()
+                    pick(i)
+                }
+            })
+        }
+        popup.elevation = Ui.dp(this, 12f)
+        popup.setOnDismissListener {
+            menu = null
+            anchor.open(false)
+        }
+        menu = popup
+        anchor.open(true)
+        popup.showAsDropDown(anchor, 0, Ui.dp(this, 6))
+    }
+
+    private fun menuText(words: String, color: Int) = TextView(this).apply {
+        text = words
+        textSize = 15f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(color)
     }
 
     // Lies over the title line while pages are picked, so that it stays in reach however far the list is scrolled.
@@ -411,6 +538,9 @@ class HistoryActivity : Activity() {
         pause.text = if (paused) "Resume" else "Pause"
         pause.visibility = if (off) View.GONE else View.VISIBLE
         search.visibility = if (all.isEmpty() && marks.isEmpty()) View.GONE else View.VISIBLE
+        // Not while searching, which looks through everything, and not while picking, so that no picked line leaves the list.
+        chips.visibility = if (all.isEmpty() || words.isNotEmpty() || selected.isNotEmpty()) View.GONE else View.VISIBLE
+        showChips()
         holder.removeAllViews()
         if (off) holder.addView(note("History is off in Settings. New pages are not saved."))
         else if (paused) holder.addView(note("Paused. New pages are not saved."))
@@ -436,27 +566,70 @@ class HistoryActivity : Activity() {
             if (!off && !paused) holder.addView(note("No history yet. Pages you visit in normal tabs are listed here."))
             return
         }
-        // By day, and in a day by site: a site with several pages takes one line that unfolds (DECISIONS.md 365).
+        val kept = all.filter { passes(it) }
+        listed = kept
+        if (kept.isEmpty()) {
+            holder.addView(note("No pages match this filter."))
+            return
+        }
+        if (bySite()) listSites(kept) else listDays(kept)
+        if (selected.isEmpty()) holder.addView(note("Press and hold a page to pick several.").apply { gravity = Gravity.CENTER })
+    }
+
+    private fun passes(visit: History.Visit): Boolean = when (only) {
+        Only.ALL -> true
+        Only.BOOKMARKED -> visit.url in bookmarked
+        Only.TIMED -> visit.time == History.TIMED
+        Only.DATE -> visit.time == History.DATE
+        Only.UNDATED -> visit.time == History.NONE
+    }
+
+    // By day, and in a day by site: a site with several pages takes one line that unfolds (DECISIONS.md 365).
+    private fun listDays(pages: List<History.Visit>) {
+        val oldest = oldestDayFirst()
+        val days = groups(pages).entries.toList()
         var lines = 0
-        for ((group, visits) in groups(all)) {
+        for ((group, visits) in if (oldest) days.asReversed() else days) {
             if (lines >= shown) break
             val (undated, at) = group
             holder.addView(heading(if (undated || at == null) "No date" else dayName(at)))
             val card = newCard()
-            for ((site, pages) in visits.groupBy { History.site(it.url) }) {
+            for ((site, ofSite) in (if (oldest) visits.asReversed() else visits).groupBy { History.site(it.url) }) {
                 if (lines >= shown) break
                 lines++
-                if (pages.size == 1) {
-                    addRow(card, row(pages[0].url, pages[0].name, pages[0], null))
+                if (ofSite.size == 1) {
+                    addRow(card, row(ofSite[0].url, ofSite[0].name, ofSite[0], null))
                     continue
                 }
                 val key = "$undated|$at|$site"
-                addRow(card, siteRow(key, site, pages))
-                if (key in open) pages.forEach { addRow(card, row(it.url, it.name, it, null, true)) }
+                addRow(card, siteRow(key, site, ofSite))
+                if (key in open) ofSite.forEach { addRow(card, row(it.url, it.name, it, null, true)) }
             }
         }
         if (lines >= shown) more()
-        if (selected.isEmpty()) holder.addView(note("Press and hold a page to pick several.").apply { gravity = Gravity.CENTER })
+    }
+
+    // One line for each site, from every day; its pages say when they were visited.
+    private fun listSites(pages: List<History.Visit>) {
+        val latest = pages.groupBy { History.site(it.url) }.entries.toList()
+        val order = siteOrder()
+        val sites = when (order) {
+            SiteOrder.LATEST -> latest
+            SiteOrder.OLDEST -> latest.asReversed()
+            SiteOrder.NAME -> latest.sortedBy { it.key.lowercase() }
+            SiteOrder.MOST -> latest.sortedByDescending { it.value.size }
+        }
+        holder.addView(View(this), LinearLayout.LayoutParams(1, Ui.dp(this, 10)))
+        val card = newCard()
+        for ((site, ofSite) in sites.take(shown)) {
+            val key = "site|$site"
+            addRow(card, siteRow(key, site, ofSite, spanned = false))
+            if (key in open) {
+                val inside = if (order == SiteOrder.OLDEST) ofSite.asReversed() else ofSite
+                inside.forEach { addRow(card, row(it.url, it.name, it, whenOf(it), true)) }
+            }
+        }
+        if (sites.size > shown) more()
     }
 
     private fun more() {
@@ -505,7 +678,7 @@ class HistoryActivity : Activity() {
     }
 
     // A site's line: how many pages and when; a tap unfolds them, a swipe deletes them all.
-    private fun siteRow(key: String, site: String, pages: List<History.Visit>): View {
+    private fun siteRow(key: String, site: String, pages: List<History.Visit>, spanned: Boolean = true): View {
         val unfold = {
             if (!open.remove(key)) open.add(key)
             build()
@@ -532,13 +705,13 @@ class HistoryActivity : Activity() {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 })
-                val timed = pages.filter { it.time == History.TIMED }
+                val timed = if (spanned) pages.filter { it.time == History.TIMED }.map { it.whenMs } else emptyList()
                 val span = if (timed.isEmpty()) "" else {
-                    val from = clock(timed.last().whenMs)
-                    val to = clock(timed.first().whenMs)
+                    val from = clock(timed.minOf { it })
+                    val to = clock(timed.maxOf { it })
                     "  •  " + if (from == to) to else "$from – $to"
                 }
-                addView(small("${pages.size} pages$span"))
+                addView(small(this@HistoryActivity.pages(pages.size) + span))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 12) })
             addView(TextView(context).apply {
                 text = "›"
@@ -799,6 +972,64 @@ class HistoryActivity : Activity() {
         private const val SITES = "sites"
         private const val PAGE = 150
         private const val UNDO_MS = 5000L
+    }
+
+    private enum class Only(val label: String) {
+        ALL("All pages"), BOOKMARKED("Bookmarked"), TIMED("With a time"), DATE("Date only"), UNDATED("No date")
+    }
+
+    private enum class SiteOrder(val label: String) { LATEST("Latest"), OLDEST("Oldest"), NAME("Name"), MOST("Most pages") }
+}
+
+// A button under the search: what is chosen and a small arrow. Its border takes the accent while its menu is open, and while
+// it holds back part of the list.
+private class HistoryChip(context: Context, tap: () -> Unit) : LinearLayout(context) {
+    private val words = TextView(context).apply {
+        textSize = 13f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(Ui.INK)
+        maxLines = 1
+    }
+    private var marked = false
+    private var opened = false
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(words)
+        addView(TextView(context).apply {
+            text = "›"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(Ui.EMBER)
+            rotation = 90f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(Ui.dp(context, 18), Ui.dp(context, 18)).apply { marginStart = Ui.dp(context, 6) })
+        isClickable = true
+        isFocusable = true
+        paint()
+        setPadding(Ui.dp(context, 14), Ui.dp(context, 8), Ui.dp(context, 10), Ui.dp(context, 8)) // after the background
+        Ui.springPress(this)
+        setOnClickListener { tap() }
+    }
+
+    fun show(label: String, part: Boolean) {
+        words.text = label
+        marked = part
+        paint()
+    }
+
+    fun open(value: Boolean) {
+        opened = value
+        paint()
+    }
+
+    private fun paint() {
+        background = GradientDrawable().apply {
+            setColor(Ui.CARD)
+            cornerRadius = Ui.dp(context, 18f)
+            setStroke(Ui.dp(context, 1), if (marked || opened) Ui.EMBER else Ui.LINE)
+        }
     }
 }
 
