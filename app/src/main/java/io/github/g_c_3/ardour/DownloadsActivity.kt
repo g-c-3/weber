@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
@@ -59,6 +60,7 @@ import kotlin.math.sin
 class DownloadsActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val sheet = ConfirmSheet(this) {}
+    private lateinit var previews: Previews
     private lateinit var holder: LinearLayout
     private lateinit var pageHeader: View
     private lateinit var selectBar: LinearLayout
@@ -104,6 +106,7 @@ class DownloadsActivity : Activity() {
         setTheme(if (Ui.dark) R.style.Theme_Ardour_Dark else R.style.Theme_Ardour)
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(Ui.PAPER))
+        previews = Previews(this)
         val pad = Ui.dp(this, 20)
         holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         kind = savedInstanceState?.getString("kind")?.let { saved -> FileKind.values().firstOrNull { it.name == saved } }
@@ -200,6 +203,11 @@ class DownloadsActivity : Activity() {
         undoBar.dismiss()
         commitDelete()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        previews.close()
+        super.onDestroy()
     }
 
     // Android 13+ with target SDK 36 no longer calls onBackPressed: a back callback must be registered.
@@ -740,6 +748,7 @@ class DownloadsActivity : Activity() {
             cornerRadius = Ui.dp(ctx, 14f)
         }
         val badge = Badge(ctx, item.name, moved)
+        previews.show(item) { badge.picture = it }
         val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val line = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1168,6 +1177,11 @@ private class Badge(context: Context, name: String, private val faded: Boolean) 
     private var checked = false
     private var progress = 0f // 0 the tile, 1 the tick
     private var turn: ValueAnimator? = null
+    var picture: Bitmap? = null // the file's own preview, once made (DECISIONS.md 390)
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     fun check(value: Boolean, animate: Boolean) {
         if (value == checked && animate) return
@@ -1195,7 +1209,8 @@ private class Badge(context: Context, name: String, private val faded: Boolean) 
             // A file that has moved away is drawn faint.
             val alpha = ((if (faded) 110 else 255) * (1f - progress)).toInt()
             val layer = canvas.saveLayerAlpha(0f, 0f, w, height.toFloat(), alpha)
-            tile.paintTile(canvas, w, height.toFloat())
+            val own = picture
+            if (own == null) tile.paintTile(canvas, w, height.toFloat()) else tile.paintPicture(canvas, w, height.toFloat(), own)
             canvas.restoreToCount(layer)
         }
         if (progress <= 0f) return

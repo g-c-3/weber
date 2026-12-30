@@ -1,10 +1,14 @@
 package io.github.g_c_3.ardour
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.View
 
 // The filter groups a file falls in; each has one colour (`Ui.kindColor`).
@@ -84,15 +88,38 @@ class FileTile(context: Context, name: String) : View(context) {
 
     override fun onDraw(canvas: Canvas) = paintTile(canvas, width.toFloat(), height.toFloat())
 
-    // The tile in a given size, so the Downloads list can draw it under its selection tick.
-    fun paintTile(canvas: Canvas, w: Float, h: Float) {
-        val color = Ui.kindColor(format.kind)
+    // The tile's shape: three round corners and one sharper.
+    private fun outline(w: Float, h: Float) {
         val round = w * 0.3f
         val sharp = w * 0.08f
-        fill.color = (color and 0x00FFFFFF) or 0x26000000
         path.reset()
         box.set(0f, 0f, w, h)
         path.addRoundRect(box, floatArrayOf(round, round, round, round, round, round, sharp, sharp), Path.Direction.CW)
+    }
+
+    // The same shape filled with the file's own picture, with a play mark over a video's (DECISIONS.md 390).
+    fun paintPicture(canvas: Canvas, w: Float, h: Float, picture: Bitmap) {
+        outline(w, h)
+        val cover = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        cover.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(w / picture.width, h / picture.height) })
+        }
+        canvas.drawPath(path, cover)
+        if (format.kind != FileKind.VIDEO) return
+        cover.shader = null
+        cover.color = 0x99000000.toInt()
+        canvas.drawCircle(w / 2f, h / 2f, w * 0.22f, cover)
+        cover.color = 0xFFFFFFFF.toInt()
+        path.reset()
+        path.moveTo(w * 0.44f, h * 0.39f); path.lineTo(w * 0.62f, h * 0.5f); path.lineTo(w * 0.44f, h * 0.61f); path.close()
+        canvas.drawPath(path, cover)
+    }
+
+    // The tile in a given size, so the Downloads list can draw it under its selection tick.
+    fun paintTile(canvas: Canvas, w: Float, h: Float) {
+        val color = Ui.kindColor(format.kind)
+        fill.color = (color and 0x00FFFFFF) or 0x26000000
+        outline(w, h)
         canvas.drawPath(path, fill)
         // The drawing sits in the middle of the tile.
         val side = w * 0.58f

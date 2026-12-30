@@ -6,6 +6,8 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
@@ -13,6 +15,7 @@ import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Size
 import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
@@ -272,6 +275,36 @@ object Downloads {
         else ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, item.id)
     } catch (e: Exception) {
         null
+    }
+
+    // A small picture of a saved picture or video, for its row (DECISIONS.md 390); null where the phone makes none. Reads the
+    // file on the calling thread, so never the screen's, and writes nothing.
+    fun preview(context: Context, item: Item, side: Int): Bitmap? {
+        val uri = uriOf(context, item) ?: return null
+        return try {
+            context.contentResolver.loadThumbnail(uri, Size(side * 2, side * 2), null)
+        } catch (e: Exception) {
+            // The system downloader's own address makes no picture of a video: a frame is read from the file instead.
+            val frame = if (FileKind.of(item.name) == FileKind.VIDEO) videoFrame(context, uri, side * 2) else null
+            if (frame == null) Trace.log("DOWNLOAD", "no preview system=${item.system} folder=${item.doc != null} ${e.javaClass.simpleName}")
+            frame
+        }
+    }
+
+    private fun videoFrame(context: Context, uri: Uri, side: Int): Bitmap? {
+        val reader = MediaMetadataRetriever()
+        return try {
+            reader.setDataSource(context, uri)
+            reader.getScaledFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)
+        } catch (e: Exception) {
+            null
+        } finally {
+            try {
+                reader.release()
+            } catch (e: Exception) {
+                Trace.log("DOWNLOAD", "preview reader not released ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     // Opens a finished file in whichever app the system picks; false when there is none or the file is gone.
