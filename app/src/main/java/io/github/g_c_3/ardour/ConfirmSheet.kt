@@ -50,6 +50,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         cancelLabel: String = "Cancel",
         onCancelTap: (() -> Unit)? = null,
         dangerConfirm: Boolean = false,
+        dangerCancel: Boolean = false, // the other button deletes: it takes the red look (the bookmark card)
         strongConfirm: Boolean = false, // the confirm pill gets a heavy ring in the accent (the save cards)
         infoOnly: Boolean = false,
         field: String? = null,
@@ -181,6 +182,8 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
                     onCancelTap?.invoke()
                 }
             }
+        } else if (dangerCancel) {
+            dangerButton(cancelLabel) { onCancelTap?.invoke() }
         } else {
             quietCancel
         }
@@ -215,7 +218,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
             row.addView(go, LinearLayout.LayoutParams(wrap, wrap))
         } else {
             row.addView(first, LinearLayout.LayoutParams(wrap, wrap))
-            row.addView(second, LinearLayout.LayoutParams(wrap, wrap).apply { if (dangerConfirm) marginStart = Ui.dp(activity, 12) })
+            row.addView(second, LinearLayout.LayoutParams(wrap, wrap).apply { if (dangerConfirm || dangerCancel) marginStart = Ui.dp(activity, 12) })
         }
         box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         CardMotion.centre(activity, dim, box) { dismiss() }

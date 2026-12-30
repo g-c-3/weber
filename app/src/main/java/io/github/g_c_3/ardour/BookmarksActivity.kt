@@ -250,6 +250,8 @@ class BookmarksActivity : Activity() {
             confirm = "Save",
             cancelLabel = "Delete",
             onCancelTap = { delete(mark) },
+            dangerCancel = true,
+            strongConfirm = true,
             field = mark.name,
             fieldHint = "Name",
             fieldPlain = true,
