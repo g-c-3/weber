@@ -913,10 +913,10 @@ class DownloadsActivity : Activity() {
 internal val DELETE_RED = 0xFFE5484D.toInt()
 private val HIDE_BLUE = 0xFF00A3FF.toInt()
 
-internal enum class Glyph { SHARE, TRASH, CLOSE, RETRY, DOWNLOAD, HIDE, SELECT_ALL, PAUSE, PLAY }
+internal enum class Glyph { SHARE, TRASH, CLOSE, RETRY, DOWNLOAD, HIDE, SELECT_ALL, PAUSE, PLAY, TIME_OFF }
 
 // A small drawn icon button: 40 dp tap target, a 20 dp glyph in the muted ink (retry and download again in the accent).
-private class GlyphButton(context: Context, private val glyph: Glyph) : View(context) {
+internal class GlyphButton(context: Context, private val glyph: Glyph) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val box = RectF()
@@ -1025,6 +1025,14 @@ private fun drawGlyph(canvas: Canvas, glyph: Glyph, left: Float, top: Float, siz
             canvas.drawLine(x(0.5f), y(0.61f), x(0.5f), y(0.8f), paint)
             canvas.drawLine(x(0.27f), y(0.54f), x(0.16f), y(0.7f), paint)
             canvas.drawLine(x(0.73f), y(0.54f), x(0.84f), y(0.7f), paint)
+        }
+        Glyph.TIME_OFF -> {
+            // A clock struck through.
+            canvas.drawCircle(x(0.5f), y(0.5f), size * 0.38f, paint)
+            path.reset()
+            path.moveTo(x(0.5f), y(0.28f)); path.lineTo(x(0.5f), y(0.5f)); path.lineTo(x(0.65f), y(0.6f))
+            canvas.drawPath(path, paint)
+            canvas.drawLine(x(0.08f), y(0.08f), x(0.92f), y(0.92f), paint)
         }
         Glyph.PAUSE -> {
             canvas.drawLine(x(0.34f), y(0.2f), x(0.34f), y(0.8f), paint)

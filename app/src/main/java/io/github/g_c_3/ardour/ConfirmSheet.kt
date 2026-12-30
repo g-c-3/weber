@@ -62,6 +62,7 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         fieldNumeric: Boolean = false,
         fieldPlain: Boolean = false,
         choicesOptional: Boolean = false,
+        oneOnly: Boolean = false, // the choices are one of several, drawn as round marks (DECISIONS.md 389)
         confirmFor: ((List<Boolean>) -> String)? = null, // the confirm button's words, from what is ticked
         content: View? = null, // drawn in place of the title and body (the save card, DECISIONS.md 371)
         onPickPicture: (() -> Unit)? = null, // the icon choice row under the choices (DECISIONS.md 347, 352)
@@ -144,11 +145,24 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
         }
         // A long list of choices scrolls by itself, so the buttons stay in view.
         val ticks = if (choices.size <= LONG_LIST) box else LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val choiceRows = ArrayList<ChoiceRow>()
         choices.forEachIndexed { i, choice ->
-            ticks.addView(
-                ChoiceRow(activity, choice) { on ->
+            val choiceRow = ChoiceRow(activity, choice, oneOnly) { on ->
+                if (oneOnly) {
+                    choiceRows.forEachIndexed { at, other ->
+                        states[at] = at == i
+                        other.mark(at == i)
+                    }
+                } else {
                     states[i] = on
-                    refreshConfirm()
+                }
+                refreshConfirm()
+            }
+            choiceRows.add(choiceRow)
+            ticks.addView(
+                choiceRow,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (oneOnly) bottomMargin = Ui.dp(activity, 8)
                 },
             )
         }
@@ -444,9 +458,26 @@ class ConfirmSheet(private val activity: Activity, private val onChange: () -> U
 }
 
 // A tickable row: a hand-drawn box that fills ember with a check, then the label and one line of detail.
-private class ChoiceRow(context: Context, choice: Choice, private val onToggle: (Boolean) -> Unit) : LinearLayout(context) {
-    private val box = CheckBox(context, choice.checked)
+private class ChoiceRow(context: Context, choice: Choice, private val radio: Boolean, private val onToggle: (Boolean) -> Unit) : LinearLayout(context) {
+    private val box = CheckBox(context, choice.checked, radio)
     private var on = choice.checked
+
+    fun mark(value: Boolean) {
+        if (value != on) {
+            on = value
+            box.set(value)
+        }
+        frame()
+    }
+
+    // One of several: each sits in its own frame, in the accent while chosen.
+    private fun frame() {
+        if (!radio) return
+        background = GradientDrawable().apply {
+            cornerRadius = Ui.dp(context, 16f)
+            setStroke(Ui.dp(context, 1), if (on) Ui.EMBER else Ui.LINE)
+        }
+    }
 
     init {
         orientation = HORIZONTAL
@@ -471,16 +502,22 @@ private class ChoiceRow(context: Context, choice: Choice, private val onToggle: 
             setPadding(0, Ui.dp(context, 2), 0, 0)
         })
         addView(texts, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (radio) {
+            val inset = Ui.dp(context, 14)
+            frame()
+            setPadding(inset, Ui.dp(context, 11), inset, Ui.dp(context, 11)) // after the background
+        }
         Ui.springPress(this)
         setOnClickListener {
-            on = !on
+            on = radio || !on
             box.set(on)
+            frame()
             onToggle(on)
         }
     }
 }
 
-private class CheckBox(context: Context, start: Boolean) : View(context) {
+private class CheckBox(context: Context, start: Boolean, private val round: Boolean) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.EMBER }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFC9C6C0.toInt()
@@ -517,7 +554,21 @@ private class CheckBox(context: Context, start: Boolean) : View(context) {
         super.onDetachedFromWindow()
     }
 
+    // The round mark: a ring, and a dot that grows in it.
+    private fun drawRound(canvas: Canvas) {
+        val middle = width / 2f
+        val radius = middle - edge.strokeWidth / 2f
+        edge.color = if (progress > 0.5f) Ui.EMBER else Ui.MUTED
+        canvas.drawCircle(middle, height / 2f, radius, edge)
+        fill.alpha = 255
+        if (progress > 0f) canvas.drawCircle(middle, height / 2f, radius * 0.55f * progress, fill)
+    }
+
     override fun onDraw(canvas: Canvas) {
+        if (round) {
+            drawRound(canvas)
+            return
+        }
         val inset = edge.strokeWidth / 2f
         rect.set(inset, inset, width - inset, height - inset)
         val r = Ui.dp(context, 7).toFloat()

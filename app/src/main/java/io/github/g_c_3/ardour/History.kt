@@ -327,6 +327,42 @@ object History {
         sweep(context)
     }
 
+    // Takes the time, or the date and time, off the picked lines (DECISIONS.md 389): each keeps its place, and every tab's mark
+    // loses the same, so that nothing comes back. False when the file could not be read.
+    @Synchronized
+    fun removeTime(context: Context, picked: List<Visit>, dateToo: Boolean): Boolean {
+        val list = ready(context)
+        if (unreadable) return false
+        val keys = picked.mapTo(HashSet()) { it.url to it.whenMs }
+        val undated = HashSet<String>()
+        list.replaceAll { line ->
+            when {
+                line.time == NONE || (line.url to line.whenMs) !in keys -> line
+                dateToo -> {
+                    undated.add(line.url)
+                    line.copy(whenMs = 0L, time = NONE, by = line.by.mapValues { 0L })
+                }
+                line.time == TIMED -> line.copy(whenMs = dayStart(line.whenMs), time = DATE, by = line.by.mapValues { (_, at) -> if (at == 0L) 0L else dayStart(at) })
+                else -> line
+            }
+        }
+        for (url in undated) joinUndated(list, url)
+        fresh = null
+        save(context, true)
+        return true
+    }
+
+    // A page has one line with no date (DECISIONS.md 388): the one saved last stays, with every tab's mark.
+    private fun joinUndated(list: MutableList<Visit>, url: String) {
+        val same = list.indices.filter { list[it].url == url && list[it].time == NONE }
+        if (same.size < 2) return
+        val marks = LinkedHashMap<String, Long>()
+        for (i in same) for (tab in marksOf(list[i]).keys) marks[tab] = 0L
+        val name = same.map { list[it].name }.lastOrNull { it.isNotEmpty() }.orEmpty()
+        list[same.last()] = list[same.last()].copy(name = name, by = marks)
+        for (i in same.dropLast(1).asReversed()) list.removeAt(i)
+    }
+
     @Synchronized
     fun remove(context: Context, gone: List<Visit>) {
         val keys = gone.mapTo(HashSet()) { it.url to it.whenMs }

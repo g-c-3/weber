@@ -5,7 +5,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -37,6 +40,7 @@ import java.util.Locale
 
 // The visited pages by day (DECISIONS.md 362), opened from the menu. The search also finds bookmarks, listed first and marked. A tap
 // hands the address back to the browser; a swipe to the right deletes, with a few seconds to undo; Clear asks before it removes.
+// Holding a row picks pages, to delete them or remove their time (DECISIONS.md 389).
 class HistoryActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val sheet = ConfirmSheet(this) {}
@@ -49,6 +53,10 @@ class HistoryActivity : Activity() {
     private var pending: List<History.Visit> = emptyList() // off the list, not yet deleted
     private val open = HashSet<String>() // the site lines that are unfolded, as "day|site"
     private var shown = PAGE
+    private val selected = HashSet<Pair<String, Boolean>>() // the picked lines, by address and whether they have no date
+    private var listed: List<History.Visit> = emptyList() // the history lines the list or the search holds
+    private lateinit var selectBar: LinearLayout
+    private lateinit var selectCount: TextView
     private var bookmarked: Map<String, Bookmarks.Mark> = emptyMap()
     private val logos = HashMap<String, Bitmap>()
     private val undoExpire = Runnable {
@@ -88,6 +96,7 @@ class HistoryActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
+                selected.clear() // a picked line that the search hides must not be deleted unseen
                 shown = PAGE
                 build()
             }
@@ -128,8 +137,10 @@ class HistoryActivity : Activity() {
             }
         }
         undoBar = UndoBar(this) { undo() }
+        selectBar = makeSelectBar(pad)
         val root = FrameLayout(this).apply {
             addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(selectBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
             val wide = minOf(resources.displayMetrics.widthPixels - Ui.dp(context, 32), Ui.dp(context, 420))
             addView(undoBar, FrameLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = Ui.dp(context, 24)
@@ -172,7 +183,11 @@ class HistoryActivity : Activity() {
     @TargetApi(33)
     private fun registerBack() {
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, OnBackInvokedCallback {
-            if (sheet.showing) sheet.dismiss() else finish()
+            when {
+                sheet.showing -> sheet.dismiss()
+                selected.isNotEmpty() -> endSelection()
+                else -> finish()
+            }
         })
     }
 
@@ -182,6 +197,7 @@ class HistoryActivity : Activity() {
         when {
             picker.showing -> picker.dismiss()
             sheet.showing -> sheet.dismiss()
+            selected.isNotEmpty() -> endSelection()
             else -> super.onBackPressed()
         }
     }
@@ -192,6 +208,111 @@ class HistoryActivity : Activity() {
         minWidth = Ui.dp(context, 76) // room to spare, so bold system text is not clipped
         setPadding(Ui.dp(context, 14), Ui.dp(context, 8), Ui.dp(context, 14), Ui.dp(context, 8))
         setOnClickListener { tap() }
+    }
+
+    // Lies over the title line while pages are picked, so that it stays in reach however far the list is scrolled.
+    private fun makeSelectBar(pad: Int): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setBackgroundColor(Ui.PAPER)
+        isClickable = true
+        visibility = View.GONE
+        setPadding(pad, pad, pad, Ui.dp(context, 8))
+        setOnApplyWindowInsetsListener { v, insets ->
+            @Suppress("DEPRECATION")
+            v.setPadding(pad + insets.systemWindowInsetLeft, pad + insets.systemWindowInsetTop, pad + insets.systemWindowInsetRight, Ui.dp(v.context, 8))
+            insets
+        }
+        val side = Ui.dp(context, 44)
+        addView(barButton(Glyph.CLOSE, "Stop picking", Ui.INK) { endSelection() }, LinearLayout.LayoutParams(side, side))
+        selectCount = Ui.title(context, "").apply {
+            textSize = 20f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        addView(selectCount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(context, 8) })
+        addView(headerButton("All") { pickAll() }.apply { minWidth = Ui.dp(context, 60) })
+        for (button in listOf(
+            barButton(Glyph.TIME_OFF, "Remove time", Ui.kindColor(FileKind.ARCHIVE)) { askRemoveTime() },
+            barButton(Glyph.TRASH, "Delete", DELETE_RED) { deletePicked() },
+        )) {
+            button.background = GradientDrawable().apply {
+                setColor(Ui.CARD)
+                cornerRadius = Ui.dp(context, 14f)
+                setStroke(Ui.dp(context, 1), Ui.LINE)
+            }
+            addView(button, LinearLayout.LayoutParams(side, side).apply { marginStart = Ui.dp(context, 8) })
+        }
+    }
+
+    private fun barButton(glyph: Glyph, description: String, color: Int, tap: () -> Unit) = GlyphButton(this, glyph).apply {
+        tint = color
+        contentDescription = description
+        Ui.springPress(this)
+        setOnClickListener { tap() }
+    }
+
+    private fun lineKey(visit: History.Visit): Pair<String, Boolean> = visit.url to (visit.time == History.NONE)
+
+    private fun picked(): List<History.Visit> = visits().filter { lineKey(it) in selected }
+
+    // Picks the lines, or lets them go when all of them are picked already.
+    private fun pick(lines: List<History.Visit>) {
+        if (selected.isEmpty()) {
+            hideKeyboard()
+            handler.removeCallbacks(undoExpire)
+            undoBar.dismiss()
+            commitDelete()
+        }
+        val keys = lines.map { lineKey(it) }
+        if (selected.containsAll(keys)) selected.removeAll(keys.toSet()) else selected.addAll(keys)
+        build()
+    }
+
+    private fun pickAll() = pick(listed)
+
+    private fun endSelection() {
+        selected.clear()
+        build()
+    }
+
+    private fun deletePicked() {
+        val lines = picked()
+        if (lines.isEmpty()) return
+        selected.clear()
+        delete(lines)
+    }
+
+    // A card with one choice of two, then the removal, which has no undo (DECISIONS.md 389).
+    private fun askRemoveTime() {
+        val lines = picked()
+        val timed = lines.filter { it.time == History.TIMED }
+        val dated = lines.filter { it.time != History.NONE }
+        if (lines.isEmpty()) return
+        if (dated.isEmpty()) {
+            sheet.showInfo("No time to remove", "The picked pages have no date or time.")
+            return
+        }
+        val alone = History.all(this).filter { it.time == History.NONE }.mapTo(HashSet()) { it.url }
+        val joins = if (dated.any { it.url in alone }) " With Date and time, a page that already has a No date entry keeps one of the two." else ""
+        val choices = ArrayList<Choice>()
+        if (timed.isNotEmpty()) choices.add(Choice("Time only", "The day stays. ${pages(timed.size)}.", true))
+        choices.add(Choice("Date and time", "Shows ${if (dated.size == 1) "it" else "them"} as No date. ${pages(dated.size)}.", timed.isEmpty()))
+        sheet.show(
+            title = "Remove time from ${pages(dated.size)}?",
+            body = "This cannot be undone.$joins",
+            confirm = "Remove",
+            dangerConfirm = true,
+            choices = choices,
+            oneOnly = true,
+        ) { ticked ->
+            val dateToo = ticked.last()
+            val gone = if (dateToo) dated else timed
+            val done = History.removeTime(this, gone, dateToo)
+            Trace.log("ACTION", "history time removed date=$dateToo pages=${gone.size} ok=$done")
+            selected.clear()
+            build()
+        }
     }
 
     private fun hideKeyboard() {
@@ -278,6 +399,10 @@ class HistoryActivity : Activity() {
 
     private fun build() {
         val all = visits()
+        selected.retainAll(all.mapTo(HashSet()) { lineKey(it) })
+        listed = all
+        selectBar.visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
+        selectCount.text = "${selected.size} selected"
         val marks = Bookmarks.all(this)
         bookmarked = marks.associateBy { it.url }
         val words = search.text.toString().trim()
@@ -294,6 +419,7 @@ class HistoryActivity : Activity() {
             val saved = marks.filter { it.name.contains(words, true) || it.url.contains(words, true) }
             val savedUrls = saved.mapTo(HashSet()) { it.url }
             val found = all.filter { it.url !in savedUrls && (it.name.contains(words, true) || it.url.contains(words, true)) }
+            listed = found
             if (saved.isEmpty() && found.isEmpty()) {
                 holder.addView(note("Nothing matches."))
                 return
@@ -330,6 +456,7 @@ class HistoryActivity : Activity() {
             }
         }
         if (lines >= shown) more()
+        if (selected.isEmpty()) holder.addView(note("Press and hold a page to pick several.").apply { gravity = Gravity.CENTER })
     }
 
     private fun more() {
@@ -379,10 +506,20 @@ class HistoryActivity : Activity() {
 
     // A site's line: how many pages and when; a tap unfolds them, a swipe deletes them all.
     private fun siteRow(key: String, site: String, pages: List<History.Visit>): View {
+        val unfold = {
+            if (!open.remove(key)) open.add(key)
+            build()
+        }
+        val picking = selected.isNotEmpty()
         val line = lineBox().apply {
-            setOnClickListener {
-                if (!open.remove(key)) open.add(key)
-                build()
+            setOnClickListener { if (picking) pick(pages) else unfold() }
+            setOnLongClickListener {
+                pick(pages)
+                true
+            }
+            if (picking) {
+                val count = pages.count { lineKey(it) in selected }
+                addView(tick(if (count == 0) Tick.OFF else if (count == pages.size) Tick.ON else Tick.PART), tickPlace())
             }
             addView(picture(pages[0].url), LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 40)))
             addView(LinearLayout(context).apply {
@@ -409,9 +546,11 @@ class HistoryActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTextColor(Ui.EMBER)
                 rotation = if (key in open) -90f else 90f
-            }, LinearLayout.LayoutParams(Ui.dp(context, 28), Ui.dp(context, 28)))
+                // While picking, a tap on the row picks the site's pages, so the arrow unfolds.
+                if (picking) setOnClickListener { unfold() }
+            }, LinearLayout.LayoutParams(Ui.dp(context, 28), Ui.dp(context, if (picking) 40 else 28)))
         }
-        return SwipeRow(this, line, { delete(pages) }, null).apply { swipeOn = true }
+        return SwipeRow(this, line, { delete(pages) }, null).apply { swipeOn = !picking }
     }
 
     // `visit` is null for a bookmark that the search found; `whenWords` is the line under the site in a search.
@@ -419,13 +558,23 @@ class HistoryActivity : Activity() {
         val ctx: Context = this
         val address = Uri.parse(url)
         val site = History.site(url) + address.path.orEmpty().trimEnd('/')
+        val picking = selected.isNotEmpty()
         val line = lineBox().apply {
             // A page inside an unfolded site sits to the right, with no logo of its own.
-            if (inSite) setPadding(Ui.dp(ctx, 60), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6))
+            if (inSite) setPadding(Ui.dp(ctx, if (picking) 40 else 60), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6))
             setOnClickListener {
-                setResult(RESULT_OK, Intent().putExtra(URL, url))
-                finish()
+                if (picking) {
+                    visit?.let { pick(listOf(it)) } // a bookmark is not picked here
+                } else {
+                    setResult(RESULT_OK, Intent().putExtra(URL, url))
+                    finish()
+                }
             }
+            if (visit != null) setOnLongClickListener {
+                pick(listOf(visit))
+                true
+            }
+            if (picking && visit != null) addView(tick(if (lineKey(visit) in selected) Tick.ON else Tick.OFF), tickPlace())
             if (!inSite) addView(picture(url), LinearLayout.LayoutParams(Ui.dp(ctx, 40), Ui.dp(ctx, 40)))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
@@ -475,15 +624,24 @@ class HistoryActivity : Activity() {
             })
         }
         // A bookmark is deleted on its own screen, not from here.
-        return SwipeRow(ctx, line, { visit?.let { delete(listOf(it)) } }, null).apply { swipeOn = visit != null }
+        return SwipeRow(ctx, line, { visit?.let { delete(listOf(it)) } }, null).apply { swipeOn = visit != null && !picking }
     }
+
+    private fun tick(state: Int) = Tick(this, state)
+
+    private fun tickPlace() = LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)).apply { marginEnd = Ui.dp(this@HistoryActivity, 12) }
 
     private fun delete(visits: List<History.Visit>) {
         commitDelete()
         pending = visits
         handler.removeCallbacks(undoExpire)
         val first = visits[0]
-        val what = if (visits.size > 1) "${visits.size} pages of ${History.site(first.url)}" else first.name.ifEmpty { History.site(first.url) }
+        val oneSite = visits.all { History.site(it.url) == History.site(first.url) }
+        val what = when {
+            visits.size == 1 -> first.name.ifEmpty { History.site(first.url) }
+            oneSite -> "${visits.size} pages of ${History.site(first.url)}"
+            else -> pages(visits.size)
+        }
         undoBar.show(Glyph.TRASH, DELETE_RED, "Deleted", what, UNDO_MS)
         handler.postDelayed(undoExpire, UNDO_MS)
         build()
@@ -641,5 +799,49 @@ class HistoryActivity : Activity() {
         private const val SITES = "sites"
         private const val PAGE = 150
         private const val UNDO_MS = 5000L
+    }
+}
+
+// The round mark in front of a row while pages are picked: empty, ticked, or a dash for a site with only some pages picked.
+private class Tick(context: Context, private val state: Int) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+
+    init {
+        contentDescription = when (state) {
+            ON -> "Picked"
+            PART -> "Partly picked"
+            else -> "Not picked"
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val stroke = Ui.dp(context, 2f)
+        paint.style = if (state == OFF) Paint.Style.STROKE else Paint.Style.FILL
+        paint.strokeWidth = stroke
+        paint.color = if (state == OFF) Ui.MUTED else Ui.EMBER
+        canvas.drawCircle(w / 2f, w / 2f, w / 2f - stroke / 2f, paint)
+        if (state == OFF) return
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.color = Ui.ON_ACCENT
+        path.reset()
+        if (state == ON) {
+            path.moveTo(w * 0.28f, w * 0.52f)
+            path.lineTo(w * 0.44f, w * 0.67f)
+            path.lineTo(w * 0.72f, w * 0.35f)
+        } else {
+            path.moveTo(w * 0.3f, w * 0.5f)
+            path.lineTo(w * 0.7f, w * 0.5f)
+        }
+        canvas.drawPath(path, paint)
+    }
+
+    companion object {
+        const val OFF = 0
+        const val ON = 1
+        const val PART = 2
     }
 }
