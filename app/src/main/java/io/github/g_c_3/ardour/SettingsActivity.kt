@@ -574,7 +574,7 @@ class SettingsActivity : Activity() {
 
     private fun historyTimesRow(): View = PickerRow.build(
         this, picker, "Times in History",
-        "Date only keeps the day of a visit and no clock time. No date or time keeps neither: such pages sit in a No date group, between the days they were visited. Keep history for deletes them with the next dated day after them; until there is one, they stay until you clear them. It changes new visits only, but a page you visit again loses its earlier time or date for good.",
+        "Date only keeps the day of a visit and no clock time. No date or time keeps neither: such pages sit in a No date group, between the days they were visited. Keep history for deletes them with the next dated day after them; until there is one, they stay until you clear them. It changes new visits only. A page you already have with a date keeps that line and gets a second one under No date. Under Date only, a page you visit again loses its earlier clock time for good.",
         "How much of the time of a visit is saved.",
         listOf(
             PickOption("0", "Date and time", "The day and the clock time."),

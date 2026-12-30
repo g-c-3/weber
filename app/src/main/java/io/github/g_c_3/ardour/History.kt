@@ -105,12 +105,13 @@ object History {
         return list
     }
 
-    // A page is listed once, at its last visit (DECISIONS.md 385): older lines for it are folded into that one.
+    // A page has one dated line, at its last dated visit, and may have one more with no date (DECISIONS.md 385, 388).
     private fun onePerPage(list: MutableList<Visit>): Boolean {
-        val pages = LinkedHashMap<String, Visit>()
+        val pages = LinkedHashMap<Pair<String, Boolean>, Visit>()
         for (line in list.sortedBy { it.whenMs }) {
-            val old = pages.remove(line.url)
-            pages[line.url] = if (old == null) line else {
+            val key = line.url to (line.time == NONE)
+            val old = pages.remove(key)
+            pages[key] = if (old == null) line else {
                 val marks = LinkedHashMap(marksOf(old))
                 for ((tab, at) in marksOf(line)) marks[tab] = maxOf(at, marks[tab] ?: at)
                 line.copy(name = line.name.ifEmpty { old.name }, by = marks)
@@ -218,8 +219,12 @@ object History {
         // Another tab's line is never taken for this one's rewrite.
         val last = list.lastOrNull()?.takeIf { now - freshAt < REWRITE_MS && rewritten(it.url, url) && it.url == fresh && it.by.keys.all { key -> key == tab } }
         if (last != null) list.removeAt(list.lastIndex)
-        val old = list.indexOfLast { it.url == url }
-        val name = list.lastOrNull { it.url == url }?.name ?: last?.name.orEmpty()
+        // Only a line of the same kind is replaced: a visit with no date leaves the dated line alone (DECISIONS.md 388).
+        val same = { line: Visit -> line.url == url && (line.time == NONE) == (mode == NONE) }
+        val old = list.indexOfLast(same)
+        // Under Site only, no title is copied over from the other line.
+        val from = list.lastOrNull(same) ?: if (savesSite(context)) null else list.lastOrNull { it.url == url }
+        val name = from?.name ?: last?.name.orEmpty()
         val marks = LinkedHashMap<String, Long>()
         if (old >= 0) {
             val line = list.removeAt(old)
@@ -355,14 +360,14 @@ object History {
         return true
     }
 
-    // Removes the lines the person ticked: whole days, and groups with no date (DECISIONS.md 387). `days` are the ticked days,
-    // whose times must not come back from a line that stays. False when the file could not be read.
+    // Removes the lines the person ticked: days and groups with no date, or whole sites (DECISIONS.md 387, 388). `days` are the
+    // ticked days, whose times must not come back from a line that stays. False when the file could not be read.
     @Synchronized
     fun clearChosen(context: Context, gone: List<Visit>, days: Set<Long>): Boolean {
         val list = ready(context)
         if (unreadable) return false
-        val urls = gone.mapTo(HashSet()) { it.url }
-        list.removeAll { it.url in urls }
+        val keys = gone.mapTo(HashSet()) { it.url to (it.time == NONE) }
+        list.removeAll { (it.url to (it.time == NONE)) in keys }
         val cleared = { at: Long -> at != 0L && dayStart(at) in days }
         list.replaceAll { line ->
             if (line.by.values.none(cleared)) line else line.copy(by = line.by.filterValues { !cleared(it) })

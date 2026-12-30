@@ -515,13 +515,18 @@ class HistoryActivity : Activity() {
         val options = listOf(
             PickOption(ALL, "All history", "Every page in the list."),
             PickOption(CHOOSE, "Choose days", "Tick exactly what goes."),
+            PickOption(SITES, "Choose sites", "A site's pages, from every day."),
         ) +
             days.dropLast(1).map { day ->
                 val label = dayName(day).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
                 PickOption(day.toString(), "Older than $label", "${pages(dated.count { it.whenMs < day })} from before that day.")
             }
         picker.show("Clear history", "Choose what to remove. Bookmarks stay.", options, "") {
-            if (it == CHOOSE) chooseDays() else confirmClear(it)
+            when (it) {
+                CHOOSE -> chooseDays()
+                SITES -> chooseSites()
+                else -> confirmClear(it)
+            }
         }
     }
 
@@ -567,6 +572,35 @@ class HistoryActivity : Activity() {
         }
     }
 
+    // A tick for each site, the one visited last first; every listed line of a ticked site goes (DECISIONS.md 388).
+    private fun chooseSites() {
+        val sites = History.all(this).groupBy { History.site(it.url) }.entries.toList()
+        if (sites.isEmpty()) return
+        val choices = sites.map { (site, visits) ->
+            val undated = if (visits.any { it.time == History.NONE }) "  •  No date too" else ""
+            Choice(site, pages(visits.size) + undated, false)
+        }
+        val chosen = { ticked: List<Boolean> -> sites.filterIndexed { i, _ -> ticked.getOrNull(i) == true }.flatMap { it.value } }
+        sheet.show(
+            title = "Choose sites",
+            body = "Tick the sites to clear from every day. Bookmarks and sign-ins stay. This cannot be undone.",
+            confirm = "Clear",
+            dangerConfirm = true,
+            choices = choices,
+            confirmFor = { ticked ->
+                val n = chosen(ticked).size
+                if (n == 0) "Clear" else "Clear ${pages(n)}"
+            },
+        ) { ticked ->
+            val gone = chosen(ticked)
+            val done = History.clearChosen(this, gone, emptySet())
+            Trace.log("ACTION", "history cleared sites=${ticked.count { it }} ok=$done")
+            logos.clear()
+            shown = PAGE
+            build()
+        }
+    }
+
     // A day's name inside a sentence.
     private fun plainDay(day: Long): String = dayName(day).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
 
@@ -604,6 +638,7 @@ class HistoryActivity : Activity() {
         private const val SEARCH = "search"
         private const val ALL = "all"
         private const val CHOOSE = "choose"
+        private const val SITES = "sites"
         private const val PAGE = 150
         private const val UNDO_MS = 5000L
     }
