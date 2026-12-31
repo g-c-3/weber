@@ -581,9 +581,8 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_BOOKMARKS && resultCode == RESULT_OK) {
             data?.getStringExtra(BookmarksActivity.URL)?.let { openBookmark(it) }
         }
-        // The History screen lists bookmarks too, so both open the same way.
         if (requestCode == REQUEST_HISTORY && resultCode == RESULT_OK) {
-            data?.getStringExtra(HistoryActivity.URL)?.let { openBookmark(it) }
+            data?.getStringExtra(HistoryActivity.URL)?.let { openVisit(it) }
         }
         if (requestCode == REQUEST_PIN_PICTURE) {
             data?.data?.takeIf { resultCode == RESULT_OK }?.let { readPinPicture(it) }
@@ -2096,6 +2095,33 @@ class MainActivity : Activity() {
             iconAfter = loadId
         }
         goTo(url)
+    }
+
+    // A page tapped on the History screen (DECISIONS.md 393): the normal tab already showing it comes to the front; otherwise it
+    // opens in a new tab, so that no open page is replaced. An empty normal tab is used as it is.
+    private fun openVisit(url: String) {
+        if (!::pageArea.isInitialized) return
+        if (finding) closeFind()
+        if (reader != null) closeReader()
+        if (tabSwitcher.showing) tabSwitcher.hide()
+        saveTabState()
+        val tabs = EngineAdapter.tabs
+        fun shows(index: Int): Boolean {
+            val tab = tabs.getOrNull(index) ?: return false
+            return !tab.shield && !tab.stealth && !tab.blank && !tab.home && History.clean(tab.url) == url
+        }
+        val active = EngineAdapter.activeIndex()
+        val at = if (shows(active)) active else tabs.indices.firstOrNull { shows(it) }
+        if (at != null) {
+            Trace.log("ACTION", "history page is open, tab shown")
+            switchTo(at)
+            return
+        }
+        val here = EngineAdapter.activeTab()
+        val empty = here != null && here.blank && !here.shield && !here.stealth
+        if (!empty && (tabsFull() || !openNewTabBare(false))) return
+        Trace.log("ACTION", "history page opened newTab=${!empty}")
+        openBookmark(url)
     }
 
     private var iconWanted: String? = null // a bookmark waiting for its page to load, to look up its icon
