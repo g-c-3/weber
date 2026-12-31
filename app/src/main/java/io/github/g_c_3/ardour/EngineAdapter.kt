@@ -22,6 +22,8 @@ import android.os.SystemClock
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.WebStorage
 import android.webkit.RenderProcessGoneDetail
@@ -119,6 +121,15 @@ interface PageListener {
 
 }
 
+// What the peek card hears from its page view (DECISIONS.md 392).
+interface PeekListener {
+    fun onAddress(url: String?, title: String?)
+    fun onProgress(percent: Int)
+    fun onFailed(why: String)
+    fun onFileOffered()
+    fun onGone()
+}
+
 private var nextId = 1
 
 // One browser tab (DECISIONS.md 161). `engineView` is used only in this file: it exists while the tab has been opened in
@@ -202,6 +213,10 @@ object EngineAdapter {
     private val appLost = java.util.WeakHashMap<WebView, () -> Unit>()
 
     private fun live(view: WebView): Boolean = view === webView || view in appViews
+
+    // Peek views (DECISIONS.md 392): the value says it was opened from a Shield or Stealth tab; the request thread reads it.
+    private val peekViews: MutableMap<WebView, Boolean> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+    private val peekSeen = java.util.WeakHashMap<WebView, LinkedHashSet<String>>()
     // The most tabs open at once; the Settings value, read by the activity (DECISIONS.md 181).
     var maxTabs = 12
     // The engine's own words for the last page error (such as net::ERR_INVALID_RESPONSE), shown small on the error screen.
@@ -963,7 +978,7 @@ object EngineAdapter {
     // The privacy report (DECISIONS.md 263) counts only what a normal tab stopped: a Shield or Stealth tab is left out. Called from
     // the engine's request thread, so a read of the tab list that fails counts as not countable.
     private fun countable(view: WebView): Boolean = try {
-        tabList.none { it.engineView === view && it.shield }
+        peekViews[view] != true && tabList.none { it.engineView === view && it.shield }
     } catch (e: RuntimeException) {
         false
     }
@@ -1175,15 +1190,50 @@ object EngineAdapter {
     // The active page's load progress, 100 when it is not loading or there is none.
     fun activeProgress(): Int = webView?.progress ?: 100
 
+    // Ad and tracker blocking for one request of one page view, on the engine's request thread.
+    private fun interceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        val host = request.url.host?.lowercase() ?: return null
+        if (request.isForMainFrame) {
+            applyPageRules(view, host)
+            releaseHold(view, "main request")
+            return null
+        }
+        holdOld[view]?.let { hold ->
+            hold.blocked++
+            return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+        }
+        val rules = pageRules[view] ?: return null
+        // A font file of a page with Block web fonts on is answered empty (DECISIONS.md 256).
+        val isFont = Blocker.isFont(request.url.path)
+        if (isFont) rules.fontsSeen.incrementAndGet()
+        val font = rules.fonts && isFont
+        val hit = if (font) {
+            rules.fontsStopped.incrementAndGet()
+            PrivacyReport.FONTS
+        } else (Blocker.check(rules, host, request.url.toString()) ?: return null)
+        if (!font && isYtAdCheck(rules, request)) {
+            val mode = Prefs.getInt(view.context, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)
+            if (mode != 0 && rules.ytAdLogged.incrementAndGet() <= 12) {
+                Trace.log("YTADS", "mode=$mode ${if (mode == 1) "answered empty" else "let through"} ${Trace.safe(request.url.toString())}")
+            }
+            if (mode == 2) return null
+            if (mode == 1) return readableEmpty(request)
+        }
+        if (countable(view)) PrivacyReport.stopped(hit, host)
+        return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
-    private fun makeView(context: Context, listener: PageListener, stealth: Boolean = false, profile: String? = null, app: Boolean = false, darker: Boolean? = null): WebView {
+    private fun makeView(context: Context, listener: PageListener, stealth: Boolean = false, profile: String? = null, app: Boolean = false, darker: Boolean? = null, peek: Boolean? = null): WebView {
         // Darker pages (DECISIONS.md 205): the engine darkens a page only under a dark app theme, which it takes from the context
         // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is. An app window passes
         // its own choice (DECISIONS.md 328).
         val dark = darker ?: Prefs.get(context, Prefs.DARK_PAGES, false)
         val view = SelectionWebView(if (dark) ContextThemeWrapper(context, R.style.Theme_Ardour_Dark) else context, app, listener)
         madeDark[view] = dark
+        // Marked before anything is set on it: a peek gets no page bridge (DECISIONS.md 392).
+        if (peek != null) peekViews[view] = peek
         baseText = baseTextOf(context)
         if (textScale.toInt() == 100 || textScale.toInt() == baseText) textScale = baseText.toFloat()
         view.settings.textZoom = textScale.toInt()
@@ -1475,38 +1525,6 @@ object EngineAdapter {
                 return r
             }
 
-            private fun interceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val host = request.url.host?.lowercase() ?: return null
-                if (request.isForMainFrame) {
-                    applyPageRules(view, host)
-                    releaseHold(view, "main request")
-                    return null
-                }
-                holdOld[view]?.let { hold ->
-                    hold.blocked++
-                    return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
-                }
-                val rules = pageRules[view] ?: return null
-                // A font file of a page with Block web fonts on is answered empty (DECISIONS.md 256).
-                val isFont = Blocker.isFont(request.url.path)
-                if (isFont) rules.fontsSeen.incrementAndGet()
-                val font = rules.fonts && isFont
-                val hit = if (font) {
-                    rules.fontsStopped.incrementAndGet()
-                    PrivacyReport.FONTS
-                } else (Blocker.check(rules, host, request.url.toString()) ?: return null)
-                if (!font && isYtAdCheck(rules, request)) {
-                    val mode = Prefs.getInt(view.context, Prefs.DIAG_YT_AD_CHECKS, Prefs.YT_AD_CHECKS_DEFAULT)
-                    if (mode != 0 && rules.ytAdLogged.incrementAndGet() <= 12) {
-                        Trace.log("YTADS", "mode=$mode ${if (mode == 1) "answered empty" else "let through"} ${Trace.safe(request.url.toString())}")
-                    }
-                    if (mode == 2) return null
-                    if (mode == 1) return readableEmpty(request)
-                }
-                if (countable(view)) PrivacyReport.stopped(hit, host)
-                return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
-            }
-
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 tabOf(view)?.startedHost = url?.let { Uri.parse(it).host?.lowercase() }
                 applySaver(view, url)
@@ -1674,6 +1692,141 @@ object EngineAdapter {
             }
         }
         return view
+    }
+
+    // Peek (DECISIONS.md 392): the held link in a view of its own, in the open tab's kind of session. It is in no tab list, so
+    // nothing reaches History, and it has its own clients, so nothing it does touches the open tab's load state. It saves no
+    // file, asks for no permission, opens no window and no other app.
+    fun createPeek(context: Context, address: String, events: PeekListener): View {
+        val tab = activeTab
+        val stealth = tab?.stealth == true
+        val view = makeView(context, pageListener!!, stealth, null, true, null, tab?.shield == true || stealth)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, Prefs.get(context, Prefs.THIRD_PARTY, false))
+        view.setDownloadListener { _, _, _, _, _ -> events.onFileOffered() }
+        view.webChromeClient = peekChrome(events)
+        view.webViewClient = peekClient(tab, events)
+        Trace.log("PEEK", "open shield=${tab?.shield == true} stealth=$stealth ${Trace.safe(address)}")
+        Uri.parse(address).host?.lowercase()?.let { applyPageRules(view, it) }
+        peekNote(view, tab, address)
+        startLoad(view, address)
+        return view
+    }
+
+    // A Shield tab counts the peeked site as its own, so leaving Shield Mode removes what the peek added (DECISIONS.md 134).
+    private fun peekNote(view: WebView, tab: Tab?, url: String?) {
+        if (tab?.stealth == true || url == null) return
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return
+        noteOpenedSite(url)
+        if (tab?.shield == true) noteShieldHost(tab, url)
+        peekSeen.getOrPut(view) { LinkedHashSet() }.add(url)
+    }
+
+    private fun peekClient(tab: Tab?, events: PeekListener) = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val scheme = request.url.scheme
+            if (scheme != "http" && scheme != "https") return true
+            if (!request.isForMainFrame) return false
+            request.url.host?.lowercase()?.let { applyPageRules(view, it) }
+            if (!request.isRedirect && request.hasGesture() && request.method == "GET" && Prefs.get(view.context, Prefs.CLEAN_LINKS, true)) {
+                LinkParams.clean(view.context, request.url.toString())?.let { cleaned ->
+                    view.post { startLoad(view, cleaned.url) }
+                    return true
+                }
+            }
+            return false
+        }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = interceptRequest(view, request)
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            applySaver(view, url)
+            applyAutoplay(view, url)
+            peekNote(view, tab, url)
+            events.onAddress(url, null)
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            PrivacyReport.flush(view.context)
+            events.onAddress(url, view.title)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            Trace.log("PEEK", "error code=${error.errorCode} ${error.description}")
+            events.onFailed("This page didn't load.")
+        }
+
+        // Never bypassed here; "Open" shows the full error page.
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel()
+            val host = Uri.parse(error.url).host?.lowercase()
+            if (host == null || host == pageRules[view]?.host) events.onFailed("The site's certificate could not be trusted, so it was not loaded.")
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            Trace.log("PEEK", "renderer ended, crashed=${detail.didCrash()}")
+            events.onGone()
+            return true
+        }
+    }
+
+    // Permissions, full screen and page dialogs are refused: a peek only shows.
+    private fun peekChrome(events: PeekListener) = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) = events.onProgress(newProgress)
+
+        override fun onReceivedTitle(view: WebView, title: String?) = events.onAddress(view.url, title)
+
+        override fun onPermissionRequest(request: PermissionRequest) {
+            try { request.deny() } catch (e: Exception) { /* the page already ended the request */ }
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) = callback.invoke(origin, false, false)
+
+        override fun onShowCustomView(custom: View, callback: WebChromeClient.CustomViewCallback) = callback.onCustomViewHidden()
+
+        override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+            result.cancel()
+            return true
+        }
+
+        override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+            result.cancel()
+            return true
+        }
+
+        override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean {
+            result.cancel()
+            return true
+        }
+
+        // A link followed inside the card is not held back by the page asking whether to leave.
+        override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+            result.confirm()
+            return true
+        }
+
+        override fun getDefaultVideoPoster(): Bitmap = blankPoster
+    }
+
+    fun peekAddress(view: View): String? = (view as? WebView)?.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+    // The view ends. A site set to delete its cookies on leaving loses them as it would after a tab left it (DECISIONS.md 264).
+    fun closePeek(view: View) {
+        val v = view as? WebView ?: return
+        val context = v.context.applicationContext
+        for (url in peekSeen.remove(v).orEmpty()) {
+            val host = Uri.parse(url).host?.lowercase() ?: continue
+            if (SiteRules.effective(context, host, SiteRules.AUTO_COOKIES) != SiteRules.ON) continue
+            autoSeen.getOrPut(SiteRules.key(host)) { LinkedHashSet() }.add(url)
+        }
+        desktopScripts.remove(v)
+        hidingScripts.remove(v)
+        (v.parent as? ViewGroup)?.removeView(v)
+        v.stopLoading()
+        v.destroy()
+        peekViews.remove(v)
+        syncAutoCookies()
+        Trace.log("PEEK", "closed")
     }
 
     // App windows (DECISIONS.md 297). The view is built for an AppActivity: not in the tab list, nothing recorded by the app, in the
@@ -1992,6 +2145,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     // Web Share and speech reading for pages (DECISIONS.md 216): one message listener and the script that makes the two APIs.
     // The logic is in WebBridge; the engine calls are here.
     private fun applyBridge(view: WebView) {
+        if (view in peekViews) return
         val context = view.context
         WebBridge.markApplied(context)
         val share = Prefs.get(context, Prefs.WEB_SHARE, true)

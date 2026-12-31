@@ -33,6 +33,7 @@ class LinkCard(private val activity: Activity) {
         val saved: Boolean,
         val stealthTab: Boolean,
         val open: () -> Unit,
+        val peek: () -> Unit,
         val newTab: (String) -> Unit,
         val behind: () -> Unit,
         val shield: () -> Unit,
@@ -184,6 +185,7 @@ class LinkCard(private val activity: Activity) {
         box.addView(tiles, wide(14))
         val menu = list()
         entry(menu, "open", "Open", "") { actions.open() }
+        entry(menu, "view", "Peek", "") { actions.peek() }
         val tags = actions.removed
         entry(menu, "link", if (tags > 0) "Copy clean link" else "Copy link", if (tags > 0) "$tags removed" else "") {
             actions.copy(address, "Link copied")

@@ -273,7 +273,7 @@ class MainActivity : Activity() {
         override fun onTabLimit() = showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
 
         override fun onHold(held: Held): Boolean {
-            if (sheet.showing || linkCard.showing) return true
+            if (sheet.showing || linkCard.showing || peekCard.showing) return true
             showHeld(held) { onDownload(it) }
             return true
         }
@@ -520,6 +520,7 @@ class MainActivity : Activity() {
         sheet.dismiss()
         cropScreen.dismiss()
         linkCard.dismiss()
+        peekCard.drop()
         widthAnim?.cancel()
         endBubble()
         noticeToken++
@@ -591,6 +592,7 @@ class MainActivity : Activity() {
         if (finding) closeFind()
         if (reader != null) closeReader()
         if (tabSwitcher.showing) tabSwitcher.hide()
+        peekCard.drop()
         EngineAdapter.load(uri.toString())
         beginNavigation(uri.toString())
         leaveAddress()
@@ -1651,6 +1653,7 @@ class MainActivity : Activity() {
 
     private val cropScreen by lazy { CropScreen(this) }
     private val linkCard by lazy { LinkCard(this) }
+    private val peekCard by lazy { PeekCard(this) }
 
     // The long-press sheet (DECISIONS.md 374): the link is shown and used without the listed tracking parameters, when "clean
     // links" is on (250). Every tab it opens stays at least as private as this one; a picture's Save opens the save card.
@@ -1668,6 +1671,7 @@ class MainActivity : Activity() {
                 saved = target != null && Bookmarks.has(this, target),
                 stealthTab = stealth,
                 open = { target?.let { openHeld(it) } },
+                peek = { target?.let { peekCard.show(it, { seen -> goTo(seen) }, { seen -> openIn(seen, shield, stealth) }) } },
                 newTab = { openIn(it, shield, stealth) },
                 behind = { target?.let { openBehind(it) } },
                 shield = { target?.let { openIn(it, true, false) } },
@@ -2834,6 +2838,10 @@ class MainActivity : Activity() {
             tabSwitcher.hide()
             return true
         }
+        if (peekCard.showing) {
+            peekCard.dismiss()
+            return true
+        }
         if (linkCard.showing) {
             linkCard.dismiss()
             return true
@@ -3032,6 +3040,8 @@ class MainActivity : Activity() {
         leftTheScreen = true
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
         PrivacyReport.flush(this)
+        // A peek is a passing look: it ends when Ardour leaves the screen, and whatever played in it stops.
+        peekCard.drop()
         super.onStop()
     }
 
@@ -3047,6 +3057,7 @@ class MainActivity : Activity() {
         BackgroundService.loading = false
         if (::video.isInitialized) video.pipStop()
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
+        peekCard.drop()
         saveTabState()
         TabStore.flush = null
         WebBridge.installHandler = null
