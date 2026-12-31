@@ -18,7 +18,11 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import android.os.ProxyFileDescriptorCallback
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.view.GestureDetector
 import android.view.Gravity
@@ -73,6 +77,7 @@ object PictureShare {
         if (p.path != uri.pathSegments.joinToString("/")) return null
         if (!try { p.alive() } catch (e: Exception) { false }) {
             hidden = null
+            Trace.log("PICTURE", "private picture dropped, its tab is gone")
             return null
         }
         return p.bytes to p.type
@@ -328,17 +333,41 @@ class PictureProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw FileNotFoundException("read only")
-        PictureShare.privateBytes(uri)?.let { (bytes, type) ->
-            return openPipeHelper(uri, type, null, bytes) { out, _, _, _, data ->
-                try {
-                    ParcelFileDescriptor.AutoCloseOutputStream(out).use { it.write(data!!) }
-                } catch (e: java.io.IOException) {
-                    Trace.log("PICTURE", "reader stopped")
-                }
+        PictureShare.privateBytes(uri)?.let { (bytes, type) -> return fromMemory(uri, bytes, type) }
+        val found = context?.let { PictureShare.file(it, uri) }
+        Trace.log("PICTURE", if (found != null) "read file" else "read refused, picture gone")
+        if (found == null) throw FileNotFoundException("gone")
+        return ParcelFileDescriptor.open(found, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    private val reader by lazy { Handler(HandlerThread("picture").apply { start() }.looper) }
+
+    // A Shield or Stealth picture is handed over as a file that exists only in memory: it has a size and can be read from any
+    // place, which some apps need and a pipe cannot give. A pipe stays as the fallback.
+    private fun fromMemory(uri: Uri, bytes: ByteArray, type: String): ParcelFileDescriptor = try {
+        val storage = context!!.getSystemService(StorageManager::class.java)
+        val handed = storage.openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY, object : ProxyFileDescriptorCallback() {
+            override fun onGetSize() = bytes.size.toLong()
+
+            override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
+                val count = minOf(size.toLong(), bytes.size - offset).toInt().coerceAtLeast(0)
+                if (count > 0) System.arraycopy(bytes, offset.toInt(), data, 0, count)
+                return count
+            }
+
+            override fun onRelease() {}
+        }, reader)
+        Trace.log("PICTURE", "read private as memory file bytes=${bytes.size}")
+        handed
+    } catch (e: Exception) {
+        Trace.log("PICTURE", "memory file failed ${e.javaClass.simpleName}, pipe")
+        openPipeHelper(uri, type, null, bytes) { out, _, _, _, data ->
+            try {
+                ParcelFileDescriptor.AutoCloseOutputStream(out).use { it.write(data!!) }
+            } catch (stopped: java.io.IOException) {
+                Trace.log("PICTURE", "reader stopped")
             }
         }
-        val found = context?.let { PictureShare.file(it, uri) } ?: throw FileNotFoundException("gone")
-        return ParcelFileDescriptor.open(found, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
