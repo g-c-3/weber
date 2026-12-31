@@ -333,6 +333,27 @@ class MainActivity : Activity() {
             val tab = EngineAdapter.activeTab()
             val isPrivate = tab?.shield == true || tab?.stealth == true
             val offer = if (isPrivate) given.asPrivate() else given
+            // A page can offer several files at once ("download all"): each gets its own card, one after another (DECISIONS.md 302).
+            if (saveCard != null) {
+                if (saveQueue.size < SAVE_QUEUE_MOST) saveQueue.addLast(offer to isPrivate)
+                Trace.log("DOWNLOAD", "card waiting=${saveQueue.size}")
+                return
+            }
+            // Another kind of card is up: the offer is not shown, as before.
+            if (sheet.showing) {
+                Trace.log("DOWNLOAD", "offer met another card")
+                return
+            }
+            showSaveCard(offer, isPrivate)
+        }
+
+        private fun nextSaveCard() {
+            if (saveCard != null || sheet.showing) return
+            val (offer, isPrivate) = saveQueue.removeFirstOrNull() ?: return
+            showSaveCard(offer, isPrivate)
+        }
+
+        private fun showSaveCard(offer: Downloads.Offer, isPrivate: Boolean) {
             val card = SaveCard(this@MainActivity, offer, isPrivate) { pickSaveFolder() }
             saveCard = card
             sheet.show(
@@ -341,7 +362,11 @@ class MainActivity : Activity() {
                 confirm = "Save",
                 strongConfirm = true,
                 content = card.view,
-                onDismiss = { saveCard = null },
+                // Posted: the Save button's own action runs after the card has closed.
+                onDismiss = {
+                    saveCard = null
+                    pageArea.post { nextSaveCard() }
+                },
                 onConfirm = {
                     askNotifications()
                     val chosen = offer.named(card.name, null)
@@ -517,6 +542,7 @@ class MainActivity : Activity() {
         if (reader != null) closeReader()
         Listen.stop()
         hideListenBar()
+        saveQueue.clear()
         sheet.dismiss()
         cropScreen.dismiss()
         linkCard.dismiss()
@@ -2125,6 +2151,7 @@ class MainActivity : Activity() {
 
     private val sheet = ConfirmSheet(this) { refreshBack() }
     private var saveCard: SaveCard? = null // the save card on screen, for the folder picker's answer
+    private val saveQueue = ArrayDeque<Pair<Downloads.Offer, Boolean>>() // offers behind it, with whether each is private
 
     private fun pickSaveFolder() {
         try {
@@ -3072,6 +3099,7 @@ class MainActivity : Activity() {
         private const val REQUEST_HISTORY = 45
         private const val REQUEST_PIN_PICTURE = 47
         private const val REQUEST_SAVE_FOLDER = 49
+        private const val SAVE_QUEUE_MOST = 20 // a page offering more than this at once has the rest dropped
         private const val CROP_SOURCE = 1440 // the longest side an uploaded picture is read at, about
         private const val PIN_SHORTCUT = 0
         private const val PIN_APP = 1
