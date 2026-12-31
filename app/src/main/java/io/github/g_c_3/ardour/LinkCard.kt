@@ -157,6 +157,14 @@ class LinkCard(private val activity: Activity) {
             background = round(Ui.EMBER, 28)
             press(this) { actions.savePicture() }
         }, wide(14))
+        // View, Copy and Share fetch the picture (DECISIONS.md 391), so they follow the Save files switch.
+        if (picture.scheme == "https" && Prefs.get(activity, Prefs.DOWNLOADS, true)) {
+            val row = LinearLayout(activity)
+            tile(row, "view", "View") { PictureShare.view(activity, picture, actions.savePicture) }
+            tile(row, "copy", "Copy") { PictureShare.copy(activity, picture) }
+            tile(row, "share", "Share") { PictureShare.share(activity, picture) }
+            box.addView(row, wide(10))
+        }
         // A page-made or inline picture has no address worth opening or copying.
         if (picture.scheme != "https" && picture.scheme != "http") return
         val menu = list()
@@ -294,6 +302,12 @@ private class SheetIcon(context: Context, private val kind: String) : View(conte
             }
             "open" -> { stroke(6f, 18f, 18f, 6f); stroke(8f, 6f, 18f, 6f, 18f, 16f) }
             "link" -> { rounded(canvas, 2f, 8f, 14f, 16f, 4f); rounded(canvas, 10f, 8f, 22f, 16f, 4f) }
+            "view" -> {
+                box.set(2f, 6f, 22f, 18f)
+                canvas.drawOval(box, line)
+                canvas.drawCircle(12f, 12f, 3f, line)
+            }
+            "copy" -> { rounded(canvas, 8f, 8f, 21f, 21f, 4f); stroke(4f, 16f, 4f, 4f, 16f, 4f) }
             "text" -> { stroke(4f, 6f, 20f, 6f); stroke(4f, 12f, 20f, 12f); stroke(4f, 18f, 14f, 18f) }
             "save" -> { stroke(12f, 3f, 12f, 15f); stroke(7f, 10f, 12f, 15f, 17f, 10f); stroke(5f, 20f, 19f, 20f) }
             "share" -> {

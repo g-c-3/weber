@@ -42,6 +42,12 @@
         <meta-data
             android:name="android.webkit.WebView.MetricsOptOut"
             android:value="true" />
+        <!-- A picture the owner copies or shares is handed to the app that receives it, one at a time (DECISIONS.md 391). -->
+        <provider
+            android:name=".PictureProvider"
+            android:authorities="${applicationId}.pictures"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />

@@ -37,7 +37,7 @@ object HelpContent {
                 "In the sheet: the square button shows all tabs, the shield button only Shield tabs; the switch beside + changes between cards and a list; + opens a new tab.",
                 "A long press on the number button opens a new tab at once.",
                 "Press and hold a link on a page for its sheet: where it goes, then New tab, Background, Shield or Stealth tab, Open, Copy link, Copy link text, Save link, Share and Bookmark. Tracking tags are taken off the address first. It reads only what the link says, so a link that redirects shows its first address.",
-                "Press and hold a picture to save it, open it in a new tab or copy its address. A picture that is also a link has a switch between the picture and the link.",
+                "Press and hold a picture to save it, open it in a new tab or copy its address. With Save files on, View, Copy and Share download the picture first. A picture that is also a link has a switch between the picture and the link.",
                 "Settings > Tabs has the Top bar tab header switch, the most tabs open at once (1 to 26, 12 by default) and the width and height of the header's tabs, XS to L, which work while the header is on.",
                 "The Top bar tab header (Settings > Tabs) shows your tabs above the address bar. Slide it sideways, tap a tab or swipe it down to open it, swipe it up to close it, or press and hold a tab and drag it to a new place. It glides back to your open tab after 3 seconds.",
             ),
@@ -91,7 +91,7 @@ object HelpContent {
             "Privacy",
             listOf(
                 "No telemetry, analytics, crash reports, accounts or cloud sync in Ardour's own code. Open tabs are kept in the app's private storage so they can come back when you open Ardour again; Restore tabs in Settings decides whether they do.",
-                "Besides the pages you visit, Ardour connects only for the update check (on your tap), search suggestions (as you type), the icon of a page you pin or bookmark, a logo for each site listed in History and files you choose to save.",
+                "Besides the pages you visit, Ardour connects only for the update check (on your tap), search suggestions (as you type), the icon of a page you pin or bookmark, a logo for each site listed in History files you choose to save and pictures you view, copy or share.",
                 "Privacy report (Settings > Site settings) counts the ads, trackers and font files Ardour stopped and the links it cleaned, and lists the sites that stopped the most. The numbers stay on your phone, Shield tabs are not counted, and Clear report empties it.",
                 "Delete cookies on leaving is a choice of a site (Settings > Site settings > Sites with their own choices, or the site's own screen from a page). While it is On, the site's cookies are deleted 20 seconds after you leave it and when Ardour starts again, so you are signed out of it.",
                 "A site's upload button opens your phone's file picker; the page gets only the files you choose.",

@@ -63,6 +63,8 @@ object Downloads {
     private val io = Executors.newSingleThreadExecutor()
     private val probeIo = Executors.newSingleThreadExecutor()
     private val mover = Executors.newSingleThreadExecutor()
+    private val pictureIo = Executors.newSingleThreadExecutor()
+    private const val MAX_PICTURE = 25 * 1024 * 1024
     private var sink: Sink? = null
     private var token: String? = null
     private var expectHost: String? = null
@@ -419,6 +421,55 @@ object Downloads {
                 o
             }
             main.post { done(result) }
+        }
+    }
+
+    // The picture itself, for View, Copy and Share on the long-press sheet (DECISIONS.md 391): the request a save would send, only
+    // after a tap. https only, redirects included; `done` runs on the main thread with null when no picture came.
+    fun fetchPicture(o: Offer, done: (ByteArray?, String) -> Unit) {
+        pictureIo.execute {
+            var bytes: ByteArray? = null
+            var type = ""
+            var code = -1
+            try {
+                var target = URL(o.url)
+                for (hop in 0..4) {
+                    if (target.protocol != "https") break
+                    val c = target.openConnection() as HttpURLConnection
+                    var next: URL? = null
+                    try {
+                        c.connectTimeout = 10000
+                        c.readTimeout = 15000
+                        c.instanceFollowRedirects = false
+                        o.agent?.takeIf { it.isNotBlank() }?.let { c.setRequestProperty("User-Agent", it) }
+                        if (target.host == Uri.parse(o.url).host) o.cookie?.takeIf { it.isNotBlank() }?.let { c.setRequestProperty("Cookie", it) }
+                        code = c.responseCode
+                        if (code in 301..308 && code != 304 && code != 305 && code != 306) {
+                            next = c.getHeaderField("Location")?.let { URL(target, it) }
+                        } else if (code == 200) {
+                            type = c.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                            if (type.startsWith("image/")) bytes = c.inputStream.use { input ->
+                                val out = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(16 * 1024)
+                                while (out.size() <= MAX_PICTURE) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                }
+                                if (out.size() in 1..MAX_PICTURE) out.toByteArray() else null
+                            }
+                        }
+                    } finally {
+                        c.disconnect()
+                    }
+                    target = next ?: break
+                }
+            } catch (e: Exception) {
+                bytes = null
+                Trace.log("PICTURE", "fetch failed ${e.javaClass.simpleName}")
+            }
+            Trace.log("PICTURE", "fetch code=$code type=${type.ifEmpty { "none" }} bytes=${bytes?.size ?: -1}")
+            main.post { done(bytes, type) }
         }
     }
 
