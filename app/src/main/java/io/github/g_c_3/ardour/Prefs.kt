@@ -95,7 +95,8 @@ object Prefs {
     // Closing the app while private is on (DECISIONS.md 137): off by default. The record is host and cookie names only.
     const val PRIVATE_CLOSE = "private_delete_on_close"
     const val DELETE_ALL_SIGNINS = "delete_all_signins"
-    const val QUICK_CLEAN_SIGNINS = "quick_clean_signins"
+    // No switch sets this any more (removed on the owner's order). The key is new, so a value stored by an earlier version is not read.
+    const val QUICK_CLEAN_SIGNINS = "quick_clean_signins_removed"
     const val SHIELD_SHOTS = "shield_screenshots"
     const val SHIELD_PREVIEW = "shield_tab_preview"
     const val PRIVATE_RECORD = "private_record"

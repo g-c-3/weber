@@ -57,7 +57,7 @@ object HelpContent {
             listOf(
                 "Press and hold the shield. The open page's site is cleaned at once, whether Shield Mode is on or off, with no question. A short shredder animation plays.",
                 "It works in any tab that has held a page, also one that now shows the start page. "+
-                "It removes what the site added since you first opened it in this run of the app. A Settings switch makes it remove earlier sign-ins too.",
+                "It removes what the site added since you first opened it in this run of the app. Earlier sign-ins stay.",
             ),
         ),
         HelpSection(
