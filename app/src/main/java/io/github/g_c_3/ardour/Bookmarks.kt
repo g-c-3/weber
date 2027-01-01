@@ -86,6 +86,26 @@ object Bookmarks {
         return change(context) { it.add(Mark(url, name, System.currentTimeMillis())) }
     }
 
+    // What came of adding a file's bookmarks: added, already in the list, and left out because the list is full.
+    class Added(val added: Int, val here: Int, val over: Int)
+
+    // Adds what is not in the list yet (DECISIONS.md 395). Null when the list could not be written.
+    @Synchronized
+    fun addAll(context: Context, found: List<Mark>): Added? {
+        val now = ready(context)
+        if (unreadable) return null
+        val have = now.mapTo(HashSet()) { it.url }
+        val fresh = found.filter { have.add(it.url) }
+        val fit = fresh.take((MAX - now.size).coerceAtLeast(0))
+        // Kept oldest first: of two with one date, the one higher in the file stays higher.
+        if (fit.isNotEmpty() && !change(context) { list ->
+                list.addAll(fit.asReversed())
+                list.sortBy { it.whenMs }
+            }
+        ) return null
+        return Added(fit.size, found.size - fresh.size, fresh.size - fit.size)
+    }
+
     @Synchronized
     fun remove(context: Context, url: String): Boolean {
         val done = change(context) { list -> list.removeAll { it.url == url } }

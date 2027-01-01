@@ -2,12 +2,14 @@ package io.github.g_c_3.ardour
 
 import android.annotation.TargetApi
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -31,15 +33,18 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import java.io.ByteArrayOutputStream
 
 // The saved pages (DECISIONS.md 359), opened from the menu. A tap hands the address back to the browser, which opens it in the
-// open tab. A long press renames or deletes; a swipe to the right deletes, with a few seconds to undo.
+// open tab. A long press renames or deletes; a swipe to the right deletes, with a few seconds to undo. Two buttons under the
+// list save it to a file and add bookmarks from one (DECISIONS.md 395).
 class BookmarksActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val sheet = ConfirmSheet(this) {}
     private lateinit var holder: LinearLayout
     private lateinit var search: EditText
     private lateinit var undoBar: UndoBar
+    private lateinit var saveButton: TextView
     private var pending: String? = null // off the list, not yet deleted
     private val undoExpire = Runnable {
         undoBar.dismiss()
@@ -79,6 +84,21 @@ class BookmarksActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) = build(false)
         })
+        saveButton = Ui.secondaryButton(this, "Save to a file").apply { setOnClickListener { pickSave() } }
+        val addButton = Ui.secondaryButton(this, "Add from a file").apply { setOnClickListener { pickAdd() } }
+        val fileButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            val gap = Ui.dp(context, 6)
+            for (button in listOf(saveButton, addButton)) {
+                button.textSize = 14f
+                button.setPadding(gap, button.paddingTop, gap, button.paddingBottom)
+                addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = gap
+                    marginEnd = gap
+                })
+            }
+        }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad * 5) // room under the last row for the Undo bar
@@ -89,6 +109,9 @@ class BookmarksActivity : Activity() {
             })
             addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Ui.dp(context, 14)
+            })
+            addView(fileButtons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(context, 18)
             })
         }
         val scroll = ScrollView(this).apply {
@@ -163,6 +186,7 @@ class BookmarksActivity : Activity() {
         }
         holder.removeAllViews()
         search.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
+        saveButton.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         if (marks.isEmpty()) {
             val text = if (all.isEmpty()) "No bookmarks yet. Open a page, then choose Save page in the menu." else "Nothing matches."
             holder.addView(Ui.body(this, text).apply {
@@ -183,6 +207,108 @@ class BookmarksActivity : Activity() {
         }
         holder.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
+
+    private fun pickSave() {
+        hideKeyboard()
+        pick(
+            Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/html")
+                .putExtra(Intent.EXTRA_TITLE, BookmarkFile.NAME),
+            PICK_SAVE,
+        )
+    }
+
+    // Any type is offered: a bookmarks file is not always marked as a web page.
+    private fun pickAdd() {
+        hideKeyboard()
+        pick(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_ADD)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pick(intent: Intent, code: Int) {
+        try {
+            startActivityForResult(intent, code)
+        } catch (e: ActivityNotFoundException) {
+            sheet.showInfo("No file picker", "This phone has no app that can choose files.")
+        }
+    }
+
+    @Deprecated("The platform's own Activity has no other way to get a picked file.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        if (requestCode == PICK_SAVE) writeFile(uri)
+        if (requestCode == PICK_ADD) readFile(uri)
+    }
+
+    // Off the main thread: the picked place can be slow.
+    private fun writeFile(uri: Uri) {
+        val marks = Bookmarks.all(this).filter { it.url != pending }
+        val app = applicationContext
+        Thread {
+            val done = try {
+                val out = app.contentResolver.openOutputStream(uri, "wt")
+                out?.use { it.write(BookmarkFile.write(marks).toByteArray(Charsets.UTF_8)) }
+                out != null
+            } catch (e: Exception) {
+                Trace.log("ACTION", "bookmarks file not written ${e.javaClass.simpleName}")
+                false
+            }
+            handler.post {
+                if (isDestroyed) return@post
+                if (done) sheet.showInfo("Saved", "${count(marks.size)} written to the file.")
+                else sheet.showInfo("Not saved", "The file could not be written.")
+            }
+        }.start()
+    }
+
+    private fun readFile(uri: Uri) {
+        val app = applicationContext
+        Thread {
+            var tooBig = false
+            val text = try {
+                app.contentResolver.openInputStream(uri)?.use { stream ->
+                    val bytes = ByteArrayOutputStream()
+                    val part = ByteArray(64 * 1024)
+                    while (bytes.size() <= BookmarkFile.MOST_BYTES) {
+                        val n = stream.read(part)
+                        if (n < 0) break
+                        bytes.write(part, 0, n)
+                    }
+                    tooBig = bytes.size() > BookmarkFile.MOST_BYTES
+                    if (tooBig) null else bytes.toString("UTF-8")
+                }
+            } catch (e: Exception) {
+                Trace.log("ACTION", "bookmarks file not read ${e.javaClass.simpleName}")
+                null
+            }
+            val found = text?.let { BookmarkFile.read(it, System.currentTimeMillis()) }
+            handler.post {
+                if (isDestroyed) return@post
+                if (found == null) {
+                    sheet.showInfo("Not added", if (tooBig) "The file is too large." else "The file could not be read.")
+                } else if (found.isEmpty()) {
+                    sheet.showInfo("Nothing added", "No bookmarks were found in that file.")
+                } else {
+                    addFound(found)
+                }
+            }
+        }.start()
+    }
+
+    private fun addFound(found: List<Bookmarks.Mark>) {
+        val result = Bookmarks.addAll(this, found)
+        if (result == null) {
+            sheet.showInfo("Not added", "The bookmarks could not be written.")
+            return
+        }
+        build(true)
+        var body = "${count(result.added)} added."
+        if (result.here > 0) body += " Already here: ${result.here}."
+        if (result.over > 0) body += " Left out, the list holds ${Bookmarks.MAX}: ${result.over}."
+        sheet.showInfo("Bookmarks", body)
+    }
+
+    private fun count(n: Int) = if (n == 1) "1 bookmark" else "$n bookmarks"
 
     private fun host(url: String): String = android.net.Uri.parse(url).host.orEmpty().removePrefix("www.")
 
@@ -292,5 +418,7 @@ class BookmarksActivity : Activity() {
         const val URL = "url"
         private const val SEARCH = "search"
         private const val UNDO_MS = 5000L
+        private const val PICK_SAVE = 1
+        private const val PICK_ADD = 2
     }
 }
