@@ -366,6 +366,7 @@ object History {
     @Synchronized
     fun remove(context: Context, gone: List<Visit>) {
         val keys = gone.mapTo(HashSet()) { it.url to it.whenMs }
+        RecentlyClosed.forget(gone.mapTo(HashSet()) { it.url })
         if (ready(context).removeAll { (it.url to it.whenMs) in keys }) {
             save(context, true)
             sweep(context)
@@ -376,6 +377,7 @@ object History {
     // `undated` go. False when the file could not be read.
     @Synchronized
     fun clear(context: Context, limit: Long? = null, undated: Set<String> = emptySet()): Boolean {
+        RecentlyClosed.clear()
         val list = ready(context)
         if (limit == null) {
             // Everything goes, also a file that could not be read.
@@ -400,6 +402,7 @@ object History {
     // ticked days, whose times must not come back from a line that stays. False when the file could not be read.
     @Synchronized
     fun clearChosen(context: Context, gone: List<Visit>, days: Set<Long>): Boolean {
+        RecentlyClosed.clear()
         val list = ready(context)
         if (unreadable) return false
         val keys = gone.mapTo(HashSet()) { it.url to (it.time == NONE) }

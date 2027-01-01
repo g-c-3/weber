@@ -1096,6 +1096,51 @@ object EngineAdapter {
         }
     }
 
+    // A closed tab waiting out its Undo (DECISIONS.md 394): out of the list, its page view kept as it is.
+    private var heldTab: Tab? = null
+
+    // Takes the tab out of the list without ending its view: its video and sound are paused and the view is set aside.
+    // `returnTab` puts it back; `dropTab` ends it.
+    fun holdTab(index: Int) {
+        if (index !in tabList.indices) return
+        val tab = tabList.removeAt(index)
+        heldTab = tab
+        Listen.tabClosed(tab)
+        tab.engineView?.let { view ->
+            view.evaluateJavascript(PipScript.leave(true), null)
+            view.onPause()
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
+        if (activeTab === tab) {
+            activeTab = null
+            webView = null
+        }
+        syncAutoCookies()
+        Trace.log("ACTION", "tab held for undo")
+    }
+
+    fun returnTab(tab: Tab, index: Int) {
+        if (heldTab !== tab) return
+        heldTab = null
+        tabList.add(index.coerceIn(0, tabList.size), tab)
+        tab.engineView?.let {
+            it.onResume()
+            record(it)
+        }
+        syncAutoCookies()
+        Trace.log("ACTION", "tab undo view=${tab.engineView != null}")
+    }
+
+    fun dropTab(tab: Tab) {
+        if (heldTab === tab) heldTab = null
+        tab.engineView?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            it.destroy()
+        }
+        tab.engineView = null
+        syncAutoCookies()
+    }
+
     // With no title of its own the engine gives the address, which is not a name.
     private fun visitName(url: String, title: String?): String {
         val words = title.orEmpty().trim()
@@ -1673,6 +1718,7 @@ object EngineAdapter {
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
                 tab?.engineView = null
+                heldTab?.takeIf { it.engineView === view }?.let { it.engineView = null }
                 if (view in appViews) {
                     appViews.remove(view)
                     appLost.remove(view)?.invoke()

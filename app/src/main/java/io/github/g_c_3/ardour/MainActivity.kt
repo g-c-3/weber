@@ -251,7 +251,8 @@ class MainActivity : Activity() {
             activate(index)
         }
 
-        override fun onTabCloseRequest(index: Int) = closeTabAt(index)
+        // A page that closes its own window gets no Undo and is not listed (DECISIONS.md 394).
+        override fun onTabCloseRequest(index: Int) = closeTab(index, false)
 
         // No Shield question: the tab showed nothing, and the save card stays over the page that asked for the file.
         override fun onDownloadTabSpent(tab: Tab, opener: Tab) {
@@ -537,6 +538,7 @@ class MainActivity : Activity() {
         if ((Ui.dark == builtDark && Ui.EMBER == builtAccent && Ui.tone == builtTone && !darkStale) || !::pageArea.isInitialized) return false
         // Built again in place: the page views are taken out of the old screen and put into the new one, so every tab
         // keeps its page, history and scroll (DECISIONS.md 164).
+        finishClose()
         saveTabState()
         if (finding) closeFind()
         if (reader != null) closeReader()
@@ -663,6 +665,7 @@ class MainActivity : Activity() {
             onSwipeDown = { goHome() }
             // A long press is the exit button (DECISIONS.md 252): the chosen Delete on exit level runs, then the app closes.
             setOnLongClickListener {
+                finishClose()
                 EngineAdapter.deleteOnExit(this@MainActivity)
                 this@MainActivity.finishAndRemoveTask()
                 true
@@ -792,7 +795,7 @@ class MainActivity : Activity() {
                 topMargin = px(8) + Ui.sdp(this@MainActivity, 36) + px(10) + px(8)
             },
         )
-        tabSwitcher = TabSwitcher(this, ::switchTo, ::closeTabAt, ::openNewTab) {
+        tabSwitcher = TabSwitcher(this, ::switchTo, ::closeTabAt, ::openNewTab, ::showRecent) {
             applySecure()
             // The sheet is closing: the top bar comes back (DECISIONS.md 232).
             topBar.animate().cancel()
@@ -1905,55 +1908,171 @@ class MainActivity : Activity() {
         }
     }
 
-    // Closes a tab. A Shield tab first follows the Settings choice for leaving Shield Mode: delete what it added, keep, or ask.
-    private fun closeTabAt(index: Int) {
+    // Closes a tab the person closed: it can be undone for a few seconds.
+    private fun closeTabAt(index: Int) = closeTab(index, true)
+
+    // A Shield tab first follows the Settings choice for leaving Shield Mode: delete what it added, keep, or ask. With Undo the
+    // chosen deletion waits until the tab is gone for good (DECISIONS.md 394).
+    private fun closeTab(index: Int, undoable: Boolean) {
         val tab = EngineAdapter.tabs.getOrNull(index) ?: return
         if (!tab.shield) {
-            removeTab(tab)
+            removeTab(tab, undoable)
             return
         }
         when (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)) {
-            Prefs.LEAVE_DELETE -> {
-                EngineAdapter.endShield(tab, true)
-                removeTab(tab)
-            }
-            Prefs.LEAVE_KEEP -> {
-                EngineAdapter.endShield(tab, false)
-                removeTab(tab)
-            }
+            Prefs.LEAVE_DELETE -> removeTab(tab, undoable) { EngineAdapter.endShield(tab, true) }
+            Prefs.LEAVE_KEEP -> removeTab(tab, undoable) { EngineAdapter.endShield(tab, false) }
             else -> sheet.show(
                 title = "Close Shield tab?",
                 body = "Delete all removes the cookies, site data and cache this tab's Shield Mode session added. Sign-ins you already had stay.",
                 confirm = "Delete all",
                 cancelLabel = "Continue as is",
-                onCancelTap = {
-                    EngineAdapter.endShield(tab, false)
-                    removeTab(tab)
-                },
+                onCancelTap = { removeTab(tab, undoable) { EngineAdapter.endShield(tab, false) } },
                 dangerConfirm = true,
-            ) {
-                EngineAdapter.endShield(tab, true)
-                removeTab(tab)
-            }
+            ) { removeTab(tab, undoable) { EngineAdapter.endShield(tab, true) } }
         }
     }
 
-    // The next tab (or, for the last, a new empty one) takes its place when the closed one was the active one.
-    private fun removeTab(tab: Tab) {
+    // The next tab (or, for the last, a new empty one) takes its place when the closed one was the active one. `end` is what
+    // closing does to the tab's data; it runs at once, or with Undo when the tab is gone for good.
+    private fun removeTab(tab: Tab, undoable: Boolean = false, end: () -> Unit = {}) {
+        if (EngineAdapter.tabs.indexOf(tab) < 0) return
+        saveTabState()
+        // Nothing to bring back from a tab that never went anywhere.
+        val hold = undoable && (!tab.blank || tab.url != null)
+        // One Undo at a time: the tab closed before this one goes for good.
+        if (hold) finishClose()
         val index = EngineAdapter.tabs.indexOf(tab)
-        if (index < 0) return
         val wasActive = index == EngineAdapter.activeIndex()
         if (wasActive) {
             pageView?.let { pageArea.removeView(it) }
             pageView = null
-        } else {
-            saveTabState()
         }
-        EngineAdapter.closeTab(index)
-        if (EngineAdapter.tabs.isEmpty()) EngineAdapter.newTab()
+        if (hold) {
+            EngineAdapter.holdTab(index)
+        } else {
+            end()
+            EngineAdapter.closeTab(index)
+        }
+        var filler: Tab? = null
+        if (EngineAdapter.tabs.isEmpty()) filler = EngineAdapter.tabs.getOrNull(EngineAdapter.newTab())
         if (wasActive) activate(minOf(index, EngineAdapter.tabs.lastIndex)) else refreshTabCount()
         tabSwitcher.update(tabItems(), EngineAdapter.activeIndex())
         applySecure()
+        if (hold) {
+            closing = Closing(tab, index, wasActive, filler, end)
+            showUndo()
+        }
+    }
+
+    // A closed tab during its Undo (DECISIONS.md 394). `filler` is the empty tab made because it was the last one.
+    private class Closing(val tab: Tab, val index: Int, val wasActive: Boolean, val filler: Tab?, val end: () -> Unit)
+
+    private var closing: Closing? = null
+    private var undoPill: View? = null
+    private val endUndo = Runnable { finishClose() }
+
+    // The tab is gone for good: a normal tab joins Recently closed, then its data is dealt with and its view ends.
+    private fun finishClose() {
+        val gone = closing ?: return
+        closing = null
+        hideUndo()
+        val tab = gone.tab
+        // Read before leaving Shield Mode clears the marks.
+        if (!tab.shield && !tab.stealth && !tab.blank) RecentlyClosed.add(tab.url, tab.title)
+        gone.end()
+        EngineAdapter.dropTab(tab)
+        tabSwitcher.update(tabItems(), EngineAdapter.activeIndex())
+        applySecure()
+    }
+
+    private fun undoClose() {
+        val back = closing ?: return
+        saveTabState()
+        // The empty tab made in its place goes again, if it was not used.
+        val filler = back.filler?.takeIf { it in EngineAdapter.tabs && it.blank && it.url == null && !it.shield }
+        if (filler == null && EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
+            finishClose()
+            showNotice("Tab limit reached (${EngineAdapter.maxTabs})")
+            return
+        }
+        closing = null
+        hideUndo()
+        if (filler != null) {
+            if (EngineAdapter.activeTab() === filler) {
+                pageView?.let { pageArea.removeView(it) }
+                pageView = null
+            }
+            EngineAdapter.closeTab(EngineAdapter.tabs.indexOf(filler))
+        }
+        EngineAdapter.returnTab(back.tab, back.index)
+        if (back.wasActive || EngineAdapter.activeTab() == null) activate(EngineAdapter.tabs.indexOf(back.tab)) else refreshTabCount()
+        tabSwitcher.update(tabItems(), EngineAdapter.activeIndex())
+        applySecure()
+    }
+
+    // A plain button low on the screen, over the page or the tab list, for three seconds.
+    private fun showUndo() {
+        val pill = TextView(this).apply {
+            text = "Undo"
+            textSize = 15f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(Ui.INK)
+            gravity = Gravity.CENTER
+            setPadding(px(28), px(11), px(28), px(11))
+            background = GradientDrawable().apply {
+                setColor(Ui.cardAlpha(0xF7))
+                cornerRadius = px(22).toFloat()
+                setStroke(px(1), Ui.LINE)
+            }
+            elevation = px(6).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { undoClose() }
+        }
+        Ui.springPress(pill)
+        val place = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        place.bottomMargin = rootLayout.paddingBottom + px(84)
+        findViewById<ViewGroup>(android.R.id.content).addView(pill, place)
+        pill.alpha = 0f
+        pill.animate().alpha(1f).setDuration(160L).start()
+        undoPill = pill
+        window.decorView.postDelayed(endUndo, UNDO_MS)
+    }
+
+    private fun hideUndo() {
+        window.decorView.removeCallbacks(endUndo)
+        val pill = undoPill ?: return
+        undoPill = null
+        pill.isClickable = false
+        pill.animate().alpha(0f).setDuration(220L).withEndAction { (pill.parent as? ViewGroup)?.removeView(pill) }.start()
+    }
+
+    // Recently closed (DECISIONS.md 394), from the button at the bottom of the tab list.
+    private fun showRecent() {
+        val pages = RecentlyClosed.pages
+        if (pages.isEmpty() || sheet.showing) return
+        sheet.show(
+            title = "",
+            body = "",
+            confirm = "Close",
+            cancelLabel = "Clear list",
+            dangerCancel = true,
+            onCancelTap = {
+                RecentlyClosed.clear()
+                tabSwitcher.update(tabItems(), EngineAdapter.activeIndex())
+            },
+            content = recentlyClosedList(this, pages) { page ->
+                sheet.dismiss()
+                openClosed(page)
+            },
+        ) { }
+    }
+
+    private fun openClosed(page: RecentlyClosed.Page) {
+        if (!openNewTabBare(false)) return
+        RecentlyClosed.remove(page)
+        goTo(page.url)
     }
 
     // A screen built again (theme change, ended renderer) shows the active tab's page again.
@@ -2647,6 +2766,7 @@ class MainActivity : Activity() {
     }
 
     private fun togglePrivate(button: IconButton) {
+        finishClose()
         if (!privateOn) {
             // The tab's start-screen state is held by the screen until copied; New Tab asks whether the tab is still blank (DECISIONS.md 279).
             saveTabState()
@@ -2716,6 +2836,7 @@ class MainActivity : Activity() {
         // Any tab that was used: also one now showing the start page over its page (DECISIONS.md 180). A tab never used has no
         // web page and nothing to clean.
         // Pictured before the clean, which may empty the page (a Stealth tab).
+        finishClose()
         val picture = shredPicture()
         if (EngineAdapter.quickClean()) {
             button.pulseRing()
@@ -2885,6 +3006,11 @@ class MainActivity : Activity() {
         }
         if (accentSheet.showing) {
             accentSheet.dismiss()
+            return true
+        }
+        // A card over the tab list closes first.
+        if (tabSwitcher.showing && sheet.showing) {
+            sheet.dismiss()
             return true
         }
         if (tabSwitcher.showing) {
@@ -3091,6 +3217,8 @@ class MainActivity : Activity() {
     override fun onStop() {
         stoppedAfterPip = true
         leftTheScreen = true
+        // Leaving Ardour ends an Undo (DECISIONS.md 394).
+        finishClose()
         if (!TabStore.pendingRestore && !(askOpen && sheet.showing)) TabStore.saveSession(this)
         PrivacyReport.flush(this)
         // A peek is a passing look: it ends when Ardour leaves the screen, and whatever played in it stops.
@@ -3109,6 +3237,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         BackgroundService.loading = false
         if (::video.isInitialized) video.pipStop()
+        finishClose()
+        if (isFinishing) RecentlyClosed.clear()
         if (isFinishing && EngineAdapter.privateActive && Prefs.get(this, Prefs.PRIVATE_CLOSE)) EngineAdapter.deletePrivateAdditions()
         peekCard.drop()
         saveTabState()
@@ -3125,6 +3255,7 @@ class MainActivity : Activity() {
         private const val REQUEST_HISTORY = 45
         private const val REQUEST_PIN_PICTURE = 47
         private const val REQUEST_SAVE_FOLDER = 49
+        private const val UNDO_MS = 3000L
         private const val SAVE_QUEUE_MOST = 20 // a page offering more than this at once has the rest dropped
         private const val CROP_SOURCE = 1440 // the longest side an uploaded picture is read at, about
         private const val PIN_SHORTCUT = 0

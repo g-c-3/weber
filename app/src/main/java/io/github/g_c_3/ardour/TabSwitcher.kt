@@ -20,6 +20,7 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -36,6 +37,7 @@ class TabSwitcher(
     private val onPick: (Int) -> Unit,
     private val onClose: (Int) -> Unit,
     private val onNew: (Boolean) -> Unit,
+    private val onRecent: () -> Unit,
     private val onHidden: () -> Unit,
 ) : FrameLayout(context) {
     class Item(
@@ -79,6 +81,8 @@ class TabSwitcher(
     private var listMode = Prefs.get(context, Prefs.TAB_LIST)
     private val viewToggle = ViewToggle(context) { setListMode(!listMode) }
     private val scroll = ScrollView(context)
+    // Recently closed (DECISIONS.md 394): at the bottom, only while there is something to bring back.
+    private val recent = TextView(context)
     private var pullY = 0f
     private var pullX = 0f
     private var pulling = false
@@ -129,6 +133,21 @@ class TabSwitcher(
             addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        recent.apply {
+            text = "\u21BA  Recently closed"
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setPadding(Ui.dp(context, 20), Ui.dp(context, 10), Ui.dp(context, 20), Ui.dp(context, 10))
+            isClickable = true
+            isFocusable = true
+            visibility = GONE
+            setOnClickListener { onRecent() }
+        }
+        Ui.springPress(recent)
+        addView(recent, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = Ui.dp(context, 12)
+        })
         // The sheet covers the system bars too; its content keeps clear of them.
         setOnApplyWindowInsetsListener { v, insets ->
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -290,7 +309,8 @@ class TabSwitcher(
         return x >= at[0] && x <= at[0] + v.width && y >= at[1] && y <= at[1] + v.height
     }
 
-    private fun onButton(x: Float, y: Float) = inside(allButton, x, y) || inside(shieldButton, x, y) || inside(plus, x, y) || inside(viewToggle, x, y)
+    private fun onButton(x: Float, y: Float) = inside(allButton, x, y) || inside(shieldButton, x, y) || inside(plus, x, y) || inside(viewToggle, x, y) ||
+        (recent.visibility == VISIBLE && inside(recent, x, y))
 
     private fun onCard(x: Float, y: Float): Boolean {
         for (r in 0 until grid.childCount) {
@@ -332,6 +352,13 @@ class TabSwitcher(
         activeCard = null
         allButton.set(items.size, !shieldOnly)
         shieldButton.set(items.count { it.shield }, shieldOnly)
+        recent.visibility = if (!shieldOnly && !RecentlyClosed.empty) VISIBLE else GONE
+        recent.setTextColor(Ui.INK)
+        recent.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Ui.CARD)
+            cornerRadius = Ui.dp(context, 22).toFloat()
+            setStroke(Ui.dp(context, 1), Ui.LINE)
+        }
         grid.removeAllViews()
         val shown = items.withIndex().filter { !shieldOnly || it.value.shield }
         if (shown.isEmpty()) {
