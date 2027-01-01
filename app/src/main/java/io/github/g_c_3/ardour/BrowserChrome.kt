@@ -37,6 +37,11 @@ import kotlin.math.sin
 class IconButton(context: Context, kind: Kind) : View(context) {
     enum class Kind { BACK, FORWARD, RELOAD, STOP, HOME, TABS, PRIVATE, MENU, UP, DOWN }
 
+    private companion object {
+        // About thirty pictures a second for the waving beam.
+        const val BEAM_FRAME_MS = 33L
+    }
+
     // The number inside the TABS icon (DECISIONS.md 127).
     var count = 1
         set(v) {
@@ -58,14 +63,7 @@ class IconButton(context: Context, kind: Kind) : View(context) {
         color = Ui.INK
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.INK }
-    private val shieldLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = Ui.dp(context, 2) * 0.9f
-        strokeJoin = Paint.Join.ROUND
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val shieldFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.AMBER }
-    private val keyhole = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hex = HexMark(context)
     private val digit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Ui.INK
         textAlign = Paint.Align.CENTER
@@ -93,7 +91,7 @@ class IconButton(context: Context, kind: Kind) : View(context) {
         }
     }
 
-    // The PRIVATE icon: filled amber when on (the shield fills from its centre); animated, never jumps.
+    // The PRIVATE icon: how far it is on, 0 to 1 (the outer ring takes the accent and the beam comes in); animated, never jumps.
     private var fill = 0f
     private var fillAnim: ValueAnimator? = null
     private var ink = Ui.INK
@@ -260,6 +258,24 @@ class IconButton(context: Context, kind: Kind) : View(context) {
         return super.onTouchEvent(event)
     }
 
+    // The hex (DECISIONS.md 396): off, both rings in the ink colour; on, the outer ring takes the accent and beams it inward.
+    // While on it asks for its next picture itself, so nothing runs when it is not drawn; still when animations are off.
+    private fun drawStealth(canvas: Canvas, cx: Float, cy: Float) {
+        val moving = ValueAnimator.areAnimatorsEnabled()
+        val seconds = if (moving) android.os.SystemClock.uptimeMillis() / 1000.0 else 0.0
+        hex.drawBeam(canvas, cx, cy, Ui.EMBER, fill, seconds)
+        val outer = blend.evaluate(fill, ink, Ui.EMBER) as Int
+        val inner = blend.evaluate(fill, ink, Ui.INK) as Int
+        hex.drawRings(canvas, cx, cy, outer, inner)
+        if (moving && fill > 0f) postInvalidateDelayed(BEAM_FRAME_MS)
+    }
+
+    // Seen again after the app or the row was out of sight: draw, so the beam goes on.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && fill > 0f) invalidate()
+    }
+
     // Draws the icon of the current kind: arrows, stop cross, reload arc, house, tab square with its number, menu dots,
     // up and down chevrons.
     override fun onDraw(canvas: Canvas) {
@@ -329,35 +345,7 @@ class IconButton(context: Context, kind: Kind) : View(context) {
                 val m = digit.fontMetrics
                 canvas.drawText(if (count > 99) "99" else count.toString(), cx, cy - (m.ascent + m.descent) / 2f, digit)
             }
-            Kind.PRIVATE -> {
-                // Shield with a keyhole (DECISIONS.md 129): hollow at rest; when private is on the body fills amber from
-                // the centre and the keyhole turns paper-white.
-                path.reset()
-                path.moveTo(cx, cy - r * 1.08f)
-                path.lineTo(cx + r * 0.92f, cy - r * 0.72f)
-                path.lineTo(cx + r * 0.92f, cy + r * 0.08f)
-                path.quadTo(cx + r * 0.92f, cy + r * 0.78f, cx, cy + r * 1.1f)
-                path.quadTo(cx - r * 0.92f, cy + r * 0.78f, cx - r * 0.92f, cy + r * 0.08f)
-                path.lineTo(cx - r * 0.92f, cy - r * 0.72f)
-                path.close()
-                if (fill > 0f) {
-                    canvas.save()
-                    canvas.scale(fill, fill, cx, cy)
-                    canvas.drawPath(path, shieldFill)
-                    canvas.restore()
-                }
-                shieldLine.color = blend.evaluate(fill, ink, Ui.AMBER) as Int
-                canvas.drawPath(path, shieldLine)
-                keyhole.color = blend.evaluate(fill, ink, Ui.CARD) as Int
-                canvas.drawCircle(cx, cy - r * 0.22f, r * 0.27f, keyhole)
-                path.reset()
-                path.moveTo(cx - r * 0.12f, cy - r * 0.05f)
-                path.lineTo(cx + r * 0.12f, cy - r * 0.05f)
-                path.lineTo(cx + r * 0.22f, cy + r * 0.55f)
-                path.lineTo(cx - r * 0.22f, cy + r * 0.55f)
-                path.close()
-                canvas.drawPath(path, keyhole)
-            }
+            Kind.PRIVATE -> drawStealth(canvas, cx, cy)
             Kind.MENU -> {
                 // Smaller dots, close together (DECISIONS.md 169).
                 val dotR = Ui.dp(context, 1.5f)
