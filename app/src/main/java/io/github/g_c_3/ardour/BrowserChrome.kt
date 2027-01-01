@@ -91,7 +91,7 @@ class IconButton(context: Context, kind: Kind) : View(context) {
         }
     }
 
-    // The PRIVATE icon: how far it is on, 0 to 1 (the outer ring takes the accent and the beam comes in); animated, never jumps.
+    // The PRIVATE icon: how far it is on, 0 to 1 (the outer ring takes the accent and the beam comes out); animated, never jumps.
     private var fill = 0f
     private var fillAnim: ValueAnimator? = null
     private var ink = Ui.INK
@@ -258,7 +258,7 @@ class IconButton(context: Context, kind: Kind) : View(context) {
         return super.onTouchEvent(event)
     }
 
-    // The hex (DECISIONS.md 396): off, both rings in the ink colour; on, the outer ring takes the accent and beams it inward.
+    // The hex (DECISIONS.md 396): off, both rings in the ink colour; on, the outer ring takes the accent and burns it outward.
     // While on it asks for its next picture itself, so nothing runs when it is not drawn; still when animations are off.
     private fun drawStealth(canvas: Canvas, cx: Float, cy: Float) {
         val moving = ValueAnimator.areAnimatorsEnabled()

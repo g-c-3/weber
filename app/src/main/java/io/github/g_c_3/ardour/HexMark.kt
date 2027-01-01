@@ -7,8 +7,8 @@ import android.graphics.Path
 import kotlin.math.PI
 import kotlin.math.sin
 
-// The broken hex of the Stealth button (DECISIONS.md 396): three outer pieces, three inner ones, and a soft beam from the
-// outer ring inward that waves while the button is on. The numbers are those of the agreed drawing.
+// The broken hex of the Stealth button (DECISIONS.md 396): three outer pieces, three inner ones, and a soft beam that burns
+// outward from the outer ring while the button is on, like a sun (397). The numbers are those of the agreed drawings.
 class HexMark(context: Context) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -20,19 +20,19 @@ class HexMark(context: Context) {
     private val path = Path()
     private val unit = Ui.dp(context, 8) * 1.2f / HEIGHT
 
-    // The beam is a ring of triangles: each step has one corner on the outer edge and one further in, which is clear.
+    // The beam is a ring of triangles: each step has one corner under the outer ring and one further out, which is clear.
     private val corners = FloatArray((STEPS + 1) * 4)
     // One colour is needed for each corner; the platform's own length check counts the numbers, so the array is as long.
     private val shades = IntArray(corners.size)
 
-    // How far the beam reaches is the same wave on every call for the same moment; the three waves have speeds that do not
+    // How far the flames reach is the same wave on every call for the same moment; the three waves have speeds that do not
     // divide into each other, so the movement does not visibly repeat. Whole numbers of waves go round the ring, so it joins.
     private fun wave(step: Int, seconds: Double): Float {
         val a = 2.0 * PI * step / STEPS
-        return (0.5 * sin(2 * a + seconds * 1.9) + 0.3 * sin(3 * a - seconds * 2.9 + 1.3) + 0.2 * sin(5 * a + seconds * 4.3 + 4.0)).toFloat()
+        return (0.45 * sin(3 * a + seconds * 1.4) + 0.35 * sin(7 * a - seconds * 2.5 + 1.3) + 0.2 * sin(12 * a + seconds * 3.6 + 4.0)).toFloat()
     }
 
-    // The beam in the colour rgb; strength 0 draws nothing, 1 is the full soft beam.
+    // The beam in the colour rgb; strength 0 draws nothing, 1 is the full beam.
     fun drawBeam(canvas: Canvas, cx: Float, cy: Float, rgb: Int, strength: Float, seconds: Double) {
         if (strength <= 0f) return
         for (step in 0..STEPS) {
@@ -43,13 +43,13 @@ class HexMark(context: Context) {
             val x = (EDGE[side * 2] + (EDGE[next * 2] - EDGE[side * 2]) * along) * unit
             val y = (EDGE[side * 2 + 1] + (EDGE[next * 2 + 1] - EDGE[side * 2 + 1]) * along) * unit
             val w = wave(at, seconds)
-            val reach = 0.5f - 0.12f * w
+            val reach = REACH + FLICKER * w
             val i = step * 4
-            corners[i] = cx + x * 0.93f
-            corners[i + 1] = cy + y * 0.93f
+            corners[i] = cx + x * ROOT
+            corners[i + 1] = cy + y * ROOT
             corners[i + 2] = cx + x * reach
             corners[i + 3] = cy + y * reach
-            val alpha = (255 * strength * (0.62f + 0.22f * w)).toInt().coerceIn(0, 255)
+            val alpha = (255 * strength * (0.7f + 0.2f * w)).toInt().coerceIn(0, 255)
             shades[step * 2] = (alpha shl 24) or (rgb and 0xFFFFFF)
             shades[step * 2 + 1] = rgb and 0xFFFFFF
         }
@@ -83,8 +83,13 @@ class HexMark(context: Context) {
         const val HEIGHT = 112f
         const val STROKE = 24f
         const val SIDES = 6
-        const val PER_SIDE = 8
+        const val PER_SIDE = 12
         const val STEPS = SIDES * PER_SIDE
+
+        // Where the flames start and how far they reach, as shares of the outline: at the most 1.7, inside the button.
+        const val ROOT = 0.94f
+        const val REACH = 1.48f
+        const val FLICKER = 0.22f
 
         // The closed outline the beam starts from.
         val EDGE = floatArrayOf(0f, -102f, 98f, -55f, 88f, 51f, 0f, 111f, -88f, 51f, -98f, -55f)
