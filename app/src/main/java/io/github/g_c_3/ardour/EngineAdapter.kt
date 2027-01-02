@@ -2079,7 +2079,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
             done = true
             // The url key holds the link as written on the page, so a relative one is completed from the page's address.
             val link = held ?: webAddress(absolute(view.url, data?.getString("url")))
-            val words = data?.getString("title").orEmpty().trim().replace(Regex("\\s+"), " ").take(200)
+            val words = tidyWords(data?.getString("title").orEmpty().trim().replace(Regex("\\s+"), " "), link).take(200)
             val src = if (textLink) null else data?.getString("src") ?: hit.extra
             Trace.log("LINK", "held host=${link?.let { Uri.parse(it).host }} answered=${data != null} words=${words.isNotEmpty()} picture=${!textLink}")
             if (textLink) listener.onHold(Held(link, words, null, saveLink(view, listener, profileName, link)))
@@ -2093,6 +2093,19 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         // Without an answer the sheet still comes, with what the hit test gave.
         reply.postDelayed({ answer(null) }, 500L)
         return true
+    }
+
+    // The engine gives a link's words with its blocks run together, so a shown address sticks to the heading after it
+    // (DECISIONS.md 400). A heading glued to the link's own site address is kept alone; otherwise a dot goes before the address.
+    private fun tidyWords(words: String, link: String?): String {
+        val host = link?.let { Uri.parse(it).host }?.removePrefix("www.")?.takeIf { it.isNotEmpty() } ?: return words
+        val shown = Regex("https?://(www\\.)?" + Regex.escape(host), RegexOption.IGNORE_CASE).find(words) ?: return words
+        val after = words.substring(shown.range.last + 1)
+        // Glued: a letter that is not a small one follows the address at once, which no address or sentence does.
+        if (after.length > 2 && after[0].isLetter() && !after[0].isLowerCase()) return after.trim()
+        val start = shown.range.first
+        if (start == 0 || words[start - 1].isWhitespace()) return words
+        return words.substring(0, start) + " \u00B7 " + words.substring(start)
     }
 
     private fun webAddress(address: String?): String? = address?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
