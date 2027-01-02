@@ -685,7 +685,7 @@ class MainActivity : Activity() {
             if (privateOn) setOn(true)
             setOnClickListener { togglePrivate(this) }
             setOnLongClickListener {
-                quickClean(this)
+                shredder(this)
                 true
             }
             onSwipeDown = { togglePrivate(this) }
@@ -2791,7 +2791,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // The shredder animation over the page area, started by the quick clean (DECISIONS.md 157, 339).
+    // The shredder animation over the page area (DECISIONS.md 157, 339, 403).
     private fun shred(picture: Bitmap) {
         val at = IntArray(2)
         pageArea.getLocationInWindow(at)
@@ -2805,17 +2805,22 @@ class MainActivity : Activity() {
         content.addView(ShredView(this, picture, area) { content.removeView(it) }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    // Long press on the shield (DECISIONS.md 151): cleans the open page's site at once, Shield Mode on or off, with no
-    // question and no notice; the rings on the shield show it is done. Nothing happens in a tab that never held a web page.
-    private fun quickClean(button: IconButton) {
-        // Any tab that was used: also one now showing the start page over its page (DECISIONS.md 180). A tab never used has no
-        // web page and nothing to clean.
+    // Long press on the hex (DECISIONS.md 403): the Shredder. The open tab starts over as a plain start page, with no question
+    // and no Undo; the hex stays as it was. Its visits leave History. Nothing happens in a tab that never held a page.
+    private fun shredder(button: IconButton) {
         finishClose()
+        val tab = EngineAdapter.activeTab() ?: return
+        // A tab that shows the start page over its page still holds one (DECISIONS.md 180).
+        saveTabState()
+        if (tab.blank && tab.url == null) return
         val picture = shredPicture()
-        if (EngineAdapter.quickClean()) {
-            button.pulseRing()
-            picture?.let { shred(it) }
-        }
+        if (finding) closeFind()
+        if (address.input.hasFocus()) leaveAddress()
+        History.forget(this, tab.key)
+        if (!EngineAdapter.shredTab()) return
+        button.pulseRing()
+        activate(EngineAdapter.activeIndex())
+        picture?.let { shred(it) }
     }
 
     private fun forgetBack(tab: Tab) {

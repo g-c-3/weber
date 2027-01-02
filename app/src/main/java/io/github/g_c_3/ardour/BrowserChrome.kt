@@ -115,7 +115,7 @@ class IconButton(context: Context, kind: Kind) : View(context) {
         }
     }
 
-    // Two rings that widen from the icon and fade: the Shield button's quick clean is done (DECISIONS.md 151).
+    // Two rings that widen from the icon and fade: the Shredder has run (DECISIONS.md 151, 403).
     private var ripple = 0f
     private var rippleAnim: ValueAnimator? = null
     private val rippleRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -14,7 +14,7 @@ object HelpContent {
             "What is different",
             listOf(
                 "Stealth keeps a tab out of History and removes what its session added, as you choose. Your earlier sign-ins stay.",
-                "A long press on the hex is the Quick Sweep: it cleans the open site at once.",
+                "A long press on the hex is the Shredder: it shreds the open tab back to a plain start page.",
                 "Tabs can be opened, closed and moved with swipes on a strip above the address bar (switch it on in Settings).",
                 "One search field at a time: the start page box and the address bar do the same job, so the one you do not use fades away.",
                 "What you browse stays on your phone. Ardour has no accounts, analytics or crash reports. Beyond the pages you open, it uses the network only for what you start: suggestions as you type (only the typed text), a file you choose to save, the icon of a page you pin or bookmark (the site’s desktop page may be asked for it), a logo for each site listed in History (asked of that site once), and the update check you tap (sideload version).",
@@ -54,11 +54,10 @@ object HelpContent {
             ),
         ),
         HelpSection(
-            "Quick Sweep",
+            "Shredder",
             listOf(
-                "Press and hold the hex. The open page's site is cleaned at once, whether Stealth is on or off, with no question. A short shredder animation plays.",
-                "It works in any tab that has held a page, also one that now shows the start page. "+
-                "It removes what the site added since you first opened it in this run of the app. Earlier sign-ins stay.",
+                "Press and hold the hex. The open tab is shredded to a plain start page at once, with no question and no Undo. The hex stays as it was, on or off.",
+                "The tab's Back and Forward and its visits in History go, and the cache is cleared. Sign-ins, cookies, site data, other tabs, bookmarks and downloads stay.",
             ),
         ),
         HelpSection(

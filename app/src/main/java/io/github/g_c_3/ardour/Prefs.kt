@@ -91,7 +91,6 @@ object Prefs {
     const val PRIVATE_CLOSE = "private_delete_on_close"
     const val DELETE_ALL_SIGNINS = "delete_all_signins"
     // No switch sets this any more (removed on the owner's order). The key is new, so a value stored by an earlier version is not read.
-    const val QUICK_CLEAN_SIGNINS = "quick_clean_signins_removed"
     const val SHIELD_SHOTS = "shield_screenshots"
     const val SHIELD_PREVIEW = "shield_tab_preview"
     const val PRIVATE_RECORD = "private_record"
