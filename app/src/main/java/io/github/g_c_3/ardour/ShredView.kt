@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -14,10 +15,12 @@ import android.graphics.Shader
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 // Quick clean animation (DECISIONS.md 157, 339): a picture of the page lifts into a sheet, feeds down through a slot and comes
-// out below as small pieces of that same picture (340), which tumble, drop and fade; then the page shows again. `area` is the page's place in this
+// out below as fine pieces of that same picture (340, 401), which tumble, drop and fade; then the page shows again. `area` is the page's place in this
 // view. The picture is held in memory only and dropped with the view. Touches pass through.
 class ShredView(context: Context, private val picture: Bitmap, private val area: Rect, private val onDone: (View) -> Unit) : View(context) {
     private val paper = Paint()
@@ -28,7 +31,6 @@ class ShredView(context: Context, private val picture: Bitmap, private val area:
     private val fade = Paint().apply {
         shader = LinearGradient(0f, area.bottom - zone, 0f, area.bottom.toFloat(), Ui.PAPER and 0x00FFFFFF, Ui.PAPER, Shader.TileMode.CLAMP)
     }
-    private val from = Rect()
     private val to = RectF()
     private val random = Random(System.nanoTime())
     // The pieces are square: COLS across the picture, row 0 at its lower end, which goes in first.
@@ -37,8 +39,17 @@ class ShredView(context: Context, private val picture: Bitmap, private val area:
     private val drift = FloatArray(COLS * rows) { random.nextFloat() - 0.5f }
     private val spin = FloatArray(COLS * rows) { (random.nextFloat() - 0.5f) * 240f }
     private val speed = FloatArray(COLS * rows) { random.nextFloat() }
+    // Thousands of pieces are drawn in one call each for the pictures and their edges: two triangles a piece, the picture
+    // mapped on by a shader. The arrays are made once and filled at every frame.
+    private val pieceVerts = FloatArray(COLS * rows * PER_PIECE)
+    private val pieceSource = FloatArray(COLS * rows * PER_PIECE)
+    private val rimVerts = FloatArray(COLS * rows * PER_PIECE)
+    private val pieces = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    }
     // A faint light edge under each piece, so that pieces of a dark page are still seen.
-    private val rim = Paint()
+    private val rim = Paint().apply { color = 0xFFFFFFFF.toInt() }
+    private val rimColors = IntArray(COLS * rows * PER_PIECE) { if (Ui.dark) 0x38FFFFFF else 0x30000000 }
     private var progress = 0f
     private var animator: ValueAnimator? = null
 
@@ -116,40 +127,71 @@ class ShredView(context: Context, private val picture: Bitmap, private val area:
     // turns and falls.
     private fun drawPieces(canvas: Canvas, x: Float, slotY: Float, sheetWidth: Float, sheetHeight: Float, fed: Float, bottom: Float) {
         val side = sheetWidth / COLS
-        val gap = Ui.dp(context, 1) * 0.75f
-        val edge = Ui.dp(context, 1) * 0.5f
-        val half = (side - gap) / 2f
+        // The gap between pieces and the light edge keep their share of a piece's side.
+        val half = side * (1f - GAP) / 2f
+        val edge = side * EDGE
         val spread = Ui.dp(context, 44).toFloat()
         val late = part(0.55f, 0.96f)
         val pull = late * late * (bottom - slotY)
         val out = fed.coerceAtMost(sheetHeight)
-        rim.color = if (Ui.dark) 0x38FFFFFF else 0x30000000
-        canvas.save()
-        canvas.clipRect(area.left.toFloat(), slotY, area.right.toFloat(), bottom)
+        var used = 0
         var row = 0
         while (row < rows && row * side < out) {
             // How far this row's upper edge is past the slot; none while the row is still partly inside.
             val past = (fed - (row + 1) * side).coerceAtLeast(0f)
-            val loose = (past / (side * 6f)).coerceAtMost(1f)
-            val sourceBottom = (picture.height - row * cell).toInt()
-            val sourceTop = (picture.height - (row + 1) * cell).toInt().coerceAtLeast(0)
+            // A piece comes loose over the same distance as when the pieces were larger.
+            val loose = (past / (side * LOOSE_OVER)).coerceAtMost(1f)
+            val sourceBottom = (picture.height - row * cell).coerceAtLeast(0f)
+            val sourceTop = (picture.height - (row + 1) * cell).coerceAtLeast(0f)
             for (col in 0 until COLS) {
                 val i = row * COLS + col
                 val y = slotY + past * (1f + 0.9f * speed[i]) + pull * (0.5f + speed[i])
                 if (y - half > bottom) continue
                 val cx = x + (col + 0.5f) * side + drift[i] * spread * loose * (1f + late)
                 val cy = y + side / 2f
-                from.set((col * cell).toInt(), sourceTop, ((col + 1) * cell).toInt(), sourceBottom)
-                canvas.save()
-                canvas.rotate(spin[i] * loose * (0.6f + late), cx, cy)
-                to.set(cx - half, cy - half, cx + half, cy + half)
-                if (loose > 0f) canvas.drawRect(to.left - edge, to.top - edge, to.right + edge, to.bottom + edge, rim)
-                canvas.drawBitmap(picture, from, to, image)
-                canvas.restore()
+                val turn = spin[i] * loose * (0.6f + late) * RADIANS
+                val c = cos(turn)
+                val n = sin(turn)
+                quad(pieceVerts, used, cx, cy, half, c, n)
+                quad(rimVerts, used, cx, cy, if (loose > 0f) half + edge else 0f, c, n)
+                corners(pieceSource, used, col * cell, sourceTop, (col + 1) * cell, sourceBottom)
+                used += PER_PIECE
             }
             row++
         }
+        if (used == 0) return
+        canvas.save()
+        canvas.clipRect(area.left.toFloat(), slotY, area.right.toFloat(), bottom)
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, used, rimVerts, 0, null, 0, rimColors, 0, null, 0, 0, rim)
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, used, pieceVerts, 0, pieceSource, 0, null, 0, null, 0, 0, pieces)
         canvas.restore()
+    }
+
+    // A square of half side `h` about a centre, turned by the angle with cosine `c` and sine `s`.
+    private fun quad(into: FloatArray, at: Int, cx: Float, cy: Float, h: Float, c: Float, s: Float) {
+        val a = h * c
+        val b = h * s
+        triangles(into, at, cx - a + b, cy - b - a, cx + a + b, cy + b - a, cx + a - b, cy + b + a, cx - a - b, cy - b + a)
+    }
+
+    // A piece's place in the picture, in the same corner order as `quad`.
+    private fun corners(into: FloatArray, at: Int, left: Float, top: Float, right: Float, bottom: Float) =
+        triangles(into, at, left, top, right, top, right, bottom, left, bottom)
+
+    // Four corners, from the upper left round to the lower left, as the two triangles that make the square.
+    private fun triangles(into: FloatArray, at: Int, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float, x4: Float, y4: Float) {
+        into[at] = x1
+        into[at + 1] = y1
+        into[at + 2] = x2
+        into[at + 3] = y2
+        into[at + 4] = x3
+        into[at + 5] = y3
+        into[at + 6] = x1
+        into[at + 7] = y1
+        into[at + 8] = x3
+        into[at + 9] = y3
+        into[at + 10] = x4
+        into[at + 11] = y4
     }
 
     private fun drawSlot(canvas: Canvas, centre: Float, y: Float, sheetWidth: Float, shown: Float) {
@@ -168,7 +210,13 @@ class ShredView(context: Context, private val picture: Bitmap, private val area:
     }
 
     private companion object {
-        const val COLS = 30
+        // Pieces across the picture (401: three times as many as before, about nine times as many pieces in all).
+        const val COLS = 90
+        const val PER_PIECE = 12 // numbers for one piece: two triangles of three points
+        const val GAP = 0.1f // of a piece's side
+        const val EDGE = 0.07f
+        const val LOOSE_OVER = 18f // sides of a piece, the distance six larger ones had
+        const val RADIANS = 0.017453292f // in one degree
         // The slot's height down the page.
         const val SLOT = 0.62f
     }
