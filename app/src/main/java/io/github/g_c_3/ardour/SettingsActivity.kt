@@ -720,17 +720,21 @@ class SettingsActivity : Activity() {
 
     // What leaving Shield Mode does (DECISIONS.md 134, 136, 139, 192).
     private fun leaveChoiceRow(): View {
-        val notes = listOf(
+        val notes = mutableListOf(
             Triple(Prefs.LEAVE_KEEP, "Keep always", "Switching Stealth off keeps everything the Stealth session added."),
             Triple(Prefs.LEAVE_DELETE, "Delete always", "Switching Stealth off deletes the cookies, site data and cache the Stealth session added. Sign-ins you already had stay."),
         )
+        // Hex mode is offered only where the engine has separate profiles (DECISIONS.md 404).
+        if (EngineAdapter.hexSupported()) {
+            notes.add(Triple(Prefs.LEAVE_HEX, "Hex mode", "Turning Stealth on gives a Hex tab: none of your cookies, its own shared with what you open from it, emptied when the last of those tabs closes. A Hex tab cannot be made normal, only closed."))
+        }
         return PickerRow.build(
             this, picker, "When leaving Stealth",
             notes.joinToString("\n\n") { (_, name, note) -> "$name: $note" },
             "What happens to what a Stealth session added.",
             notes.map { (key, name, note) -> PickOption(key, name, note) },
             // A stored choice that no longer exists shows as Keep always (DECISIONS.md 400).
-            if (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP) == Prefs.LEAVE_DELETE) Prefs.LEAVE_DELETE else Prefs.LEAVE_KEEP,
+            Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP).let { chosen -> if (notes.any { it.first == chosen }) chosen else Prefs.LEAVE_KEEP },
             ::showInfo,
             buttonWidth = PickerRow.width(this, notes.map { it.second }),
         ) { Prefs.setString(this, Prefs.PRIVATE_LEAVE, it) }

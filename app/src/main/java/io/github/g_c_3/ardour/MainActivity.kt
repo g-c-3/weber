@@ -292,7 +292,7 @@ class MainActivity : Activity() {
             }
             val from = EngineAdapter.activeTab()
             // Plain Search keeps the kind of tab: what was highlighted in a Stealth tab is searched in a Stealth tab.
-            openNewTabBare(where == SelectionAction.SHIELD || (where == SelectionAction.SEARCH && from?.shield == true))
+            openNewTabBare(where == SelectionAction.SHIELD || (where == SelectionAction.SEARCH && from?.shield == true), from)
             val target = UrlInput.searchUrl(query)
             EngineAdapter.load(target)
             leaveAddress()
@@ -619,6 +619,8 @@ class MainActivity : Activity() {
         if (reader != null) closeReader()
         if (tabSwitcher.showing) tabSwitcher.hide()
         peekCard.drop()
+        // A link from another app never loads into a Hex tab's sealed session (DECISIONS.md 404).
+        if (EngineAdapter.activeTab()?.hex != null && !openNewTabBare(false)) return
         EngineAdapter.load(uri.toString())
         beginNavigation(uri.toString())
         leaveAddress()
@@ -1561,7 +1563,8 @@ class MainActivity : Activity() {
         if (openNewTabBare(shield) && !shield) loadHomepage()
     }
 
-    private fun openNewTabBare(shield: Boolean): Boolean {
+    // `from` is the tab the new one is opened from: a Stealth tab's stays as it is, Hex group included (DECISIONS.md 404).
+    private fun openNewTabBare(shield: Boolean, from: Tab? = null): Boolean {
         if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
             tabSwitcher.limitNote()
             return false
@@ -1569,7 +1572,11 @@ class MainActivity : Activity() {
         saveTabState()
         tabSwitcher.hide()
         val index = EngineAdapter.newTab()
-        if (shield) EngineAdapter.startShield(EngineAdapter.tabs[index])
+        if (shield) {
+            val tab = EngineAdapter.tabs[index]
+            val group = from?.hex
+            if (group != null || (from?.shield != true && hexChosen())) EngineAdapter.startHex(tab, group) else EngineAdapter.startShield(tab)
+        }
         activate(index)
         return true
     }
@@ -1723,7 +1730,7 @@ class MainActivity : Activity() {
 
     private fun openIn(target: String, shield: Boolean) {
         if (tabsFull()) return
-        openNewTabBare(shield)
+        openNewTabBare(shield, EngineAdapter.activeTab())
         goTo(target)
     }
 
@@ -1735,6 +1742,7 @@ class MainActivity : Activity() {
         tab.url = target
         tab.blank = false
         tab.shield = from?.shield == true
+        tab.hex = from?.hex
         Trace.log("LINK", "opened behind shield=${tab.shield}")
         refreshTabCount()
         showNotice("Opened in the background")
@@ -2224,7 +2232,7 @@ class MainActivity : Activity() {
             return
         }
         val empty = here != null && here.blank
-        if (!empty && (tabsFull() || !openNewTabBare(stealth))) return
+        if (!empty && (tabsFull() || !openNewTabBare(stealth, here))) return
         Trace.log("ACTION", "history page opened newTab=${!empty} shield=$stealth")
         openBookmark(url)
     }
@@ -2753,6 +2761,15 @@ class MainActivity : Activity() {
 
     private fun togglePrivate(button: IconButton) {
         finishClose()
+        // A Hex tab is never made normal; it is closed (DECISIONS.md 404).
+        if (EngineAdapter.activeTab()?.hex != null) {
+            showNotice("Hex tab. Close it to leave.")
+            return
+        }
+        if (!privateOn && hexChosen()) {
+            startHexHere()
+            return
+        }
         if (!privateOn) {
             // The tab's start-screen state is held by the screen until copied; New Tab asks whether the tab is still blank (DECISIONS.md 279).
             saveTabState()
@@ -2769,6 +2786,21 @@ class MainActivity : Activity() {
             return
         }
         leavePrivate(button, deletesOnLeaving())
+    }
+
+    private fun hexChosen() = Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP) == Prefs.LEAVE_HEX && EngineAdapter.hexSupported()
+
+    // Hex mode (DECISIONS.md 404): a fresh start page becomes a Hex tab; a tab with a page keeps it and a Hex tab opens beside it.
+    private fun startHexHere() {
+        val tab = EngineAdapter.activeTab() ?: return
+        saveTabState()
+        if (tab.blank && tab.url == null) {
+            EngineAdapter.startHex(tab)
+            activate(EngineAdapter.activeIndex())
+        } else if (tabsFull() || !openNewTabBare(true)) {
+            return
+        }
+        showNotice("Hex tab. Its cookies are its own. Close it to leave.")
     }
 
     // A picture of what the page area shows, for the shredder; null when animations are off or it cannot be drawn.

@@ -85,6 +85,7 @@ object Prefs {
     // What leaving private mode does (DECISIONS.md 134, 136).
     const val PRIVATE_LEAVE = "private_leave"
     const val LEAVE_DELETE = "delete"
+    const val LEAVE_HEX = "hex" // turning Stealth on makes a Hex tab (DECISIONS.md 404)
     const val LEAVE_KEEP = "keep"
 
     // Closing the app while private is on (DECISIONS.md 137): off by default. The record is host and cookie names only.

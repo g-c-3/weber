@@ -182,6 +182,9 @@ class Tab {
     // code names, preference keys and trace lines keep `shield` and `private` (139).
     var shield = false
 
+    // A Hex tab (DECISIONS.md 404): the engine profile its pages live in, shared with the tabs opened from it. Implies shield.
+    var hex: String? = null
+
     // The tab whose page opened this one (DECISIONS.md 161).
     var openedFrom: Tab? = null
     val hosts = LinkedHashSet<String>()
@@ -198,6 +201,8 @@ object EngineAdapter {
     private const val ERROR_FAILED_SSL_HANDSHAKE = WebViewClient.ERROR_FAILED_SSL_HANDSHAKE
 
     // The profile of the separate session that versions up to 4.8.7 had (DECISIONS.md 208, removed by 396): only deleted now.
+    // Hex profiles (DECISIONS.md 404) carry this at the start of their name, so that a later start finds and deletes them.
+    private const val HEX_PREFIX = "hex-"
     private const val STEALTH_PROFILE = "stealth"
     // The active tab's page view; every call below that works on "the page" works on this one.
     private var webView: WebView? = null
@@ -994,7 +999,7 @@ object EngineAdapter {
     fun cookieCountOnPage(): Int {
         val url = webView?.url ?: return 0
         return try {
-            CookieManager.getInstance().getCookie(url)?.split(';')?.count { it.isNotBlank() } ?: 0
+            cookiesOf(activeTab).getCookie(url)?.split(';')?.count { it.isNotBlank() } ?: 0
         } catch (e: Exception) {
             0
         }
@@ -1034,7 +1039,7 @@ object EngineAdapter {
     // Makes the tab at `index` the active one and returns its page view, built now if it has none.
     fun select(index: Int, context: Context): View {
         val tab = tabList[index.coerceIn(0, tabList.lastIndex)]
-        val view = tab.engineView ?: makeView(context, pageListener!!).also { made ->
+        val view = tab.engineView ?: makeView(context, pageListener!!, tab.hex).also { made ->
             tab.engineView = made
             tab.savedState?.let { if (made.restoreState(it) == null) tab.restoreFailed = true }
             Trace.log("SLEEP", "wake restored=${tab.savedState != null && !tab.restoreFailed}")
@@ -1084,6 +1089,7 @@ object EngineAdapter {
             activeTab = null
             webView = null
         }
+        tab.hex?.let { emptyHex(it) }
     }
 
     // A closed tab waiting out its Undo (DECISIONS.md 394): out of the list, its page view kept as it is.
@@ -1129,6 +1135,7 @@ object EngineAdapter {
         }
         tab.engineView = null
         syncAutoCookies()
+        tab.hex?.let { emptyHex(it) }
     }
 
     // With no title of its own the engine gives the address, which is not a name.
@@ -1390,9 +1397,10 @@ object EngineAdapter {
                 val tab = Tab()
                 tab.blank = false
                 tab.openedFrom = tabOf(view)
-                // A window a Shield tab opens is a Shield tab too (DECISIONS.md 163).
-                tab.shield = activeTab?.shield == true
-                val fresh = makeView(view.context, listener)
+                // A window a Stealth tab opens is a Stealth tab too (DECISIONS.md 163), and a Hex tab's stays in its group (404).
+                tab.shield = tab.openedFrom?.shield == true || activeTab?.shield == true
+                tab.hex = tab.openedFrom?.hex ?: activeTab?.hex
+                val fresh = makeView(view.context, listener, tab.hex)
                 tab.engineView = fresh
                 tabList.add((tabList.indexOf(activeTab) + 1).coerceIn(0, tabList.size), tab)
                 transport.webView = fresh
@@ -1731,7 +1739,7 @@ object EngineAdapter {
     // file, asks for no permission, opens no window and no other app.
     fun createPeek(context: Context, address: String, events: PeekListener): View {
         val tab = activeTab
-        val view = makeView(context, pageListener!!, null, true, null, tab?.shield == true)
+        val view = makeView(context, pageListener!!, tab?.hex, true, null, tab?.shield == true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, Prefs.get(context, Prefs.THIRD_PARTY, false))
         view.setDownloadListener { _, _, _, _, _ -> events.onFileOffered() }
         view.webChromeClient = peekChrome(events)
@@ -2523,11 +2531,12 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         val uri = Uri.parse(url)
         val host = uri.host
         Trace.log("ACTION", "clear site data logins=$logins siteData=$siteData cache=$cache ${Trace.safe(url)}")
-        if (host != null && logins) clearCookies(url, uri, host)
+        if (host != null && logins) clearCookies(url, uri, host, manager = cookiesOf(activeTab))
         if (host != null && siteData) {
             val port = if (uri.port != -1) ":" + uri.port else ""
-            val storage = WebStorage.getInstance()
-            val locations = GeolocationPermissions.getInstance()
+            val hex = activeTab?.hex?.let { ProfileStore.getInstance().getProfile(it) }
+            val storage = hex?.webStorage ?: WebStorage.getInstance()
+            val locations = hex?.geolocationPermissions ?: GeolocationPermissions.getInstance()
             for (scheme in listOf("https", "http")) {
                 val origin = "$scheme://$host$port"
                 storage.deleteOrigin(origin)
@@ -2539,9 +2548,8 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
 
     // Cookies are found by name for this address and expired for the host, each parent domain and each path of the
     // address; cookies of other hosts, and of paths this address does not reach, stay.
-    private fun clearCookies(url: String, uri: Uri, host: String, only: Set<String>? = null) {
+    private fun clearCookies(url: String, uri: Uri, host: String, only: Set<String>? = null, manager: CookieManager = CookieManager.getInstance()) {
         val secure = uri.scheme == "https"
-        val manager = CookieManager.getInstance()
         val labels = host.split('.')
         val domains = (0..(labels.size - 2).coerceAtLeast(0)).map { labels.drop(it).joinToString(".") }
         val segments = (uri.path ?: "/").split('/').filter { it.isNotEmpty() }
@@ -2585,7 +2593,44 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         persistPrivate()
     }
 
-    // A profile left over from an earlier run is deleted before any view exists, when the engine has not loaded it (DECISIONS.md 208).
+    // Hex mode needs the engine's separate profiles (DECISIONS.md 404).
+    fun hexSupported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    // Makes an empty tab a Hex tab, of a new group or of `group`. A view can take a profile only before it is used, so one
+    // already built for the empty tab is ended; the next `select` builds it in the Hex profile.
+    fun startHex(tab: Tab, group: String? = null) {
+        tab.engineView?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            if (webView === it) webView = null
+            it.destroy()
+        }
+        tab.engineView = null
+        tab.savedState = null
+        tab.shield = true
+        tab.hex = group ?: (HEX_PREFIX + java.util.UUID.randomUUID().toString().take(12))
+        Trace.log("ACTION", "hex on newGroup=${group == null}")
+    }
+
+    private fun cookiesOf(tab: Tab?): CookieManager =
+        tab?.hex?.let { ProfileStore.getInstance().getOrCreateProfile(it).cookieManager } ?: CookieManager.getInstance()
+
+    // Once no tab of a Hex group is left, not even one waiting out its Undo, its cookies and site data are emptied. The engine
+    // refuses to delete a profile it has loaded, so the profile itself is deleted at the next start.
+    private fun emptyHex(group: String) {
+        if (tabList.any { it.hex == group } || heldTab?.hex == group) return
+        try {
+            val profile = ProfileStore.getInstance().getProfile(group) ?: return
+            profile.cookieManager.removeAllCookies(null)
+            profile.cookieManager.flush()
+            profile.webStorage.deleteAllData()
+            profile.geolocationPermissions.clearAll()
+            Trace.log("ACTION", "hex group emptied")
+        } catch (e: Exception) {
+            Trace.log("ACTION", "hex empty failed ${e.javaClass.simpleName}")
+        }
+    }
+
+    // A profile left over from an earlier run is deleted before any view exists, when the engine has not loaded it (DECISIONS.md 208, 404).
     private var stealthCleaned = false
 
     private fun cleanStealthAtStart() {
@@ -2593,15 +2638,26 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         stealthCleaned = true
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
         try {
-            ProfileStore.getInstance().deleteProfile(STEALTH_PROFILE)
+            val store = ProfileStore.getInstance()
+            for (name in store.allProfileNames) {
+                if (name == STEALTH_PROFILE || name.startsWith(HEX_PREFIX)) store.deleteProfile(name)
+            }
         } catch (e: Exception) {
-            Trace.log("ACTION", "stealth start clean failed ${e.javaClass.simpleName}")
+            Trace.log("ACTION", "profile start clean failed ${e.javaClass.simpleName}")
         }
     }
 
     // Turning a tab's shield off, or closing it. `delete` removes what the tab added on the hosts no other Shield tab has
     // open; the record keeps those hosts only while a Shield tab still lists them.
     fun endShield(tab: Tab, delete: Boolean) {
+        // A Hex tab added nothing to the browser's own cookies; its profile is emptied when its group is gone (404).
+        if (tab.hex != null) {
+            if (tabList.none { it !== tab && it.shield }) {
+                privateSites = null
+                SiteRules.clearSession()
+            }
+            return
+        }
         val mine = tab.hosts.filter { host -> tabList.none { it !== tab && it.shield && host in it.hosts } }
         val sites = privateSites
         if (sites != null) {
@@ -2633,6 +2689,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     }
 
     private fun noteShieldHost(tab: Tab, url: String?) {
+        if (tab.hex != null) return
         notePrivateSite(url)
         Uri.parse(url ?: return).host?.lowercase()?.let { tab.hosts.add(it) }
     }
@@ -2653,6 +2710,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         autoContext = context
         val shown = HashMap<String, MutableList<String>>()
         for (tab in tabList) {
+            if (tab.hex != null) continue // its cookies are not the browser's (404)
             val url = tab.url ?: continue
             val uri = Uri.parse(url)
             val host = uri.host?.lowercase() ?: continue
@@ -3121,7 +3179,7 @@ o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type
     // Cookie names (never values) the engine would send for this address.
     private fun cookieNames(url: String?): String {
         if (url == null) return "-"
-        val names = CookieManager.getInstance().getCookie(url)?.split(';')?.map { it.substringBefore('=').trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val names = cookiesOf(activeTab).getCookie(url)?.split(';')?.map { it.substringBefore('=').trim() }?.filter { it.isNotEmpty() }.orEmpty()
         return "${names.size} for ${Trace.safe(url)}: ${names.joinToString(", ")}"
     }
 
@@ -3161,10 +3219,12 @@ o.i.push({h:l[k].href,s:l[k].getAttribute('sizes')||'',t:l[k].getAttribute('type
         }
         webView = null
         if (!keepTabs) {
+            val groups = tabList.mapNotNull { it.hex }.distinct()
             tabList.clear()
             activeTab = null
             privateSites = null
             privateSchemes.clear()
+            groups.forEach { emptyHex(it) }
         }
     }
 }

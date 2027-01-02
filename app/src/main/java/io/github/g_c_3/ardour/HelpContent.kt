@@ -48,8 +48,9 @@ object HelpContent {
             listOf(
                 "Tap the hex to turn Stealth on for the tab you are in. Each tab has its own Stealth setting. A long press on + in the tab list opens a new Stealth tab.",
                 "Stealth is not a signed-out session: sites you are signed in to still know you.",
+                "Hex mode is the signed-out one, where your phone's web engine can keep separate sessions. With it chosen, the hex on a fresh start page makes a Hex tab, and on a page it opens a new Hex tab beside it. A Hex tab has none of your cookies; what you open from it shares its own. It cannot be made normal, only closed. When the last of those tabs closes, their cookies and site data are emptied, and the rest is deleted the next time Ardour starts. Files you saved stay.",
                 "While it is on, Ardour notes the cookies each site already had. Leaving Stealth deletes only what the session added: cookies, saved site data and the cache. Your earlier sign-ins stay.",
-                "Settings > Stealth chooses what leaving does: keep always (the default) or delete always. It can also delete when the app closes and remove earlier sign-ins too.",
+                "Settings > Stealth chooses what leaving does: keep always (the default), delete always, or Hex mode. It can also delete when the app closes and remove earlier sign-ins too.",
                 "While Stealth is on, screenshots and screen recordings show nothing, unless you allow them in Settings. Protected media asks first, unless the site has its own choice.",
             ),
         ),
