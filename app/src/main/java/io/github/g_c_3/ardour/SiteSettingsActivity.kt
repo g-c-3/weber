@@ -139,7 +139,7 @@ class SiteSettingsActivity : Activity() {
         val session = intent.getBooleanExtra(SHIELD, false)
         if (session) {
             column.addView(
-                Ui.body(this, "Shield Mode: changes here last only while Shield Mode lasts. Nothing is saved.").apply {
+                Ui.body(this, "Stealth: changes here last only while Stealth lasts. Nothing is saved.").apply {
                     setTextColor(Ui.EMBER)
                     setPadding(Ui.dp(this@SiteSettingsActivity, 4), 0, Ui.dp(this@SiteSettingsActivity, 4), Ui.dp(this@SiteSettingsActivity, 8))
                 },

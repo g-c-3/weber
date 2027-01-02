@@ -28,8 +28,8 @@ import kotlin.math.min
 private const val PICTURE_VEIL = 0x383A3A44 // light mode: a grey veil over a tab picture (DECISIONS.md 212)
 
 // The open tabs over the whole browser screen (DECISIONS.md 162, 163): a translucent sheet that fades in from the bottom.
-// At the top two buttons, the tab square with the number of tabs (all) and the ember shield with the number of Shield
-// tabs, filter the list; a + at the right adds a tab, a long press on it a Shield tab. Cards show a picture of the page.
+// At the top two buttons, the tab square with the number of tabs (all) and the ember hex with the number of Stealth
+// tabs, filter the list; a + at the right adds a tab, a long press on it a Stealth tab. Cards show a picture of the page.
 // Tap opens a tab, a swipe to either side closes it, a pull on empty space (ends chosen in Settings) or Back closes the sheet. The number of
 // columns follows the width: two on a phone held upright, more on a wide screen.
 class TabSwitcher(
@@ -363,7 +363,7 @@ class TabSwitcher(
         val shown = items.withIndex().filter { !shieldOnly || it.value.shield }
         if (shown.isEmpty()) {
             grid.addView(
-                Ui.body(context, "No Shield tabs open").apply {
+                Ui.body(context, "No Stealth tabs open").apply {
                     gravity = Gravity.CENTER
                     setPadding(0, Ui.dp(context, 60), 0, 0)
                 },
@@ -415,7 +415,6 @@ class TabSwitcher(
     }
 }
 
-// The shield of the Shield button (DECISIONS.md 129) as one drawing for the tab list: body in `body`, keyhole in `hole`.
 // A small crescent moon for a sleeping tab (DECISIONS.md 333); `cut` is a second path the caller keeps for it.
 fun drawMoonGlyph(canvas: Canvas, path: Path, cut: Path, paint: Paint, cx: Float, cy: Float, r: Float, color: Int) {
     path.reset()
@@ -428,6 +427,7 @@ fun drawMoonGlyph(canvas: Canvas, path: Path, cut: Path, paint: Paint, cx: Float
     canvas.drawPath(path, paint)
 }
 
+// A shield, for the certificate error picture: body in `body`, keyhole in `hole`.
 fun drawShieldGlyph(canvas: Canvas, path: Path, paint: Paint, cx: Float, cy: Float, r: Float, body: Int, hole: Int?) {
     path.reset()
     path.moveTo(cx, cy - r * 1.08f)
@@ -452,7 +452,7 @@ fun drawShieldGlyph(canvas: Canvas, path: Path, paint: Paint, cx: Float, cy: Flo
     canvas.drawPath(path, paint)
 }
 
-// A filter button with a number inside: the tab square (all tabs) or the ember shield (Shield tabs). The number is centred
+// A filter button with a number inside: the tab square (all tabs) or the ember hex (Stealth tabs). The number is centred
 // for one digit and for two. The chosen filter has an ember outline.
 @SuppressLint("ViewConstructor")
 private class CountButton(context: Context, private val shield: Boolean, private val tap: () -> Unit) : View(context) {
@@ -460,8 +460,7 @@ private class CountButton(context: Context, private val shield: Boolean, private
     private var chosen = false
     private val back = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
+    private val hex = HexMark(context)
     private val box = RectF()
     private val digits = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -470,7 +469,7 @@ private class CountButton(context: Context, private val shield: Boolean, private
 
     init {
         isClickable = true
-        contentDescription = if (shield) "Shield tabs" else "All tabs"
+        contentDescription = if (shield) "Stealth tabs" else "All tabs"
         setOnClickListener { tap() }
         Ui.springPress(this)
     }
@@ -498,9 +497,9 @@ private class CountButton(context: Context, private val shield: Boolean, private
         digits.textSize = Ui.textPx(context, (if (count > 9) 11f else 14f) * k)
         val baseline = cy - (digits.ascent() + digits.descent()) / 2f
         if (shield) {
-            drawShieldGlyph(canvas, path, glyph, cx, cy, d(14) * k, Ui.EMBER, null)
-            digits.color = Ui.ON_ACCENT
-            canvas.drawText(text, cx, baseline - d(1), digits)
+            hex.drawOuter(canvas, cx, cy, d(15) * k, Ui.EMBER)
+            digits.color = Ui.INK
+            canvas.drawText(text, cx, baseline, digits)
         } else {
             line.strokeWidth = d(2)
             line.color = Ui.INK
@@ -551,7 +550,7 @@ private class ViewToggle(context: Context, private val tap: () -> Unit) : View(c
     }
 }
 
-// The + at the top right: a tap adds a tab, a long press a Shield tab.
+// The + at the top right: a tap adds a tab, a long press a Stealth tab.
 @SuppressLint("ViewConstructor")
 private class PlusDisc(context: Context, private val tap: () -> Unit, private val hold: () -> Unit) : View(context) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -561,7 +560,7 @@ private class PlusDisc(context: Context, private val tap: () -> Unit, private va
 
     init {
         isClickable = true
-        contentDescription = "New tab. Long press for a new Shield tab"
+        contentDescription = "New tab. Long press for a new Stealth tab"
         setOnClickListener { tap() }
         setOnLongClickListener {
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -591,7 +590,7 @@ private class PlusDisc(context: Context, private val tap: () -> Unit, private va
     }
 }
 
-// One card: the page picture over a band with the title and host. A shielded tab has a small ember shield at the top
+// One card: the page picture over a band with the title and host. A Stealth tab has a small hex at the top
 // right; a normal tab has nothing there. Colours are read from Ui at every draw, never kept.
 @SuppressLint("ViewConstructor")
 private class TabCard(
@@ -620,8 +619,9 @@ private class TabCard(
     private val srcRect = Rect()
     private val dstRect = RectF()
     private val pill = RectF()
-    private val shieldPath = Path()
+    private val moonPath = Path()
     private val moonCut = Path()
+    private val hex = HexMark(context)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
@@ -630,14 +630,14 @@ private class TabCard(
 
     init {
         isClickable = true
-        contentDescription = (if (active) "Open tab: " else "Tab: ") + item.title + (if (item.shield) ", Shield" else "") + if (item.asleep) ", asleep" else ""
+        contentDescription = (if (active) "Open tab: " else "Tab: ") + item.title + (if (item.shield) ", Stealth" else "") + if (item.asleep) ", asleep" else ""
         setOnClickListener { onOpen() }
         Ui.springPress(this)
     }
 
     private fun d(n: Int) = Ui.dp(context, n).toFloat()
 
-    // List mode: a wide row with a small picture, the title and the host, and the shield at the right.
+    // List mode: a wide row with a small picture, the title and the host, and the hex at the right.
     private fun drawRow(canvas: Canvas) {
         box.set(d(4), d(4), width - d(4), height - d(4))
         val radius = d(16)
@@ -675,7 +675,7 @@ private class TabCard(
             canvas.drawRect(pill, fill)
         }
         canvas.restore()
-        if (item.asleep) drawMoonGlyph(canvas, shieldPath, moonCut, fill, pill.centerX(), pill.centerY(), d(7), Ui.MUTED)
+        if (item.asleep) drawMoonGlyph(canvas, moonPath, moonCut, fill, pill.centerX(), pill.centerY(), d(7), Ui.MUTED)
         val left = pill.right + d(12)
         val room = (box.right - pad - (if (item.shield) d(30) else 0f) - left).coerceAtLeast(1f)
         titlePaint.color = Ui.INK
@@ -687,7 +687,7 @@ private class TabCard(
         line.strokeWidth = if (active) d(2) else d(1)
         line.color = if (active) Ui.EMBER else Ui.LINE
         canvas.drawRoundRect(box, radius, radius, line)
-        if (item.shield) drawShield(canvas, box.right - d(24), box.centerY())
+        if (item.shield) drawStealthMark(canvas, box.right - d(24), box.centerY())
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -731,7 +731,7 @@ private class TabCard(
         if (item.asleep) {
             fill.color = Ui.cardAlpha(0x99)
             canvas.drawRect(box.left, box.top, box.right, pictureBottom, fill)
-            drawMoonGlyph(canvas, shieldPath, moonCut, fill, box.left + d(22), box.top + d(24), d(9), Ui.MUTED)
+            drawMoonGlyph(canvas, moonPath, moonCut, fill, box.left + d(22), box.top + d(24), d(9), Ui.MUTED)
         }
         fill.clearShadowLayer()
         fill.color = Ui.CARD
@@ -759,7 +759,7 @@ private class TabCard(
         line.color = if (active) Ui.EMBER else Ui.LINE
         canvas.drawRoundRect(box, radius, radius, line)
 
-        if (item.shield) drawShield(canvas, box.right - d(22), box.top + d(24))
+        if (item.shield) drawStealthMark(canvas, box.right - d(22), box.top + d(24))
     }
 
     // Centred in the pill when the text fits in `room`, from the left edge when it fills it.
@@ -769,9 +769,11 @@ private class TabCard(
     private fun initialOf(): String =
         if (item.start) "A" else (item.host.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•")
 
-    // The Shield button's shield, small, at the top right: ember with a paper keyhole.
-    private fun drawShield(canvas: Canvas, cx: Float, cy: Float) {
-        drawShieldGlyph(canvas, shieldPath, fill, cx, cy, d(10), Ui.EMBER, Ui.CARD)
+    // The button's hex, small, on a disc of card colour so that it reads over any page picture.
+    private fun drawStealthMark(canvas: Canvas, cx: Float, cy: Float) {
+        fill.color = Ui.CARD
+        canvas.drawCircle(cx, cy, d(13), fill)
+        hex.drawMark(canvas, cx, cy, d(10), Ui.EMBER, Ui.INK)
     }
 
     // Swipe to either side closes the tab; a tap opens it.

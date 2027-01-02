@@ -178,11 +178,9 @@ class Tab {
     // The host of the page last started or shown: an icon is taken only for it (DECISIONS.md 364).
     var startedHost: String? = null
 
-    // Shield Mode for this tab, and the hosts it opened while shielded (DECISIONS.md 134, 163).
+    // Stealth for this tab, and the hosts it opened meanwhile (DECISIONS.md 134, 163). The screens call it Stealth (396);
+    // code names, preference keys and trace lines keep `shield` and `private` (139).
     var shield = false
-
-    // A Stealth tab: its pages live in the separate Stealth profile (DECISIONS.md 208). Implies shield.
-    var stealth = false
 
     // The tab whose page opened this one (DECISIONS.md 161).
     var openedFrom: Tab? = null
@@ -199,7 +197,7 @@ object EngineAdapter {
     )
     private const val ERROR_FAILED_SSL_HANDSHAKE = WebViewClient.ERROR_FAILED_SSL_HANDSHAKE
 
-    // The name of the profile a Stealth session lives in (DECISIONS.md 208).
+    // The profile of the separate session that versions up to 4.8.7 had (DECISIONS.md 208, removed by 396): only deleted now.
     private const val STEALTH_PROFILE = "stealth"
     // The active tab's page view; every call below that works on "the page" works on this one.
     private var webView: WebView? = null
@@ -214,7 +212,7 @@ object EngineAdapter {
 
     private fun live(view: WebView): Boolean = view === webView || view in appViews
 
-    // Peek views (DECISIONS.md 392): the value says it was opened from a Shield or Stealth tab; the request thread reads it.
+    // Peek views (DECISIONS.md 392): the value says it was opened from a Stealth tab; the request thread reads it.
     private val peekViews: MutableMap<WebView, Boolean> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
     private val peekSeen = java.util.WeakHashMap<WebView, LinkedHashSet<String>>()
     // The most tabs open at once; the Settings value, read by the activity (DECISIONS.md 181).
@@ -975,7 +973,7 @@ object EngineAdapter {
         Trace.log("SAVER", "images " + if (on) "blocked" else "allowed")
     }
 
-    // The privacy report (DECISIONS.md 263) counts only what a normal tab stopped: a Shield or Stealth tab is left out. Called from
+    // The privacy report (DECISIONS.md 263) counts only what a normal tab stopped: a Stealth tab is left out. Called from
     // the engine's request thread, so a read of the tab list that fails counts as not countable.
     private fun countable(view: WebView): Boolean = try {
         peekViews[view] != true && tabList.none { it.engineView === view && it.shield }
@@ -992,12 +990,11 @@ object EngineAdapter {
     // Site info (DECISIONS.md 259): read from the phone for the open page, nothing sent. Font files Block web fonts stopped so far.
     fun fontsStoppedOnPage(): Int = webView?.let { pageRules[it]?.fontsStopped?.get() } ?: 0
 
-    // Cookies the engine would send for the open address (a Stealth tab asks its own session). Only the count is read, never a value.
+    // Cookies the engine would send for the open address. Only the count is read, never a value.
     fun cookieCountOnPage(): Int {
         val url = webView?.url ?: return 0
         return try {
-            val manager = if (activeTab?.stealth == true) ProfileStore.getInstance().getProfile(STEALTH_PROFILE)?.cookieManager else CookieManager.getInstance()
-            manager?.getCookie(url)?.split(';')?.count { it.isNotBlank() } ?: 0
+            CookieManager.getInstance().getCookie(url)?.split(';')?.count { it.isNotBlank() } ?: 0
         } catch (e: Exception) {
             0
         }
@@ -1005,8 +1002,6 @@ object EngineAdapter {
 
     // True while the open tab is a Shield tab.
     fun activeShield(): Boolean = activeTab?.shield == true
-
-    fun activeStealth(): Boolean = activeTab?.stealth == true
 
     // Private mode (DECISIONS.md 134): while on, each site first opened remembers the cookie names it had then (host to
     // names). Deleting removes only the names added since; a site that had none also loses its saved site data.
@@ -1044,7 +1039,7 @@ object EngineAdapter {
     // Makes the tab at `index` the active one and returns its page view, built now if it has none.
     fun select(index: Int, context: Context): View {
         val tab = tabList[index.coerceIn(0, tabList.lastIndex)]
-        val view = tab.engineView ?: makeView(context, pageListener!!, tab.stealth).also { made ->
+        val view = tab.engineView ?: makeView(context, pageListener!!).also { made ->
             tab.engineView = made
             tab.savedState?.let { if (made.restoreState(it) == null) tab.restoreFailed = true }
             Trace.log("SLEEP", "wake restored=${tab.savedState != null && !tab.restoreFailed}")
@@ -1270,7 +1265,7 @@ object EngineAdapter {
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
-    private fun makeView(context: Context, listener: PageListener, stealth: Boolean = false, profile: String? = null, app: Boolean = false, darker: Boolean? = null, peek: Boolean? = null): WebView {
+    private fun makeView(context: Context, listener: PageListener, profile: String? = null, app: Boolean = false, darker: Boolean? = null, peek: Boolean? = null): WebView {
         // Darker pages (DECISIONS.md 205): the engine darkens a page only under a dark app theme, which it takes from the context
         // the view is built with, so the view is built under the dark theme whatever Ardour's own theme is. An app window passes
         // its own choice (DECISIONS.md 328).
@@ -1283,8 +1278,7 @@ object EngineAdapter {
         if (textScale.toInt() == 100 || textScale.toInt() == baseText) textScale = baseText.toFloat()
         view.settings.textZoom = textScale.toInt()
         // Profile first: no other call on the view before it (ROADMAP 2). Named Space profiles arrive in Phase 12.
-        // The Stealth profile (DECISIONS.md 208) is only asked for when the engine supports profiles (checked when the tab became one).
-        val profileName = profile ?: if (stealth) STEALTH_PROFILE else Profile.DEFAULT_PROFILE_NAME
+        val profileName = profile ?: Profile.DEFAULT_PROFILE_NAME
         if (profileName != Profile.DEFAULT_PROFILE_NAME) ProfileStore.getInstance().getOrCreateProfile(profileName)
         WebViewCompat.setProfile(view, profileName)
         val darkening = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
@@ -1328,12 +1322,12 @@ object EngineAdapter {
                 listener.onProgress(newProgress)
             }
 
-            // The page's small icon, kept for Pin to home (DECISIONS.md 267); a Shield or Stealth tab keeps none. The trace line
+            // The page's small icon, kept for Pin to home (DECISIONS.md 267); a Stealth tab keeps none. The trace line
             // records its size only.
             override fun onReceivedTitle(view: WebView, title: String?) {
                 val tab = tabOf(view) ?: return
                 val url = view.url ?: return
-                if (!tab.shield && !tab.stealth) listener.onVisitName(url, visitName(url, title))
+                if (!tab.shield) listener.onVisitName(url, visitName(url, title))
             }
 
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
@@ -1403,8 +1397,7 @@ object EngineAdapter {
                 tab.openedFrom = tabOf(view)
                 // A window a Shield tab opens is a Shield tab too (DECISIONS.md 163).
                 tab.shield = activeTab?.shield == true
-                tab.stealth = activeTab?.stealth == true
-                val fresh = makeView(view.context, listener, tab.stealth)
+                val fresh = makeView(view.context, listener)
                 tab.engineView = fresh
                 tabList.add((tabList.indexOf(activeTab) + 1).coerceIn(0, tabList.size), tab)
                 transport.webView = fresh
@@ -1697,7 +1690,7 @@ object EngineAdapter {
                 Trace.log("HISTORY", "${Trace.safe(url)} reload=$isReload back=${view.canGoBack()} forward=${view.canGoForward()}")
                 record(view)
                 val visitor = tabOf(view)
-                if (!isReload && url != null && visitor != null && !visitor.shield && !visitor.stealth) {
+                if (!isReload && url != null && visitor != null && !visitor.shield) {
                     listener.onVisit(url, visitor.key)
                     // A page that changes its address without loading reports no new title of its own.
                     view.postDelayed({
@@ -1745,13 +1738,12 @@ object EngineAdapter {
     // file, asks for no permission, opens no window and no other app.
     fun createPeek(context: Context, address: String, events: PeekListener): View {
         val tab = activeTab
-        val stealth = tab?.stealth == true
-        val view = makeView(context, pageListener!!, stealth, null, true, null, tab?.shield == true || stealth)
+        val view = makeView(context, pageListener!!, null, true, null, tab?.shield == true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, Prefs.get(context, Prefs.THIRD_PARTY, false))
         view.setDownloadListener { _, _, _, _, _ -> events.onFileOffered() }
         view.webChromeClient = peekChrome(events)
         view.webViewClient = peekClient(tab, events)
-        Trace.log("PEEK", "open shield=${tab?.shield == true} stealth=$stealth ${Trace.safe(address)}")
+        Trace.log("PEEK", "open shield=${tab?.shield == true} ${Trace.safe(address)}")
         Uri.parse(address).host?.lowercase()?.let { applyPageRules(view, it) }
         peekNote(view, tab, address)
         startLoad(view, address)
@@ -1760,7 +1752,7 @@ object EngineAdapter {
 
     // A Shield tab counts the peeked site as its own, so leaving Shield Mode removes what the peek added (DECISIONS.md 134).
     private fun peekNote(view: WebView, tab: Tab?, url: String?) {
-        if (tab?.stealth == true || url == null) return
+        if (url == null) return
         if (!url.startsWith("https://") && !url.startsWith("http://")) return
         noteOpenedSite(url)
         if (tab?.shield == true) noteShieldHost(tab, url)
@@ -1880,7 +1872,7 @@ object EngineAdapter {
     // the renderer ends. The other app calls take the view this returns.
     fun createAppView(context: Context, listener: PageListener, home: String, profile: String?, darker: Boolean? = null, desktop: Boolean = false, lost: () -> Unit): View {
         appContext = context.applicationContext
-        val view = makeView(context, listener, false, profile, true, darker)
+        val view = makeView(context, listener, profile, true, darker)
         appViews.add(view)
         appDesktop[view] = desktop
         applyDesktop(view)
@@ -2565,14 +2557,6 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
 
     // Shield Mode is per tab (DECISIONS.md 134, 163). One record (host, cookie names at the first visit) serves every Shield
     // tab; each Shield tab lists the hosts it opened. Turning a tab's shield on starts the record when it is the first.
-    // Returns true when the tab's view was ended for a Stealth session and must be built again with `select` (DECISIONS.md 208).
-    // A new, still empty tab that is Stealth whatever the setting says: the person asked for it (DECISIONS.md 208).
-    fun startStealth(tab: Tab) {
-        tab.shield = true
-        tab.stealth = true
-        Trace.log("ACTION", "stealth on")
-    }
-
     // Back and Forward start again from the page that is open (WebView.clearHistory).
     fun clearBack(tab: Tab) {
         tab.startBack = false
@@ -2583,33 +2567,9 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         }
     }
 
-    fun startShield(tab: Tab): Boolean {
+    // Stealth on for this tab (DECISIONS.md 134, 396): sign-ins stay, and what the session adds is noted from here on.
+    fun startShield(tab: Tab) {
         tab.shield = true
-        val mode = stealthMode()
-        // New Tab: only a fresh start page. Enforced: any tab, which loses its page and starts again as a fresh start page (DECISIONS.md 211).
-        if (!tab.stealth && (mode == Prefs.STEALTH_ENFORCED || (mode == Prefs.STEALTH_NEW && tab.blank))) {
-            tab.stealth = true
-            var rebuild = false
-            if (!tab.blank) {
-                rebuild = true
-                tab.hosts.clear()
-                tab.blank = true
-                tab.url = null
-                tab.title = null
-                tab.home = false
-                tab.startBack = false
-                tab.savedState = null
-            }
-            tab.engineView?.let { view ->
-                (view.parent as? ViewGroup)?.removeView(view)
-                view.destroy()
-                if (webView === view) webView = null
-                tab.engineView = null
-                rebuild = true
-            }
-            Trace.log("ACTION", "stealth on")
-            return rebuild
-        }
         if (privateSites == null) {
             privateSites = LinkedHashMap()
             privateSchemes.clear()
@@ -2618,13 +2578,6 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         // The page already open counts as the first visit to its host.
         tab.engineView?.url?.let { noteShieldHost(tab, it) }
         persistPrivate()
-        return false
-    }
-
-    // The Stealth setting, Off when the engine cannot keep separate profiles.
-    private fun stealthMode(): String {
-        val context = appContext ?: return Prefs.STEALTH_OFF
-        return if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) Prefs.stealthMode(context) else Prefs.STEALTH_OFF
     }
 
     // A profile left over from an earlier run is deleted before any view exists, when the engine has not loaded it (DECISIONS.md 208).
@@ -2641,72 +2594,9 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         }
     }
 
-    // Empties the Stealth session's cookies, saved site data and cache; the profile stays.
-    private fun emptyStealth(view: WebView?) {
-        view?.clearCache(true)
-        try {
-            val profile = ProfileStore.getInstance().getProfile(STEALTH_PROFILE) ?: return
-            profile.cookieManager.removeAllCookies(null)
-            profile.cookieManager.flush()
-            profile.webStorage.deleteAllData()
-        } catch (e: Exception) {
-            Trace.log("ACTION", "stealth empty failed ${e.javaClass.simpleName}")
-        }
-    }
-
-    // Once no Stealth tab is left the session is emptied and its profile deleted. The engine may still hold the profile while the
-    // last view is being ended, so the delete is tried again shortly; the next start deletes it for good.
-    private fun wipeStealth(tries: Int = 0) {
-        if (tabList.any { it.stealth }) return
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
-        try {
-            if (tries == 0) emptyStealth(null)
-            ProfileStore.getInstance().deleteProfile(STEALTH_PROFILE)
-            Trace.log("ACTION", "stealth profile deleted")
-        } catch (e: IllegalStateException) {
-            if (tries < 8) {
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ wipeStealth(tries + 1) }, 500L)
-            } else {
-                Trace.log("ACTION", "stealth profile kept until the next start")
-            }
-        } catch (e: Exception) {
-            Trace.log("ACTION", "stealth delete failed ${e.javaClass.simpleName}")
-        }
-    }
-
-    // A Stealth tab leaves its session: its page is gone and the tab starts again as an empty normal tab. Returns true when a
-    // view was ended and the tab needs a new one.
-    private fun endStealth(tab: Tab): Boolean {
-        val view = tab.engineView
-        if (view != null) {
-            emptyStealth(view)
-            (view.parent as? ViewGroup)?.removeView(view)
-            view.destroy()
-            if (webView === view) webView = null
-        }
-        tab.engineView = null
-        tab.stealth = false
-        tab.shield = false
-        tab.hosts.clear()
-        tab.blank = true
-        tab.url = null
-        tab.title = null
-        tab.home = false
-        tab.startBack = false
-        tab.savedState = null
-        if (tabList.none { it.shield }) {
-            privateSites = null
-            SiteRules.clearSession()
-        }
-        Trace.log("ACTION", "stealth off")
-        wipeStealth()
-        return view != null
-    }
-
     // Turning a tab's shield off, or closing it. `delete` removes what the tab added on the hosts no other Shield tab has
     // open; the record keeps those hosts only while a Shield tab still lists them.
-    fun endShield(tab: Tab, delete: Boolean): Boolean {
-        if (tab.stealth) return endStealth(tab)
+    fun endShield(tab: Tab, delete: Boolean) {
         val mine = tab.hosts.filter { host -> tabList.none { it !== tab && it.shield && host in it.hosts } }
         val sites = privateSites
         if (sites != null) {
@@ -2730,12 +2620,11 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         }
         Trace.log("ACTION", "shield off delete=$delete")
         persistPrivate()
-        return false
     }
 
     private fun noteShieldPage(view: WebView, url: String?) {
         val tab = tabOf(view) ?: return
-        if (tab.shield && !tab.stealth) noteShieldHost(tab, url)
+        if (tab.shield) noteShieldHost(tab, url)
     }
 
     private fun noteShieldHost(tab: Tab, url: String?) {
@@ -2746,8 +2635,7 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     val privateActive: Boolean get() = tabList.any { it.shield }
 
     // Delete cookies on leaving (DECISIONS.md 264): a site whose choice is On loses its cookies 20 seconds after no tab shows it
-    // (a tab went to another site, or closed). A tab that shows it again within that time cancels the delete. Stealth tabs are not
-    // followed: their cookies live in their own session. Main thread only.
+    // (a tab went to another site, or closed). A tab that shows it again within that time cancels the delete. Main thread only.
     private const val LEAVE_GRACE_MS = 20_000L
     private val autoSeen = HashMap<String, LinkedHashSet<String>>() // site key -> addresses shown while its choice was On
     private val autoPending = HashMap<String, Runnable>()
@@ -2760,7 +2648,6 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
         autoContext = context
         val shown = HashMap<String, MutableList<String>>()
         for (tab in tabList) {
-            if (tab.stealth) continue
             val url = tab.url ?: continue
             val uri = Uri.parse(url)
             val host = uri.host?.lowercase() ?: continue
@@ -2908,11 +2795,6 @@ x.fillStyle='#040506';x.fillStyle=c;return a===x.fillStyle?a:'';}catch(e){return
     // site. A site with no baseline keeps its cookies. False when no web page is open.
     fun quickClean(): Boolean {
         val view = webView ?: return false
-        // In a Stealth tab the sweep empties the whole session (DECISIONS.md 208).
-        if (activeTab?.stealth == true) {
-            emptyStealth(view)
-            return true
-        }
         val uri = Uri.parse(view.url ?: return false)
         val host = uri.host?.lowercase() ?: return false
         val scheme = uri.scheme ?: return false

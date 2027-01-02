@@ -98,7 +98,7 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Fade pages in", "A new page fades in when it first appears. Follows the phone's animation setting.", Prefs.FADE_PAGES, true))
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Save files", "When a page offers a file, a card asks first, then the phone's own downloader saves it to the Downloads folder with Ardour's sign-in for that page. A file saved from a Shield or Stealth tab stays in Downloads: Ardour does not delete it. A file the page makes itself is read from the page and saved too.", Prefs.DOWNLOADS, true))
+            addView(switchRow("Save files", "When a page offers a file, a card asks first, then the phone's own downloader saves it to the Downloads folder with Ardour's sign-in for that page. A file saved from a Stealth tab stays in Downloads: Ardour does not delete it. A file the page makes itself is read from the page and saved too.", Prefs.DOWNLOADS, true))
             addView(Ui.divider(this@SettingsActivity))
             addView(clearDownloadsRow())
             addView(Ui.divider(this@SettingsActivity))
@@ -146,7 +146,7 @@ class SettingsActivity : Activity() {
             addView(Ui.divider(this@SettingsActivity))
             addView(switchRow("Read aloud for pages", "Lets a page read text aloud through your phone's speech service, after you have tapped the page. Reading stops when the page changes or the app leaves the screen. Ardour sends nothing itself; the phone's speech service does the speaking and may use the network for some voices, which Ardour does not control. Pages see one voice named Default. Open pages change when they load again. On by default.", Prefs.WEB_SPEECH, true))
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Install prompt for web apps", "Pages that offer to be installed as an app show their install button, which Ardour answers by pinning the page to your home screen (Menu > Pin to home does the same). Ardour only tells a page that it can be pinned and reads nothing from it; Android asks you to confirm each pin. Not in Shield Mode. Open pages change when they load again. Off by default.", Prefs.INSTALL_PROMPT, false))
+            addView(switchRow("Install prompt for web apps", "Pages that offer to be installed as an app show their install button, which Ardour answers by pinning the page to your home screen (Menu > Pin to home does the same). Ardour only tells a page that it can be pinned and reads nothing from it; Android asks you to confirm each pin. Not in Stealth. Open pages change when they load again. Off by default.", Prefs.INSTALL_PROMPT, false))
         }
         column.addView(browsing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Site settings"))
@@ -173,19 +173,17 @@ class SettingsActivity : Activity() {
             addView(tabPullRow())
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         gateSizes(Prefs.get(this, Prefs.TOP_TABS, false))
-        column.addView(Ui.sectionLabel(this, "Shield Mode"))
+        column.addView(Ui.sectionLabel(this, "Stealth"))
         column.addView(Ui.card(this).apply {
             addView(leaveChoiceRow())
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Delete when the app closes", "While Shield Mode is on, closing the app deletes what the Shield Mode session added, as Delete all does. If Android ends the app without telling it, the deletion runs the next time Ardour opens. While this switch and Shield Mode are both on, the list of sites opened in Shield Mode (addresses of sites and cookie names, no passwords or page content) is kept in the app's private storage until the deletion has run. Off by default.", Prefs.PRIVATE_CLOSE))
+            addView(switchRow("Delete when the app closes", "While Stealth is on, closing the app deletes what the Stealth session added, as Delete all does. If Android ends the app without telling it, the deletion runs the next time Ardour opens. While this switch and Stealth are both on, the list of sites opened in Stealth (addresses of sites and cookie names, no passwords or page content) is kept in the app's private storage until the deletion has run. Off by default.", Prefs.PRIVATE_CLOSE))
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Delete all also removes earlier sign-ins", "Delete all, when leaving Shield Mode or closing the app, then removes every cookie and all saved data of the sites opened in the session, sign-ins you already had included. You are signed out of those sites on this phone.", Prefs.DELETE_ALL_SIGNINS))
+            addView(switchRow("Delete all also removes earlier sign-ins", "Delete all, when leaving Stealth or closing the app, then removes every cookie and all saved data of the sites opened in the session, sign-ins you already had included. You are signed out of those sites on this phone.", Prefs.DELETE_ALL_SIGNINS))
             addView(Ui.divider(this@SettingsActivity))
-            addView(stealthRow())
+            addView(switchRow("Allow screenshots in Stealth", "While Stealth is on, screenshots, screen recordings and casting show nothing. Turn this on to allow them. Off by default; Stealth off is never blocked.", Prefs.SHIELD_SHOTS))
             addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Allow screenshots in Shield Mode", "While Shield Mode is on, screenshots, screen recordings and casting show nothing. Turn this on to allow them. Off by default; Shield Mode off is never blocked.", Prefs.SHIELD_SHOTS))
-            addView(Ui.divider(this@SettingsActivity))
-            addView(switchRow("Shield tab preview", "Show the page picture of Shield tabs in the tab list. Off: they show no picture, and none is taken while Shield Mode is on. Pictures stay in memory only and are gone when the app closes. Off by default.", Prefs.SHIELD_PREVIEW))
+            addView(switchRow("Stealth tab preview", "Show the page picture of Stealth tabs in the tab list. Off: they show no picture, and none is taken while Stealth is on. Pictures stay in memory only and are gone when the app closes. Off by default.", Prefs.SHIELD_PREVIEW))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(Ui.sectionLabel(this, "Appearance"))
         column.addView(Ui.card(this).apply {
@@ -445,7 +443,7 @@ class SettingsActivity : Activity() {
         }
         return PickerRow.build(
             this, picker, "Homepage",
-            "What the Home button and a new tab open. Start page is Ardour's own start screen. Own address opens the web address you type. Shield tabs always open the start page. Pick Own address again to change the address.",
+            "What the Home button and a new tab open. Start page is Ardour's own start screen. Own address opens the web address you type. Stealth tabs always open the start page. Pick Own address again to change the address.",
             where(),
             listOf(
                 PickOption("start", "Start page", "Ardour's own start screen.", "Start page"),
@@ -485,7 +483,7 @@ class SettingsActivity : Activity() {
     // Restore tabs (DECISIONS.md 253): whether the open tabs come back at the next start. Shield and Stealth tabs are never kept.
     private fun restoreTabsRow(): View = PickerRow.build(
         this, picker, "Restore tabs",
-        "Whether the tabs you had open come back when Ardour starts again, also after Android closed it in the background. Always brings them back by itself. Ask shows a card first. Never keeps nothing. Only addresses and titles are kept, on this phone; Shield Mode and Stealth tabs are never kept.",
+        "Whether the tabs you had open come back when Ardour starts again, also after Android closed it in the background. Always brings them back by itself. Ask shows a card first. Never keeps nothing. Only addresses and titles are kept, on this phone; Stealth tabs are never kept.",
         "Tabs that come back at start.",
         listOf(
             PickOption(Prefs.RESTORE_ALWAYS, "Always", "Tabs come back by themselves."),
@@ -503,7 +501,7 @@ class SettingsActivity : Activity() {
     // Sleep unused tabs (DECISIONS.md 333): a tab asleep has no page view, which frees memory; it loads again when opened.
     private fun tabSleepRow(): View = PickerRow.build(
         this, picker, "Sleep unused tabs",
-        "Frees memory by ending the page of tabs you are not using. A sleeping tab stays in the list, dimmed with a moon, and its page loads again when you open it: text you typed and a video's position can be lost, you stay signed in. The open tab, a tab still loading, a tab being read aloud, and Shield Mode and Stealth tabs never sleep. Auto keeps a few tabs awake, as many as your phone's memory suits, and puts the rest to sleep, also when Android moves Ardour to its background apps, and after three hours unused. Off never puts a tab to sleep.",
+        "Frees memory by ending the page of tabs you are not using. A sleeping tab stays in the list, dimmed with a moon, and its page loads again when you open it: text you typed and a video's position can be lost, you stay signed in. The open tab, a tab still loading, a tab being read aloud, and Stealth tabs never sleep. Auto keeps a few tabs awake, as many as your phone's memory suits, and puts the rest to sleep, also when Android moves Ardour to its background apps, and after three hours unused. Off never puts a tab to sleep.",
         "Tabs put to sleep to save memory.",
         listOf(
             PickOption(Prefs.SLEEP_AUTO, "Auto", "A few tabs stay awake, as many as the phone's memory suits."),
@@ -519,7 +517,7 @@ class SettingsActivity : Activity() {
     // Close old tabs (DECISIONS.md 254): a tab not opened for the chosen time is closed when the tabs come back at a start.
     private fun closeOldRow(): View = PickerRow.build(
         this, picker, "Close old tabs",
-        "Closes tabs you have not opened for a while when Ardour starts and brings your tabs back. The tab you were last on is never closed, and Shield Mode and Stealth tabs are not affected. A closed tab is gone. It works with Restore tabs on Always or Ask.",
+        "Closes tabs you have not opened for a while when Ardour starts and brings your tabs back. The tab you were last on is never closed, and Stealth tabs are not affected. A closed tab is gone. It works with Restore tabs on Always or Ask.",
         "Tabs unused for a while.",
         listOf(
             PickOption("0", "Never", "No tab is closed for you."),
@@ -537,7 +535,7 @@ class SettingsActivity : Activity() {
     // Browsing history (DECISIONS.md 362): how long the list keeps a page.
     private fun historyKeepRow(): View = PickerRow.build(
         this, picker, "Keep history for",
-        "Pages you visit in normal tabs are listed under History in the menu, only on your phone, up to 5,000. Older pages are deleted. Off saves nothing new; what is listed stays until you clear it. Shield Mode, Stealth and pinned apps are never listed.",
+        "Pages you visit in normal tabs are listed under History in the menu, only on your phone, up to 5,000. Older pages are deleted. Off saves nothing new; what is listed stays until you clear it. Stealth and pinned apps are never listed.",
         "How long visited pages stay listed.",
         listOf(
             PickOption("90", "3 months", "Pages older than three months are deleted."),
@@ -590,7 +588,7 @@ class SettingsActivity : Activity() {
     // Delete on exit (DECISIONS.md 252): what the app deletes for every site when it closes, normal tabs only.
     private fun exitDeleteRow(): View = PickerRow.build(
         this, picker, "Delete on exit",
-        "What Ardour deletes for every site when you exit with a long press on the Home button, which closes the app. Cache: saved copies of pages and images; you stay signed in. Cache and data: also what sites store in the browser, so some sites forget their settings. Everything: also every cookie, so you are signed out of every site on this phone, and your history list. Closing the app any other way, or Android ending it in the background, deletes nothing: your tabs come back as they were. Shield Mode and Stealth keep their own rules.",
+        "What Ardour deletes for every site when you exit with a long press on the Home button, which closes the app. Cache: saved copies of pages and images; you stay signed in. Cache and data: also what sites store in the browser, so some sites forget their settings. Everything: also every cookie, so you are signed out of every site on this phone, and your history list. Closing the app any other way, or Android ending it in the background, deletes nothing: your tabs come back as they were. Stealth and Stealth keep their own rules.",
         "Deleted when you exit with a long press on Home.",
         listOf(
             PickOption(Prefs.EXIT_OFF, "Off", "Nothing is deleted."),
@@ -606,7 +604,7 @@ class SettingsActivity : Activity() {
     // Open links in apps (DECISIONS.md 242): links that leave the page for another app, such as a store or an app's own scheme.
     private fun appLinksRow(): View = PickerRow.build(
         this, picker, "Open links in apps",
-        "What happens when a link asks to open another app, such as an app's own link or a Play Store page. Always opens it. Ask shows a card first. Never keeps the link in Ardour and opens nothing. With Always, a tapped web link to another site also opens that site’s app when the phone is set to open such links in it (Android 11 and newer); YouTube and Shield Mode links stay in Ardour. With Ask or Never, web links load in Ardour.",
+        "What happens when a link asks to open another app, such as an app's own link or a Play Store page. Always opens it. Ask shows a card first. Never keeps the link in Ardour and opens nothing. With Always, a tapped web link to another site also opens that site’s app when the phone is set to open such links in it (Android 11 and newer); YouTube and Stealth links stay in Ardour. With Ask or Never, web links load in Ardour.",
         "Links that open other apps.",
         listOf(
             PickOption(Prefs.APPS_ALWAYS, "Always", "Opens the other app at once."),
@@ -647,21 +645,6 @@ class SettingsActivity : Activity() {
         ::showInfo,
         buttonWidth = SiteSettingsUi.buttonWidth(this),
     ) { Prefs.setString(this, Prefs.TAB_PULL, it) }
-
-    // Stealth (DECISIONS.md 208, 211): when Shield Mode runs in a separate session with no sign-ins.
-    private fun stealthRow(): View = PickerRow.build(
-        this, picker, "Stealth",
-        "A Stealth session is like pure incognito: it starts with no cookies and no sign-ins, never reads or deletes your normal ones, and links opened from it stay in that session. It is deleted when its tab leaves Shield Mode or closes. Off: Shield Mode works as before. New Tab: only a Shield Mode started on a fresh start page. Enforced: Shield Mode started on any tab closes its page and opens a fresh start page in a Stealth session. Needs a recent WebView; without one, Shield Mode works as before.",
-        "When Shield Mode runs as a separate session with no sign-ins.",
-        listOf(
-            PickOption(Prefs.STEALTH_OFF, "Off", "Shield Mode works as before: your sign-ins stay."),
-            PickOption(Prefs.STEALTH_NEW, "New Tab", "Only when Shield Mode starts on a fresh start page. On a page, Shield Mode works as before."),
-            PickOption(Prefs.STEALTH_ENFORCED, "Enforced", "On any tab: its page is closed and a fresh start page opens as a Stealth session."),
-        ),
-        Prefs.stealthMode(this),
-        ::showInfo,
-        buttonWidth = SiteSettingsUi.buttonWidth(this),
-    ) { Prefs.setString(this, Prefs.STEALTH_MODE, it) }
 
     private fun showInfo(title: String, info: String) = infoSheet.showInfo(title, info)
 
@@ -738,14 +721,14 @@ class SettingsActivity : Activity() {
     // What leaving Shield Mode does (DECISIONS.md 134, 136, 139, 192).
     private fun leaveChoiceRow(): View {
         val notes = listOf(
-            Triple(Prefs.LEAVE_ASK, "Ask every time", "Switching Shield Mode off asks whether to delete what the Shield Mode session added."),
-            Triple(Prefs.LEAVE_DELETE, "Delete always", "Switching Shield Mode off deletes the cookies, site data and cache the Shield Mode session added. Sign-ins you already had stay."),
-            Triple(Prefs.LEAVE_KEEP, "Keep always", "Switching Shield Mode off keeps everything the Shield Mode session added."),
+            Triple(Prefs.LEAVE_ASK, "Ask every time", "Switching Stealth off asks whether to delete what the Stealth session added."),
+            Triple(Prefs.LEAVE_DELETE, "Delete always", "Switching Stealth off deletes the cookies, site data and cache the Stealth session added. Sign-ins you already had stay."),
+            Triple(Prefs.LEAVE_KEEP, "Keep always", "Switching Stealth off keeps everything the Stealth session added."),
         )
         return PickerRow.build(
-            this, picker, "When leaving Shield Mode",
+            this, picker, "When leaving Stealth",
             notes.joinToString("\n\n") { (_, name, note) -> "$name: $note" },
-            "What happens to what a Shield Mode session added.",
+            "What happens to what a Stealth session added.",
             notes.map { (key, name, note) -> PickOption(key, name, note) },
             Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP),
             ::showInfo,
@@ -769,7 +752,7 @@ class SettingsActivity : Activity() {
         gate = { _, proceed ->
             infoSheet.show(
                 "Change the app icon?",
-                "To change its icon, Android has to close Ardour once. Your open tabs are saved first. Open Ardour again from its new icon and they are back, with their pages loading again. Shield tabs are not saved.",
+                "To change its icon, Android has to close Ardour once. Your open tabs are saved first. Open Ardour again from its new icon and they are back, with their pages loading again. Stealth tabs are not saved.",
                 "Proceed",
             ) {
                 TabStore.save(this@SettingsActivity)

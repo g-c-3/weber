@@ -229,7 +229,7 @@ class MainActivity : Activity() {
             return openExternalNow(url)
         }
 
-        // Web links go to their app only with "Always", and never from a Shield or Stealth tab (DECISIONS.md 350).
+        // Web links go to their app only with "Always", and never from a Stealth tab (DECISIONS.md 350).
         override fun onWebLink(url: String): Boolean =
             EngineAdapter.activeTab()?.shield != true &&
                 Prefs.getString(this@MainActivity, Prefs.APP_LINKS, Prefs.APPS_ALWAYS) == Prefs.APPS_ALWAYS &&
@@ -279,7 +279,7 @@ class MainActivity : Activity() {
             return true
         }
 
-        // Search from the text selection menu (DECISIONS.md 228): a new tab, a Shield tab when this one is, searching the text.
+        // Search from the text selection menu (DECISIONS.md 228): a new tab, a Stealth tab when this one is, searching the text.
         override fun onSearchSelection(text: String, where: SelectionAction) {
             val query = text.trim().replace(Regex("\\s+"), " ").take(300)
             if (query.isEmpty()) {
@@ -291,9 +291,8 @@ class MainActivity : Activity() {
                 return
             }
             val from = EngineAdapter.activeTab()
-            // Plain Search keeps the kind of tab: what was highlighted in a Stealth tab never goes to the normal profile.
-            val stealth = where == SelectionAction.SEARCH && from?.stealth == true
-            openNewTabBare(where == SelectionAction.SHIELD || (where == SelectionAction.SEARCH && from?.shield == true), stealth)
+            // Plain Search keeps the kind of tab: what was highlighted in a Stealth tab is searched in a Stealth tab.
+            openNewTabBare(where == SelectionAction.SHIELD || (where == SelectionAction.SEARCH && from?.shield == true))
             val target = UrlInput.searchUrl(query)
             EngineAdapter.load(target)
             leaveAddress()
@@ -302,7 +301,7 @@ class MainActivity : Activity() {
 
         override fun onReadSelection(text: String) = readSelection(text)
 
-        override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, EngineAdapter.activeStealth(), done)
+        override fun onSiteAccess(host: String, kinds: List<String>, done: (Set<String>) -> Unit) = siteAccess.request(host, kinds, EngineAdapter.activeShield(), done)
 
         override fun onPopupBlocked(host: String?) = showNotice("Pop-up blocked" + (host?.let { " on $it" } ?: ""))
 
@@ -332,7 +331,7 @@ class MainActivity : Activity() {
 
         private fun askSave(given: Downloads.Offer) {
             val tab = EngineAdapter.activeTab()
-            val isPrivate = tab?.shield == true || tab?.stealth == true
+            val isPrivate = tab?.shield == true
             val offer = if (isPrivate) given.asPrivate() else given
             // A page can offer several files at once ("download all"): each gets its own card, one after another (DECISIONS.md 302).
             if (saveCard != null) {
@@ -682,7 +681,7 @@ class MainActivity : Activity() {
             }
         }
         privateButton = IconButton(this, IconButton.Kind.PRIVATE).apply {
-            contentDescription = if (privateOn) "Shield Mode, on" else "Shield Mode, off"
+            contentDescription = if (privateOn) "Stealth, on" else "Stealth, off"
             if (privateOn) setOn(true)
             setOnClickListener { togglePrivate(this) }
             setOnLongClickListener {
@@ -1346,7 +1345,7 @@ class MainActivity : Activity() {
     // The Shield button and the secure window follow the active tab.
     private fun refreshShield() {
         privateButton.setOn(privateOn)
-        privateButton.contentDescription = if (privateOn) "Shield Mode, on" else "Shield Mode, off"
+        privateButton.contentDescription = if (privateOn) "Stealth, on" else "Stealth, off"
         applySecure()
     }
 
@@ -1556,13 +1555,13 @@ class MainActivity : Activity() {
         showNotice("New Tab", bubble = true)
     }
 
-    // A tap on + opens a normal tab, a long press a Shield tab (DECISIONS.md 163).
+    // A tap on + opens a normal tab, a long press a Stealth tab (DECISIONS.md 163).
     // The + of the tab list: a normal tab opens the homepage when one is set (DECISIONS.md 243).
     private fun openNewTab(shield: Boolean) {
         if (openNewTabBare(shield) && !shield) loadHomepage()
     }
 
-    private fun openNewTabBare(shield: Boolean, stealth: Boolean = false): Boolean {
+    private fun openNewTabBare(shield: Boolean): Boolean {
         if (EngineAdapter.tabs.size >= EngineAdapter.maxTabs) {
             tabSwitcher.limitNote()
             return false
@@ -1570,11 +1569,7 @@ class MainActivity : Activity() {
         saveTabState()
         tabSwitcher.hide()
         val index = EngineAdapter.newTab()
-        if (stealth) {
-            EngineAdapter.startStealth(EngineAdapter.tabs[index])
-        } else if (shield) {
-            EngineAdapter.startShield(EngineAdapter.tabs[index])
-        }
+        if (shield) EngineAdapter.startShield(EngineAdapter.tabs[index])
         activate(index)
         return true
     }
@@ -1588,7 +1583,7 @@ class MainActivity : Activity() {
         showNotice("Homepage set")
     }
 
-    // Pin to home (DECISIONS.md 267): offered only when the launcher can pin; not in a Shield or Stealth tab, whose address would
+    // Pin to home (DECISIONS.md 267): offered only when the launcher can pin; not in a Stealth tab, whose address would
     // stay on the home screen.
     private fun pinItems(): Array<MenuItem> {
         if (!HomeShortcut.supported(this)) return emptyArray()
@@ -1690,20 +1685,17 @@ class MainActivity : Activity() {
         val target = cleaned?.url ?: held.link
         val from = EngineAdapter.activeTab()
         val shield = from?.shield == true
-        val stealth = from?.stealth == true
         linkCard.show(
             held,
             LinkCard.Actions(
                 link = target,
                 removed = cleaned?.removed ?: 0,
                 saved = target != null && Bookmarks.has(this, target),
-                stealthTab = stealth,
                 open = { target?.let { openHeld(it) } },
-                peek = { target?.let { peekCard.show(it, { seen -> goTo(seen) }, { seen -> openIn(seen, shield, stealth) }) } },
-                newTab = { openIn(it, shield, stealth) },
+                peek = { target?.let { peekCard.show(it, { seen -> goTo(seen) }, { seen -> openIn(seen, shield) }) } },
+                newTab = { openIn(it, shield) },
                 behind = { target?.let { openBehind(it) } },
-                shield = { target?.let { openIn(it, true, false) } },
-                stealth = { target?.let { openIn(it, true, true) } },
+                shield = { target?.let { openIn(it, true) } },
                 copy = { text, said -> copyText(text, said) },
                 share = { target?.let { shareText(it) } },
                 bookmark = { target?.let { bookmarkHeld(it, held.linkText) } },
@@ -1712,7 +1704,7 @@ class MainActivity : Activity() {
         )
     }
 
-    // As a tapped link would (350): another site's app may take it, never from a Shield or Stealth tab.
+    // As a tapped link would (350): another site's app may take it, never from a Stealth tab.
     private fun openHeld(target: String) {
         val here = EngineAdapter.currentUrl()?.let { android.net.Uri.parse(it).host?.lowercase() }
         val there = android.net.Uri.parse(target).host?.lowercase()
@@ -1729,9 +1721,9 @@ class MainActivity : Activity() {
         return full
     }
 
-    private fun openIn(target: String, shield: Boolean, stealth: Boolean) {
+    private fun openIn(target: String, shield: Boolean) {
         if (tabsFull()) return
-        openNewTabBare(shield, stealth)
+        openNewTabBare(shield)
         goTo(target)
     }
 
@@ -1743,8 +1735,7 @@ class MainActivity : Activity() {
         tab.url = target
         tab.blank = false
         tab.shield = from?.shield == true
-        tab.stealth = from?.stealth == true
-        Trace.log("LINK", "opened behind shield=${tab.shield} stealth=${tab.stealth}")
+        Trace.log("LINK", "opened behind shield=${tab.shield}")
         refreshTabCount()
         showNotice("Opened in the background")
     }
@@ -1756,7 +1747,7 @@ class MainActivity : Activity() {
             return
         }
         val tab = EngineAdapter.activeTab()
-        val hidden = tab?.shield == true || tab?.stealth == true
+        val hidden = tab?.shield == true
         val done = Bookmarks.add(this, target, words.ifEmpty { android.net.Uri.parse(target).host.orEmpty() })
         if (done && hidden) BookmarkIcons.keep(this, target, null, null, false)
         showNotice(
@@ -1859,7 +1850,7 @@ class MainActivity : Activity() {
     private fun installFromPage(view: Any): Boolean {
         if (!EngineAdapter.isActiveView(view) || !hasPage || siteHost() == null) return false
         if (EngineAdapter.activeTab()?.shield == true) {
-            showNotice("Pin is not offered in Shield Mode")
+            showNotice("Pin is not offered in Stealth")
             return false
         }
         if (!HomeShortcut.supported(this)) {
@@ -1897,7 +1888,7 @@ class MainActivity : Activity() {
         return true
     }
 
-    // Home button (DECISIONS.md 243): the homepage when one is set, otherwise the start screen. A Shield tab always shows the start screen.
+    // Home button (DECISIONS.md 243): the homepage when one is set, otherwise the start screen. A Stealth tab always shows the start screen.
     private fun goHome() {
         if (EngineAdapter.activeTab()?.shield != true && homepage() != null) {
             if (finding) closeFind()
@@ -1923,8 +1914,8 @@ class MainActivity : Activity() {
             Prefs.LEAVE_DELETE -> removeTab(tab, undoable) { EngineAdapter.endShield(tab, true) }
             Prefs.LEAVE_KEEP -> removeTab(tab, undoable) { EngineAdapter.endShield(tab, false) }
             else -> sheet.show(
-                title = "Close Shield tab?",
-                body = "Delete all removes the cookies, site data and cache this tab's Shield Mode session added. Sign-ins you already had stay.",
+                title = "Close Stealth tab?",
+                body = "Delete all removes the cookies, site data and cache this tab's Stealth session added. Sign-ins you already had stay.",
                 confirm = "Delete all",
                 cancelLabel = "Continue as is",
                 onCancelTap = { removeTab(tab, undoable) { EngineAdapter.endShield(tab, false) } },
@@ -1979,7 +1970,7 @@ class MainActivity : Activity() {
         hideUndo()
         val tab = gone.tab
         // Read before leaving Shield Mode clears the marks.
-        if (!tab.shield && !tab.stealth && !tab.blank) RecentlyClosed.add(tab.url, tab.title)
+        if (!tab.shield && !tab.blank) RecentlyClosed.add(tab.url, tab.title)
         gone.end()
         EngineAdapter.dropTab(tab)
         tabSwitcher.update(tabItems(), EngineAdapter.activeIndex())
@@ -2134,7 +2125,7 @@ class MainActivity : Activity() {
         if (done) {
             when {
                 // Nothing is asked for from a private tab: the site's letter, for good.
-                tab?.shield == true || tab?.stealth == true -> BookmarkIcons.keep(this, url, null, null, false)
+                tab?.shield == true -> BookmarkIcons.keep(this, url, null, null, false)
                 !loading -> fetchBookmarkIcon(url)
                 else -> {
                     iconWanted = url
@@ -2145,7 +2136,7 @@ class MainActivity : Activity() {
         showNotice(
             when {
                 !done -> "Could not save the bookmark"
-                tab?.shield == true || tab?.stealth == true -> "Saved. The bookmark stays after this tab closes."
+                tab?.shield == true -> "Saved. The bookmark stays after this tab closes."
                 else -> "Page saved"
             },
         )
@@ -2163,7 +2154,7 @@ class MainActivity : Activity() {
     // site's standard address. Never the desktop page. Nothing for a private tab or while History is not recording.
     private fun historyPageLoaded() {
         val tab = EngineAdapter.activeTab() ?: return
-        if (tab.shield || tab.stealth || errorView.visibility == View.VISIBLE || !History.recording(this)) return
+        if (tab.shield || errorView.visibility == View.VISIBLE || !History.recording(this)) return
         val url = History.clean(EngineAdapter.currentUrl()) ?: return
         val app = applicationContext
         val site = History.site(url)
@@ -2197,7 +2188,7 @@ class MainActivity : Activity() {
     // An icon that comes after the site was looked up replaces a letter or a smaller one (DECISIONS.md 364).
     private fun historyIconArrived(address: String) {
         val tab = EngineAdapter.activeTab() ?: return
-        if (tab.shield || tab.stealth || !History.recording(this)) return
+        if (tab.shield || !History.recording(this)) return
         val url = History.clean(address) ?: return
         val icon = EngineAdapter.pageIcon() ?: return
         HistoryIcons.upgrade(applicationContext, url, icon)
@@ -2227,7 +2218,7 @@ class MainActivity : Activity() {
         val tabs = EngineAdapter.tabs
         fun shows(index: Int): Boolean {
             val tab = tabs.getOrNull(index) ?: return false
-            return !tab.shield && !tab.stealth && !tab.blank && !tab.home && History.clean(tab.url) == url
+            return !tab.shield && !tab.blank && !tab.home && History.clean(tab.url) == url
         }
         val active = EngineAdapter.activeIndex()
         val at = if (shows(active)) active else tabs.indices.firstOrNull { shows(it) }
@@ -2237,7 +2228,7 @@ class MainActivity : Activity() {
             return
         }
         val here = EngineAdapter.activeTab()
-        val empty = here != null && here.blank && !here.shield && !here.stealth
+        val empty = here != null && here.blank && !here.shield
         if (!empty && (tabsFull() || !openNewTabBare(false))) return
         Trace.log("ACTION", "history page opened newTab=${!empty}")
         openBookmark(url)
@@ -2252,7 +2243,7 @@ class MainActivity : Activity() {
         if (loadId <= iconAfter || committedId != loadId) return
         iconWanted = null
         val tab = EngineAdapter.activeTab()
-        if (tab?.shield == true || tab?.stealth == true || errorView.visibility == View.VISIBLE) return
+        if (tab?.shield == true || errorView.visibility == View.VISIBLE) return
         val site = { address: String? -> Blocker.site(Uri.parse(address.orEmpty()).host.orEmpty()) }
         if (site(EngineAdapter.currentUrl()) != site(url)) return
         fetchBookmarkIcon(url)
@@ -2773,21 +2764,21 @@ class MainActivity : Activity() {
             EngineAdapter.activeTab()?.let { tab ->
                 // Turning Shield on erases what this tab has been through: its own visits in History (384), and Back and Forward (382).
                 History.forget(this, tab.key)
-                if (EngineAdapter.startShield(tab)) activate(EngineAdapter.activeIndex()) else if (!tab.blank) forgetBack(tab)
-                Unit
+                EngineAdapter.startShield(tab)
+                if (!tab.blank) forgetBack(tab)
             }
             applySecure()
             button.setOn(true)
-            button.contentDescription = "Shield Mode, on"
-            showNotice(if (EngineAdapter.activeTab()?.stealth == true) "Stealth mode activated. A separate session with no sign-ins." else "Shield Mode on. This tab's history is erased; sign-ins stay.")
+            button.contentDescription = "Stealth, on"
+            showNotice("Stealth on. This tab's history is erased; sign-ins stay.")
             return
         }
         when (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)) {
             Prefs.LEAVE_DELETE -> leavePrivate(button, true)
             Prefs.LEAVE_KEEP -> leavePrivate(button, false)
             else -> sheet.show(
-                title = "Leave Shield Mode?",
-                body = "Delete all removes the cookies, site data and cache this tab's Shield Mode session added. Sign-ins you already had stay.",
+                title = "Leave Stealth?",
+                body = "Delete all removes the cookies, site data and cache this tab's Stealth session added. Sign-ins you already had stay.",
                 confirm = "Delete all",
                 cancelLabel = "Continue as is",
                 onCancelTap = { leavePrivate(button, false) },
@@ -2835,7 +2826,6 @@ class MainActivity : Activity() {
     private fun quickClean(button: IconButton) {
         // Any tab that was used: also one now showing the start page over its page (DECISIONS.md 180). A tab never used has no
         // web page and nothing to clean.
-        // Pictured before the clean, which may empty the page (a Stealth tab).
         finishClose()
         val picture = shredPicture()
         if (EngineAdapter.quickClean()) {
@@ -2863,12 +2853,14 @@ class MainActivity : Activity() {
     }
 
     private fun leavePrivate(button: IconButton, delete: Boolean) {
-        val rebuilt = EngineAdapter.activeTab()?.let { EngineAdapter.endShield(it, delete) } == true
-        if (rebuilt) activate(EngineAdapter.activeIndex()) else EngineAdapter.activeTab()?.let { recordFromHere(it) }
+        EngineAdapter.activeTab()?.let {
+            EngineAdapter.endShield(it, delete)
+            recordFromHere(it)
+        }
         applySecure()
         button.setOn(false)
-        button.contentDescription = "Shield Mode, off"
-        showNotice(if (delete) "Shield Mode off. This session's additions are deleted." else "Shield Mode off. Nothing deleted.")
+        button.contentDescription = "Stealth, off"
+        showNotice(if (delete) "Stealth off. This session's additions are deleted." else "Stealth off. Nothing deleted.")
     }
 
     // Home: the start screen over the page; the page and its history stay. Back, or any new load, brings the page back.

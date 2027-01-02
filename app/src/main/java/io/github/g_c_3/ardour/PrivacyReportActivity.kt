@@ -41,7 +41,7 @@ class PrivacyReportActivity : Activity() {
             topMargin = Ui.dp(this@PrivacyReportActivity, 12)
         })
         column.addView(topCard(totals.top), LinearLayout.LayoutParams(match, wrap).apply { topMargin = Ui.dp(this@PrivacyReportActivity, 12) })
-        column.addView(Ui.body(this, "Kept as numbers and site names, never page addresses. Shield and Stealth tabs are not counted.").apply {
+        column.addView(Ui.body(this, "Kept as numbers and site names, never page addresses. Stealth tabs are not counted.").apply {
             setPadding(Ui.dp(this@PrivacyReportActivity, 4), Ui.dp(this@PrivacyReportActivity, 16), Ui.dp(this@PrivacyReportActivity, 4), 0)
         })
         val clear = Ui.secondaryButton(this, "Clear report")

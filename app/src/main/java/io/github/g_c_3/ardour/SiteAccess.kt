@@ -17,13 +17,13 @@ class SiteAccess(private val activity: Activity) {
     private var nextCode = 0
 
     // `done` gets the kinds that ended up allowed (Android's permission included).
-    // `stealth`: the open tab is a Stealth tab, where Protected media keeps asking unless the site has a choice of its own (DECISIONS.md 261).
-    fun request(host: String, kinds: List<String>, stealth: Boolean, done: (Set<String>) -> Unit) {
+    // `hidden`: the open tab is a Stealth tab, where Protected media keeps asking unless the site has a choice of its own (DECISIONS.md 261).
+    fun request(host: String, kinds: List<String>, hidden: Boolean, done: (Set<String>) -> Unit) {
         val allowed = LinkedHashSet<String>()
         val ask = ArrayList<String>()
         for (kind in kinds) {
             val own = SiteRules.siteChoice(activity, host, kind)
-            val choice = if (stealth && kind == SiteRules.MEDIA_ID && own == null) SiteRules.ASK else SiteRules.effective(activity, host, kind)
+            val choice = if (hidden && kind == SiteRules.MEDIA_ID && own == null) SiteRules.ASK else SiteRules.effective(activity, host, kind)
             when (choice) {
                 SiteRules.ALLOW -> allowed.add(kind)
                 SiteRules.BLOCK -> {}

@@ -88,8 +88,8 @@ class SaveCard(private val activity: Activity, private val offer: Downloads.Offe
             always -> "Turn off: later files go to Downloads."
             else -> "Later files would come here too."
         }
-        privateNote?.text = if (folder == null) "A saved file stays on the phone: Shield and Stealth do not delete it."
-        else "A saved file stays on the phone: Shield and Stealth do not delete it, and in another folder it is not in the Downloads list."
+        privateNote?.text = if (folder == null) "A saved file stays on the phone: Stealth does not delete it."
+        else "A saved file stays on the phone: Stealth does not delete it, and in another folder it is not in the Downloads list."
     }
 
     // What the typed name will be saved as, said under the field.

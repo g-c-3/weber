@@ -378,8 +378,9 @@ private class TabChip(context: Context) : View(context) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
-    private val shieldPath = Path()
+    private val moonPath = Path()
     private val moonCut = Path()
+    private val hex = HexMark(context)
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         textSize = Ui.dp(context, 12).toFloat()
@@ -394,7 +395,7 @@ private class TabChip(context: Context) : View(context) {
         item = tab
         open = isOpen
         translationZ = if (isOpen) Ui.dp(context, 1).toFloat() else 0f
-        contentDescription = (if (isOpen) "Open tab: " else "Tab: ") + tab.title + (if (tab.shield) ", Shield" else "") + if (tab.asleep) ", asleep" else ""
+        contentDescription = (if (isOpen) "Open tab: " else "Tab: ") + tab.title + (if (tab.shield) ", Stealth" else "") + if (tab.asleep) ", asleep" else ""
         invalidate()
     }
 
@@ -430,19 +431,19 @@ private class TabChip(context: Context) : View(context) {
         line.color = if (open) Ui.EMBER else Ui.LINE
         canvas.drawPath(shape, line)
         // The title is centred; one too long for the tab starts at the left and ends in dots.
-        val shieldW = if (tab.shield) d * 14 else if (tab.asleep) d * 13 else 0f
-        val room = width - d * 34 - shieldW
+        val markW = if (tab.shield) d * 16 else if (tab.asleep) d * 13 else 0f
+        val room = width - d * 34 - markW
         text.textSize = Ui.dp(context, 12) * (height / Ui.dp(context, 32).toFloat()).coerceIn(0.85f, 1.4f)
         text.color = if (open) Ui.INK else Ui.MUTED
         val whole = text.measureText(tab.title)
         val label = if (whole <= room) tab.title else TextUtils.ellipsize(tab.title, text, room, TextUtils.TruncateAt.END).toString()
-        var x = if (whole <= room) (width - shieldW - text.measureText(label)) / 2f else d * 17
+        var x = if (whole <= room) (width - markW - text.measureText(label)) / 2f else d * 17
         if (tab.shield) {
-            drawShieldGlyph(canvas, shieldPath, glyph, x + d * 4, height / 2f, d * 4.5f, Ui.EMBER, null)
-            x += shieldW
+            hex.drawMark(canvas, x + d * 5.5f, height / 2f, d * 6, Ui.EMBER, Ui.INK)
+            x += markW
         } else if (tab.asleep) {
-            drawMoonGlyph(canvas, shieldPath, moonCut, glyph, x + d * 4, height / 2f, d * 4.2f, Ui.MUTED)
-            x += shieldW
+            drawMoonGlyph(canvas, moonPath, moonCut, glyph, x + d * 4, height / 2f, d * 4.2f, Ui.MUTED)
+            x += markW
         }
         val base = height / 2f - (text.ascent() + text.descent()) / 2f
         canvas.drawText(label, x, base, text)

@@ -52,11 +52,11 @@ object PictureShare {
         Downloads.onResult?.invoke(words)
     }
 
-    // Whether the tab the picture was held in is a Shield or Stealth one, as a check that stays true only while it is.
+    // Whether the tab the picture was held in is a Stealth one, as a check that stays true only while it is.
     private fun privacy(): (() -> Boolean)? {
         val tab = EngineAdapter.activeTab() ?: return null
-        if (!tab.shield && !tab.stealth) return null
-        return { (tab.shield || tab.stealth) && EngineAdapter.tabs.any { it === tab } }
+        if (!tab.shield) return null
+        return { tab.shield && EngineAdapter.tabs.any { it === tab } }
     }
 
     private fun keep(context: Context, name: String, bytes: ByteArray, type: String, alive: (() -> Boolean)?): Uri? = try {

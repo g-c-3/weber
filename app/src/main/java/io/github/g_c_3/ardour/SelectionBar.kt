@@ -340,7 +340,7 @@ class SelectionBar(private val anchor: View, private val onAction: (SelectionAct
             back()
         }))
         card.addView(wide(entry(null, "Read aloud", Ui.INK) { onAction(SelectionAction.READ) }))
-        card.addView(wide(entry(null, "Search in Shield Mode", Ui.INK) { onAction(SelectionAction.SHIELD) }))
+        card.addView(wide(entry(null, "Search in Stealth", Ui.INK) { onAction(SelectionAction.SHIELD) }))
         if (!down) {
             card.addView(line, thin)
             card.addView(arrow)

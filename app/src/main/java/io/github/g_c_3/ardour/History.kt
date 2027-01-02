@@ -185,10 +185,10 @@ object History {
     private const val MATCHES = 3
 
     // Pages for what is typed in an address field (DECISIONS.md 365): bookmarks first, then history, sites that start with it
-    // ahead. Read on the phone only; nothing from a Stealth tab's address field.
+    // ahead. Read on the phone only.
     fun matches(context: Context, typed: String): List<Match> {
         val words = typed.trim()
-        if (words.isEmpty() || EngineAdapter.activeTab()?.stealth == true) return emptyList()
+        if (words.isEmpty()) return emptyList()
         val fits = { url: String, name: String -> url.substringAfter("://").contains(words, true) || name.contains(words, true) }
         val saved = Bookmarks.all(context).filter { fits(it.url, it.name) }.map { Match(it.url, it.name, true) }
         val seen = all(context).asSequence().filter { fits(it.url, it.name) }.map { Match(it.url, it.name, false) }.take(50)

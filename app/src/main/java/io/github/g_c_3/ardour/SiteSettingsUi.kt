@@ -265,7 +265,7 @@ object SiteSettingsUi {
             isFocusable = true
             setOnClickListener { open() }
             addView(
-                PickerRow.titleLine(ctx, "Privacy report", "Totals of the ads, trackers and font files Ardour stopped, the links it cleaned and the sites that stopped the most, counted on this phone only. Shield and Stealth tabs are not counted. Tap the number to open it.", showInfo),
+                PickerRow.titleLine(ctx, "Privacy report", "Totals of the ads, trackers and font files Ardour stopped, the links it cleaned and the sites that stopped the most, counted on this phone only. Stealth tabs are not counted. Tap the number to open it.", showInfo),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
             addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Ui.dp(ctx, 10) })

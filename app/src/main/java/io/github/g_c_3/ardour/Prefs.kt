@@ -53,10 +53,6 @@ object Prefs {
     const val WEB_SHARE = "web_share" // navigator.share and canShare for pages, on by default (DECISIONS.md 216)
     const val INSTALL_PROMPT = "install_prompt" // pages are told they can be installed; the install request pins them to the home screen, off by default (DECISIONS.md 269)
     const val WEB_SPEECH = "web_speech" // speechSynthesis for pages through the phone's speech service, on by default (DECISIONS.md 216)
-    const val STEALTH_MODE = "stealth_mode" // when Shield Mode runs in its own session: STEALTH_OFF (default), STEALTH_NEW or STEALTH_ENFORCED (DECISIONS.md 208, 211)
-    const val STEALTH_OFF = "off"
-    const val STEALTH_NEW = "newtab"
-    const val STEALTH_ENFORCED = "enforced"
     const val ASKED_NOTIFY = "asked_notify" // the notification permission was asked once at a first save (DECISIONS.md 332)
     const val DARK_PAGES = "dark_pages" // pages darkened by the engine; off by default (DECISIONS.md 205)
     const val DOWNLOADS = "downloads" // a page's file offer is saved after a tap on Save; on by default (DECISIONS.md 302)
@@ -155,10 +151,6 @@ object Prefs {
     fun ytTimerMode(context: Context): Int = getInt(context, DIAG_YT_TIMER_MODE, if (get(context, DIAG_YT_TIMERS)) 1 else 0).coerceIn(0, 2)
     fun ytTimerA(context: Context): Int = getInt(context, DIAG_YT_TIMER_A, YT_TIMER_A_DEFAULT).coerceIn(1000, 60000)
     fun ytTimerB(context: Context): Int = getInt(context, DIAG_YT_TIMER_B, YT_TIMER_B_DEFAULT).coerceIn(1000, 60000)
-
-    fun stealthMode(context: Context): String =
-        // The first design (208) was a switch kept under "stealth": left on, it counts as New Tab until a choice is made.
-        store(context).getString(STEALTH_MODE, null) ?: if (store(context).getBoolean("stealth", false)) STEALTH_NEW else STEALTH_OFF
 
     fun keepFor(context: Context): String = getString(context, KEEP_FOR, if (get(context, KEEP_WORKING, true)) "5" else "0")
     fun keepMinutes(context: Context): Int = keepFor(context).toIntOrNull() ?: 5

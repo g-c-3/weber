@@ -31,13 +31,11 @@ class LinkCard(private val activity: Activity) {
         val link: String?,
         val removed: Int,
         val saved: Boolean,
-        val stealthTab: Boolean,
         val open: () -> Unit,
         val peek: () -> Unit,
         val newTab: (String) -> Unit,
         val behind: () -> Unit,
         val shield: () -> Unit,
-        val stealth: () -> Unit,
         val copy: (String, String) -> Unit,
         val share: () -> Unit,
         val bookmark: () -> Unit,
@@ -179,9 +177,7 @@ class LinkCard(private val activity: Activity) {
         val tiles = LinearLayout(activity)
         tile(tiles, "new", "New tab") { actions.newTab(address) }
         tile(tiles, "behind", "Background") { actions.behind() }
-        // From a Stealth tab a Shield tab would share the normal sign-ins, so it is not offered.
-        if (!actions.stealthTab) tile(tiles, "shield", "Shield") { actions.shield() }
-        tile(tiles, "stealth", "Stealth") { actions.stealth() }
+        tile(tiles, "shield", "Stealth") { actions.shield() }
         box.addView(tiles, wide(14))
         val menu = list()
         entry(menu, "open", "Open", "") { actions.open() }
@@ -286,8 +282,14 @@ private class SheetIcon(context: Context, private val kind: String) : View(conte
     }
     private val path = Path()
     private val box = RectF()
+    private val hex = HexMark(context)
 
     override fun onDraw(canvas: Canvas) {
+        // The Stealth mark is the hex itself (DECISIONS.md 396), in one colour like the sheet's other drawings.
+        if (kind == "shield") {
+            hex.drawMark(canvas, width / 2f, height / 2f, height * 0.45f, Ui.EMBER, Ui.EMBER)
+            return
+        }
         line.color = Ui.EMBER
         canvas.save()
         canvas.scale(width / 24f, height / 24f)
@@ -295,13 +297,6 @@ private class SheetIcon(context: Context, private val kind: String) : View(conte
         when (kind) {
             "new" -> { rounded(canvas, 3f, 3f, 21f, 21f, 5f); stroke(8f, 12f, 16f, 12f); stroke(12f, 8f, 12f, 16f) }
             "behind" -> { rounded(canvas, 8f, 3f, 21f, 16f, 4f); stroke(4f, 8f, 4f, 20f, 16f, 20f) }
-            "shield" -> stroke(12f, 3f, 20f, 6f, 19f, 15f, 12f, 21f, 5f, 15f, 4f, 6f, 12f, 3f)
-            "stealth" -> {
-                canvas.drawCircle(7f, 16f, 3.5f, line)
-                canvas.drawCircle(17f, 16f, 3.5f, line)
-                stroke(10.5f, 15f, 13.5f, 15f)
-                stroke(3f, 12f, 6f, 5f, 18f, 5f, 21f, 12f)
-            }
             "open" -> { stroke(6f, 18f, 18f, 6f); stroke(8f, 6f, 18f, 6f, 18f, 16f) }
             "link" -> { rounded(canvas, 2f, 8f, 14f, 16f, 4f); rounded(canvas, 10f, 8f, 22f, 16f, 4f) }
             "view" -> {

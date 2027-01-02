@@ -65,6 +65,26 @@ class HexMark(context: Context) {
         drawPieces(canvas, cx, cy, INNER)
     }
 
+    // The hex as a small still mark for a Stealth tab (tab list, tab strip, link sheet); r is about half its height.
+    fun drawMark(canvas: Canvas, cx: Float, cy: Float, r: Float, outer: Int, inner: Int) {
+        canvas.save()
+        val scale = r / (HEIGHT * unit)
+        canvas.scale(scale, scale, cx, cy)
+        drawRings(canvas, cx, cy, outer, inner)
+        canvas.restore()
+    }
+
+    // The outer ring alone, which leaves room inside for a number.
+    fun drawOuter(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
+        canvas.save()
+        val scale = r / (HEIGHT * unit)
+        canvas.scale(scale, scale, cx, cy)
+        line.strokeWidth = STROKE * unit
+        line.color = color
+        drawPieces(canvas, cx, cy, OUTER)
+        canvas.restore()
+    }
+
     // Each piece is three points: x and y in turn.
     private fun drawPieces(canvas: Canvas, cx: Float, cy: Float, pieces: FloatArray) {
         path.rewind()
