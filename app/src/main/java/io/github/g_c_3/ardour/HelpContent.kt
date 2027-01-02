@@ -49,7 +49,7 @@ object HelpContent {
                 "Tap the hex to turn Stealth on for the tab you are in. Each tab has its own Stealth setting. A long press on + in the tab list opens a new Stealth tab.",
                 "Stealth is not a signed-out session: sites you are signed in to still know you.",
                 "While it is on, Ardour notes the cookies each site already had. Leaving Stealth deletes only what the session added: cookies, saved site data and the cache. Your earlier sign-ins stay.",
-                "Settings > Stealth chooses what leaving does: ask every time, delete always, or keep always (the default). It can also delete when the app closes and remove earlier sign-ins too.",
+                "Settings > Stealth chooses what leaving does: keep always (the default) or delete always. It can also delete when the app closes and remove earlier sign-ins too.",
                 "While Stealth is on, screenshots and screen recordings show nothing, unless you allow them in Settings. Protected media asks first, unless the site has its own choice.",
             ),
         ),

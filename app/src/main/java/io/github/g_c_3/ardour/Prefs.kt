@@ -84,7 +84,6 @@ object Prefs {
 
     // What leaving private mode does (DECISIONS.md 134, 136).
     const val PRIVATE_LEAVE = "private_leave"
-    const val LEAVE_ASK = "ask"
     const val LEAVE_DELETE = "delete"
     const val LEAVE_KEEP = "keep"
 

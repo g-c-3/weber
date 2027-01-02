@@ -1902,27 +1902,20 @@ class MainActivity : Activity() {
     // Closes a tab the person closed: it can be undone for a few seconds.
     private fun closeTabAt(index: Int) = closeTab(index, true)
 
-    // A Shield tab first follows the Settings choice for leaving Shield Mode: delete what it added, keep, or ask. With Undo the
-    // chosen deletion waits until the tab is gone for good (DECISIONS.md 394).
+    // A Stealth tab first follows the Settings choice for leaving Stealth: delete what it added, or keep (DECISIONS.md 400).
+    // With Undo the chosen deletion waits until the tab is gone for good (394).
     private fun closeTab(index: Int, undoable: Boolean) {
         val tab = EngineAdapter.tabs.getOrNull(index) ?: return
         if (!tab.shield) {
             removeTab(tab, undoable)
             return
         }
-        when (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)) {
-            Prefs.LEAVE_DELETE -> removeTab(tab, undoable) { EngineAdapter.endShield(tab, true) }
-            Prefs.LEAVE_KEEP -> removeTab(tab, undoable) { EngineAdapter.endShield(tab, false) }
-            else -> sheet.show(
-                title = "Close Stealth tab?",
-                body = "Delete all removes the cookies, site data and cache this tab's Stealth session added. Sign-ins you already had stay.",
-                confirm = "Delete all",
-                cancelLabel = "Continue as is",
-                onCancelTap = { removeTab(tab, undoable) { EngineAdapter.endShield(tab, false) } },
-                dangerConfirm = true,
-            ) { removeTab(tab, undoable) { EngineAdapter.endShield(tab, true) } }
-        }
+        val delete = deletesOnLeaving()
+        removeTab(tab, undoable) { EngineAdapter.endShield(tab, delete) }
     }
+
+    // Keep is the default, and what a stored choice from before 400 reads as.
+    private fun deletesOnLeaving() = Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP) == Prefs.LEAVE_DELETE
 
     // The next tab (or, for the last, a new empty one) takes its place when the closed one was the active one. `end` is what
     // closing does to the tab's data; it runs at once, or with Undo when the tab is gone for good.
@@ -2773,18 +2766,7 @@ class MainActivity : Activity() {
             showNotice("Stealth on. This tab's history is erased; sign-ins stay.")
             return
         }
-        when (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP)) {
-            Prefs.LEAVE_DELETE -> leavePrivate(button, true)
-            Prefs.LEAVE_KEEP -> leavePrivate(button, false)
-            else -> sheet.show(
-                title = "Leave Stealth?",
-                body = "Delete all removes the cookies, site data and cache this tab's Stealth session added. Sign-ins you already had stay.",
-                confirm = "Delete all",
-                cancelLabel = "Continue as is",
-                onCancelTap = { leavePrivate(button, false) },
-                dangerConfirm = true,
-            ) { leavePrivate(button, true) }
-        }
+        leavePrivate(button, deletesOnLeaving())
     }
 
     // A picture of what the page area shows, for the shredder; null when animations are off or it cannot be drawn.

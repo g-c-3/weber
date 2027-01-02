@@ -721,16 +721,16 @@ class SettingsActivity : Activity() {
     // What leaving Shield Mode does (DECISIONS.md 134, 136, 139, 192).
     private fun leaveChoiceRow(): View {
         val notes = listOf(
-            Triple(Prefs.LEAVE_ASK, "Ask every time", "Switching Stealth off asks whether to delete what the Stealth session added."),
-            Triple(Prefs.LEAVE_DELETE, "Delete always", "Switching Stealth off deletes the cookies, site data and cache the Stealth session added. Sign-ins you already had stay."),
             Triple(Prefs.LEAVE_KEEP, "Keep always", "Switching Stealth off keeps everything the Stealth session added."),
+            Triple(Prefs.LEAVE_DELETE, "Delete always", "Switching Stealth off deletes the cookies, site data and cache the Stealth session added. Sign-ins you already had stay."),
         )
         return PickerRow.build(
             this, picker, "When leaving Stealth",
             notes.joinToString("\n\n") { (_, name, note) -> "$name: $note" },
             "What happens to what a Stealth session added.",
             notes.map { (key, name, note) -> PickOption(key, name, note) },
-            Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP),
+            // A stored choice that no longer exists shows as Keep always (DECISIONS.md 400).
+            if (Prefs.getString(this, Prefs.PRIVATE_LEAVE, Prefs.LEAVE_KEEP) == Prefs.LEAVE_DELETE) Prefs.LEAVE_DELETE else Prefs.LEAVE_KEEP,
             ::showInfo,
             buttonWidth = PickerRow.width(this, notes.map { it.second }),
         ) { Prefs.setString(this, Prefs.PRIVATE_LEAVE, it) }
