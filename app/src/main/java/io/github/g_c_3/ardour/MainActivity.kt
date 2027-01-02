@@ -2201,7 +2201,8 @@ class MainActivity : Activity() {
     }
 
     // A page tapped on the History screen (DECISIONS.md 393): the normal tab already showing it comes to the front; otherwise it
-    // opens in a new tab, so that no open page is replaced. An empty normal tab is used as it is.
+    // opens in a new tab, so that no open page is replaced. An empty normal tab is used as it is. From a Stealth tab it stays in
+    // Stealth (400): that tab if it is empty, else a new Stealth tab.
     private fun openVisit(url: String) {
         if (!::pageArea.isInitialized) return
         if (finding) closeFind()
@@ -2214,16 +2215,17 @@ class MainActivity : Activity() {
             return !tab.shield && !tab.blank && !tab.home && History.clean(tab.url) == url
         }
         val active = EngineAdapter.activeIndex()
-        val at = if (shows(active)) active else tabs.indices.firstOrNull { shows(it) }
+        val here = EngineAdapter.activeTab()
+        val stealth = here?.shield == true
+        val at = if (stealth) null else if (shows(active)) active else tabs.indices.firstOrNull { shows(it) }
         if (at != null) {
             Trace.log("ACTION", "history page is open, tab shown")
             switchTo(at)
             return
         }
-        val here = EngineAdapter.activeTab()
-        val empty = here != null && here.blank && !here.shield
-        if (!empty && (tabsFull() || !openNewTabBare(false))) return
-        Trace.log("ACTION", "history page opened newTab=${!empty}")
+        val empty = here != null && here.blank
+        if (!empty && (tabsFull() || !openNewTabBare(stealth))) return
+        Trace.log("ACTION", "history page opened newTab=${!empty} shield=$stealth")
         openBookmark(url)
     }
 
