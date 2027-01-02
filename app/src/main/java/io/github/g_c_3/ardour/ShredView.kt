@@ -20,7 +20,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // Quick clean animation (DECISIONS.md 157, 339): a picture of the page lifts into a sheet, feeds down through a slot and comes
-// out below as fine pieces of that same picture (340, 401), which tumble, drop and fade; then the page shows again. `area` is the page's place in this
+// out below as fine pieces of that same picture (340, 402), which tumble, drop and fade; then the page shows again. `area` is the page's place in this
 // view. The picture is held in memory only and dropped with the view. Touches pass through.
 class ShredView(context: Context, private val picture: Bitmap, private val area: Rect, private val onDone: (View) -> Unit) : View(context) {
     private val paper = Paint()
@@ -61,7 +61,7 @@ class ShredView(context: Context, private val picture: Bitmap, private val area:
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2400L
+            duration = 2900L
             interpolator = LinearInterpolator()
             addUpdateListener {
                 progress = it.animatedValue as Float
@@ -210,8 +210,8 @@ class ShredView(context: Context, private val picture: Bitmap, private val area:
     }
 
     private companion object {
-        // Pieces across the picture (401: three times as many as before, about nine times as many pieces in all).
-        const val COLS = 90
+        // Pieces across the picture (402: half as many again as 401 had, 4.5 times the first size).
+        const val COLS = 135
         const val PER_PIECE = 12 // numbers for one piece: two triangles of three points
         const val GAP = 0.1f // of a piece's side
         const val EDGE = 0.07f
